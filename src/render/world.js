@@ -6,6 +6,7 @@ import { grassMaterial, groundMaterial, padMaterial, puddleMaterial, skyMaterial
 import { THEMES } from './themes.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const PATCH = 4, patchKey = (x, z) => Math.floor(x / PATCH) * 4096 + Math.floor(z / PATCH);
 
 export class World {
   static async create(track, renderer, quality = 'high') {
@@ -55,6 +56,29 @@ export class World {
     const bank = h;
     for (const p of T.dips ?? []) { const q = Math.hypot((x - p.x) / (p.sx ?? 1), (z - p.z) / (p.sz ?? 1)); if (q < p.r * 1.5) h = Math.min(h, lerp(p.y, Math.max(h, p.y), smooth(p.r * 0.72, p.r * 1.45, q))); }
     return h < bank && n.e < 5 ? lerp(bank, h, smooth(0.6, 5, n.e)) : h; // water never undercuts a road
+  }
+
+  /** The ground, water or road that something at (x, y, z) is about to come down on, or null for thin air. */
+  below(x, y, z) {
+    let best = null, top = y - 1.5;
+    for (const t of this.solid.get(patchKey(x, z)) ?? []) {
+      const [ax, ay, az, bx, by, bz, cx, cy, cz] = t.p, k = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz); if (!k) continue;
+      const u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / k, v = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / k; if (u < 0 || v < 0 || u + v > 1) continue;
+      const h = u * ay + v * by + (1 - u - v) * cy; if (h > top && h <= y + 1) { top = h; best = t; } // up to a little above, as a hillside can come in from the side
+    }
+    return best && { y: top, water: best.water };
+  }
+
+  /** Files every solid triangle anywhere near the course by the patches it covers, so that looking straight down costs next to nothing. */
+  survey() {
+    const M = this.track.main, v = V(0, 0, 0), x0 = Math.min(...M.x) - 40, x1 = Math.max(...M.x) + 40, z0 = Math.min(...M.z) - 40, z1 = Math.max(...M.z) + 40; this.solid = new Map();
+    for (const o of this.statics.children) if (/^(road:\d+|terrain|floor|water)$/.test(o.name)) {
+      const P = o.geometry.attributes.position, I = o.geometry.index, water = o.name === 'water';
+      for (let i = 0; i < I.count; i += 3) {
+        const p = [0, 1, 2].flatMap((j) => v.fromBufferAttribute(P, I.getX(i + j)).applyMatrix4(o.matrixWorld).toArray()), t = { p, water };
+        for (let a = Math.floor(Math.max(x0, Math.min(p[0], p[3], p[6])) / PATCH); a <= Math.min(x1, Math.max(p[0], p[3], p[6])) / PATCH; a++) for (let b = Math.floor(Math.max(z0, Math.min(p[2], p[5], p[8])) / PATCH); b <= Math.min(z1, Math.max(p[2], p[5], p[8])) / PATCH; b++) { const k = patchKey(a * PATCH, b * PATCH), c = this.solid.get(k); if (c) c.push(t); else this.solid.set(k, [t]); }
+      }
+    }
   }
 
   /** How far (x, z) is outside the wheel ruts of a farm track. */
@@ -138,6 +162,7 @@ export class World {
     if (theme.grass && this.quality !== 'low') this.grass(theme.grass);
     this.scatter.build(this.statics, { shadow: (n) => !theme.noShadow?.includes(n) });
     this.statics.updateMatrixWorld(true);
+    this.survey();
   }
 
   // ------------------------------------------------------------ roads

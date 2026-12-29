@@ -1,11 +1,13 @@
 import * as THREE from 'three';
+import { rng } from '../race/path.js';
+import { Race } from '../race/race.js';
 import { propParts } from '../render/assets.js';
 import { World } from '../render/world.js';
 import { getTrack } from './session.js';
 
 /**
  * Looks for places where a course does not hold together: scenery standing in the road, road buried
- * under the ground, and props with nothing beneath them. Used by tools/test-tracks.mjs, never in a game.
+ * under the ground, birds that sink through what looks solid, and props with nothing beneath them. Used by tools/test-tracks.mjs, never in a game.
  */
 const LOW = 0.4, HIGH = 3.4, STEP = 0.7, CELL = 6;
 const SOFT = new Set(['flowers', 'fern', 'corn', 'shroom_small', 'bush', 'sunflower']), SKIP = new Set(['zone', 'line', 'glow', 'sky', 'under']);
@@ -75,6 +77,23 @@ export async function audit(id, game) {
   const land = []; scene.traverse((o) => { if (o.isMesh && ['terrain', 'floor', 'table'].includes(o.name)) land.push(o); });
   for (const p of track.paths) for (let s = 0; s < p.len; s += 4) { const m = p.metaAt(s); if (m.gap) continue; for (const sd of [-1, 1]) { if ((sd > 0 ? m.r : m.l) !== 'fall') continue; const W = p.val(p.w, s) + p.val(p.sh, s), q = p.pos(s, sd * (W + 1.8)); ray.set(A.set(q.x, q.y + 1, q.z), down); ray.far = 3.2; if (!track.openAt(p, p.wrap(s), q.x, q.z) && ray.intersectObjects(land, false).length) note('trap', 'edge', p, s, sd * W, 0); } }
 
+  // ---- what looks solid is solid: send erratic birds off every open edge, over every jump and through every junction
+  const firm = [], rnd = rng(23), DT = 1 / 120; scene.traverse((o) => { if (o.isMesh && /^(road:\d+|terrain|floor|water)$/.test(o.name)) firm.push(o); });
+  const risky = (p, s) => p.id || track.branches.some((b) => Math.min(Math.abs(p.delta(s, b.sIn)), Math.abs(p.delta(s, b.sOut))) < 120) || [0, 12, 24, 36].some((e) => { const m = p.metaAt(s + e); return m.gap || m.l === 'fall' || m.r === 'fall'; });
+  for (const p of track.paths) for (let s = 2; s < p.len - 2; s += 3) for (let k = 0; k < 4; k++) {
+    if (p.metaAt(s).gap || !risky(p, s)) continue;
+    const race = new Race(track, { entries: [{ id: 'ace' }], items: false, below: (...a) => world.below?.(...a) }), r = race.racers[0], d = (rnd() * 1.8 - 0.9) * p.val(p.w, s), q = p.pos(s, d), inp = { steer: 0, go: 1 };
+    race.phase = 'race'; Object.assign(r, { path: p, s, d, x: q.x, z: q.z, y: track.ground(p, s, d, r.g).y, dir: q.yaw + rnd() * 1.8 - 0.9, v: 10 + rnd() * 18, lastSafe: track.toMain(p, s) });
+    for (let i = 0; i < 300; i++) {
+      if (i % 30 === 0) inp.steer = rnd() * 2 - 1; inp.hopP = i % 30 === 0 && rnd() < 0.2;
+      const y0 = r.y; r.step(DT, inp); if (r.state === 'respawn') break;
+      const P = r.path, sunk = r.y < P.val(P.y, r.s) + P.val(P.b, r.s) * r.d - 0.5, out = Math.abs(r.d) > P.val(P.w, r.s) + P.val(P.sh, r.s) - 0.3;
+      if (r.grounded ? i % 6 : r.y >= y0 || !(sunk || out)) continue;
+      const top = r.grounded ? r.y + 3 : y0 + 0.6; ray.set(A.set(r.x, top, r.z), down); ray.far = top - r.y - 0.6;
+      const hit = ray.intersectObjects(firm, false)[0]; if (hit) { note('sink', hit.object.name, P, r.s, r.d, hit.point.y - r.y); break; }
+    }
+  }
+
   // ---- props that stand on nothing
   const loose = new Set(['cloud', 'balloon', 'sails', 'fence', 'window', 'bigscreen', 'cabinet', 'pillar', 'log_tunnel', 'book', 'sugar', 'pan_handle', 'road:0', 'road:1', 'road:2', 'wall:0', 'wall:1', 'wall:2', 'floor', 'terrain', 'table', 'room', 'water', '']), floating = [], box = new THREE.Box3(), whole = new THREE.Box3();
   const seen = new Set(), all = []; scene.traverse((o) => { if (o.isMesh && o !== world.sky && !o.userData.far && !SKIP.has(o.name)) all.push(o); });
@@ -93,7 +112,7 @@ export async function audit(id, game) {
   for (const o of list) { const q = joined.at(-1); if (q && q.kind === o.kind && q.name === o.name && q.path === o.path && o.s0 - q.s1 < 9) { q.s1 = Math.max(q.s1, o.s1); q.d0 = Math.min(q.d0, o.d0); q.d1 = Math.max(q.d1, o.d1); q.h0 = Math.min(q.h0, o.h0); q.h1 = Math.max(q.h1, o.h1); q.n += o.n; q.near = Math.min(q.near, o.near); q.deep = Math.max(q.deep, o.deep); } else joined.push(o); }
   // Soft plants may lean over the verge, and at the very edge nobody can tell the difference between touching and not
   // (under 0.8 of a unit, or a single sample). Nothing at all may stand on the running surface itself.
-  const slight = (o) => (o.kind === 'blocked' ? !o.onRoad && (SOFT.has(o.name) || o.deep < 0.8) : o.kind !== 'step' && o.n < 2);
+  const slight = (o) => (o.kind === 'blocked' ? !o.onRoad && (SOFT.has(o.name) || o.deep < 0.8) : !['step', 'sink'].includes(o.kind) && o.n < 2);
   for (const o of joined) o.onRoad = o.near < 0;
   const out = joined.filter((o) => !slight(o)).map((o) => ({ ...o, at: nearest(track.paths[o.path], (o.s0 + o.s1) / 2) }));
   const r = (v) => +v.toFixed(1); for (const o of out) for (const k of ['s0', 's1', 'd0', 'd1', 'h0', 'h1']) o[k] = r(o[k]);

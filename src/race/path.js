@@ -185,26 +185,33 @@ export class Track {
 
   toMain(path, s) { return path.id ? this.main.wrap(path.branch.sIn + (s / path.len) * path.branch.span) : s; }
 
-  /** Move an object's (path, s, d) along with its world position, hopping between roads at junctions. */
+  /** How far from either end of a shortcut it lies open to the main road. */
+  opening(b) { return b.open ?? b.mouth + 14; }
+
+  /**
+   * Move an object's (path, s, d) along with its world position, hopping between roads at junctions. In the mouth of a
+   * shortcut the nearer road wins. Anywhere else the two lie open to each other you change roads by running off the edge
+   * of one onto the other, or there would be solid road underfoot that the rules take for thin air.
+   */
   locate(o, reach) {
-    let p = o.path;
-    const q = p.project(o.x, o.z, o.s, this._a, reach);
-    const n = Math.abs(q.d) / (p.val(p.w, q.s) + p.val(p.sh, q.s));
+    const p = o.path, q = p.project(o.x, o.z, o.s, this._a, reach);
+    const n = Math.abs(q.d) / (p.val(p.w, q.s) + p.val(p.sh, q.s)), off = n > 1;
+    const takes = (r, u, mouth) => { // never from underneath: anyone already falling past a road keeps falling
+      const m = Math.abs(u.d) / (r.val(r.w, u.s) + r.val(r.sh, u.s));
+      return m < 1 && (off || (mouth && m < n - 0.18)) && o.y > r.val(r.y, u.s) + r.val(r.b, u.s) * u.d - 1;
+    };
     if (p.id === 0) {
-      for (const b of this.branches) {
-        const e = p.delta(q.s, b.sIn);
-        if (e < -6 || e > b.mouth) continue;
-        const u = b.path.project(o.x, o.z, clamp(e, 0, b.path.len), this._b, 30);
-        if (u.over || u.s < 2) continue;
-        const m = Math.abs(u.d) / (b.path.val(b.path.w, u.s) + b.path.val(b.path.sh, u.s));
-        if (m < 1 && m < n - 0.18) { o.path = b.path; o.s = u.s; o.d = u.d; return; }
+      for (const b of this.branches) for (let t = 0; t < 2; t++) {
+        const e = p.delta(q.s, t ? b.sOut : b.sIn), mouth = !t && e >= -6 && e <= b.mouth;
+        if (!mouth && !(off && Math.abs(e) <= this.opening(b))) continue;
+        const u = b.path.project(o.x, o.z, clamp(t ? b.path.len + e : e, 0, b.path.len), this._b, 30);
+        if (!u.over && u.s >= 2 && takes(b.path, u, mouth)) { o.path = b.path; o.s = u.s; o.d = u.d; return; }
       }
     } else {
-      const b = p.branch, M = this.main, end = p.len - q.s;
-      if (q.over || end < b.mouth || q.s < b.mouth) {
+      const b = p.branch, M = this.main, end = p.len - q.s, near = Math.min(end, q.s), mouth = near < b.mouth;
+      if (q.over || mouth || (off && near < this.opening(b))) {
         const u = M.project(o.x, o.z, end < p.len / 2 ? b.sOut - end : b.sIn + q.s, this._b, 34);
-        const m = Math.abs(u.d) / (M.val(M.w, u.s) + M.val(M.sh, u.s));
-        if (q.over || (m < 1 && m < n - 0.18)) { o.path = M; o.s = u.s; o.d = u.d; return; }
+        if (q.over || takes(M, u, mouth)) { o.path = M; o.s = u.s; o.d = u.d; return; }
       }
     }
     o.s = q.s; o.d = q.d;
@@ -216,7 +223,7 @@ export class Track {
       for (const b of this.branches) {
         for (const [c, t] of [[b.sIn, 0], [b.sOut, 1]]) {
           const e = path.delta(s, c);
-          if (Math.abs(e) > (b.open ?? b.mouth + 14)) continue;
+          if (Math.abs(e) > this.opening(b)) continue;
           const u = b.path.project(x, z, t ? b.path.len + e : e, this._b, 40);
           if (!u.over && Math.abs(u.d) < b.path.val(b.path.w, u.s) + b.path.val(b.path.sh, u.s) * 0.95) return true;
         }

@@ -27,9 +27,10 @@ const ODDS = {
 
 /** One race: no graphics, no sound, just rules. Views listen for events. */
 export class Race {
-  constructor(track, { entries, cls = 'hen', laps, seed = 1, items = true, mode = 'race' }) {
+  /** `below(x, y, z)` finds the scenery under a bird that has left the road: { y, water }, or null for thin air. */
+  constructor(track, { entries, cls = 'hen', laps, seed = 1, items = true, mode = 'race', below = null }) {
     this.track = track; this.laps = laps ?? track.def.laps ?? 3; this.cls = CLASSES[cls]; this.pace = this.cls.pace; this.rnd = rng(seed);
-    this.mode = mode; this.useItems = items; this.listeners = []; this._p = {}; this._g = {};
+    this.mode = mode; this.useItems = items; this.below = below; this.listeners = []; this._p = {}; this._g = {};
     this.time = 0; this.phase = 'count'; this.countT = 4.2; this.lastBeep = 4; this.order = []; this.things = []; this.uid = 0;
     this.racers = entries.map((e, i) => {
       const r = new Racer(this, i, CAST.find((c) => c.id === e.id));
