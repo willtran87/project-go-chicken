@@ -1,3 +1,4 @@
+import { MOVES } from '../race/moves.js';
 import { clamp } from '../race/path.js';
 import { ITEMS } from '../race/race.js';
 
@@ -15,15 +16,15 @@ export function mapSvg(track, cls = 'map') {
 
 /** Everything drawn over one player's window. */
 export class Hud {
-  constructor(ui, session, i, rect, icons, n) {
-    this.s = session; this.r = session.view.cams[i].r; this.i = i; this.icons = icons; this.n = n; const race = session.race, split = n > 1;
+  constructor(ui, session, i, rect, icons, n, moveKey = () => '') {
+    this.s = session; this.r = session.view.cams[i].r; this.i = i; this.icons = icons; this.n = n; this.moveKey = moveKey; this.sig = session.race.useMoves ? MOVES[this.r.spec.id] : null; const race = session.race, split = n > 1;
     this.root = el(`<div class="hud ${split ? 'split' : ''} ${n === 4 ? 'q' + i : ''}" style="left:${rect[0] * 100}%;top:${rect[1] * 100}%;width:${rect[2] * 100}%;height:${rect[3] * 100}%;--pc:var(--p${i})"><div>
       <div class="lap sh"><small>LAP</small><span class="n">1/${race.laps}</span><span class="t"></span></div>
       <div class="slot ${race.useItems || race.mode === 'trial' ? '' : 'none'}"><img alt="" hidden><em class="sh"></em></div>
-      <div class="corn sh"><img src="${icons.item.kernel}" alt="Corn"><span class="n">0</span></div>
+      <div class="corn sh"><img src="${icons.item.kernel}" alt="Corn"><span class="n">0</span><span class="sig"></span></div>
       <div class="order"></div><div class="place sh"><span class="n"></span><sup></sup></div>
       <div class="msg sh"></div><div class="warn"></div></div></div>`);
-    const q = (s) => this.root.querySelector(s); this.e = { lap: q('.lap .n'), t: q('.lap .t'), slot: q('.slot'), img: q('.slot img'), num: q('.slot em'), corn: q('.corn .n'), order: q('.order'), place: q('.place'), pn: q('.place .n'), ps: q('.place sup'), msg: q('.msg'), warn: q('.warn') };
+    const q = (s) => this.root.querySelector(s); this.e = { lap: q('.lap .n'), t: q('.lap .t'), slot: q('.slot'), img: q('.slot img'), num: q('.slot em'), corn: q('.corn .n'), purse: q('.corn'), sig: q('.corn .sig'), order: q('.order'), place: q('.place'), pn: q('.place .n'), ps: q('.place sup'), msg: q('.msg'), warn: q('.warn') };
     if (n < 3) { this.map = mapSvg(race.track); q('.hud > div').append(this.map); this.mapDots(this.map, race); }
     if (race.racers.length < 2) { this.e.place.style.display = 'none'; this.e.order.style.display = 'none'; }
     for (const r of race.racers) { const d = el(`<div class="${r === this.r ? 'me' : ''}"><i></i><img src="${icons.face[r.spec.id]}" alt=""></div>`); this.e.order.append(d); (this.rows ??= new Map()).set(r, d); }
@@ -43,6 +44,10 @@ export class Hud {
     else if (!me) return;
     else if (t === 'lap') { const best = Math.min(...this.r.laps), l = this.r.laps.at(-1); this.say(e.last ? 'Final lap!' : `Lap ${e.lap}`, 'note'); this.e.msg.firstChild.append(el(`<small>${clock(l)}${l <= best && this.r.laps.length > 1 ? ', your best so far' : ''}</small>`)); }
     else if (t === 'itemready' && race.useItems) { const s = this.e.slot; s.classList.remove('pop'); void s.offsetWidth; s.classList.add('pop'); if (!this.seen) this.seen = new Set(); if (!this.seen.has(e.r.item)) { this.seen.add(e.r.item); this.say(`${ITEMS[e.r.item].name}<small>${ITEMS[e.r.item].tip}</small>`, 'note', 1500); } }
+    else if (t === 'nomove' && race.phase === 'race' && !this.r.done && this.sig) {
+      const p = this.e.purse; p.classList.remove('no'); void p.offsetWidth; p.classList.add('no');
+      if (this.r.kernels < this.sig.corn) this.say(`${this.sig.name}<small>Needs ${this.sig.corn} corn</small>`, 'note', 900); else if (this.r.spec.id === 'marigold' && !this.r.drift) this.say(`${this.sig.name}<small>Use it in a slide</small>`, 'note', 900);
+    }
     else if (t === 'boost' && e.kind === 'start') this.say('Flying start!', 'note', 1100);
     else if (t === 'boost' && e.kind === 'draft') this.say('Slipstream!', 'note', 1000);
     else if (t === 'flustered') this.say('Too eager!', 'note', 1200);
@@ -54,6 +59,10 @@ export class Hud {
     this.set('lap', clamp(r.lap, 1, race.laps), (v) => (this.e.lap.textContent = `${v}/${race.laps}`));
     this.set('t', clock(r.time), (v) => (this.e.t.textContent = v));
     this.set('corn', r.kernels, (v) => (this.e.corn.textContent = v));
+    if (this.sig) {
+      this.set('sig', r.kernels >= this.sig.corn && !r.done, (v) => { this.e.purse.classList.toggle('ready', v); if (v) { this.e.sig.innerHTML = this.moveKey() + this.sig.name; if (!this.told && race.phase === 'race') { this.told = true; this.say(`${this.sig.name}<small>${this.sig.tip}</small>`, 'note', 1700); } } });
+      this.set('live', r.moveT > 0, (v) => this.e.purse.classList.toggle('live', v));
+    }
     this.set('rank', r.rank, (v) => { this.e.pn.textContent = v + 1; this.e.ps.textContent = ORD[v].slice(1); this.e.place.dataset.p = v + 1; this.e.place.classList.remove('pop'); void this.e.place.offsetWidth; this.e.place.classList.add('pop'); });
     const list = Object.keys(ITEMS), show = r.roll > 0 ? list[Math.floor(this.t * 14) % list.length] : r.item;
     this.set('item', show ?? '', (v) => { this.e.img.hidden = !v; if (v) this.e.img.src = this.icons.item[v]; });

@@ -1,4 +1,5 @@
 import { AI } from './ai.js';
+import { breathe, useMove } from './moves.js';
 import { clamp, lerp, rng, wrapPi } from './path.js';
 import { CAST, Racer } from './racer.js';
 
@@ -28,9 +29,9 @@ const ODDS = {
 /** One race: no graphics, no sound, just rules. Views listen for events. */
 export class Race {
   /** `below(x, y, z)` finds the scenery under a bird that has left the road: { y, water }, or null for thin air. */
-  constructor(track, { entries, cls = 'hen', laps, seed = 1, items = true, mode = 'race', below = null }) {
+  constructor(track, { entries, cls = 'hen', laps, seed = 1, items = true, mode = 'race', moves = mode !== 'trial', below = null }) {
     this.track = track; this.laps = laps ?? track.def.laps ?? 3; this.cls = CLASSES[cls]; this.pace = this.cls.pace; this.rnd = rng(seed);
-    this.mode = mode; this.useItems = items; this.below = below; this.listeners = []; this._p = {}; this._g = {};
+    this.mode = mode; this.useItems = items; this.useMoves = moves; this.below = below; this.listeners = []; this._p = {}; this._g = {};
     this.time = 0; this.phase = 'count'; this.countT = 4.2; this.lastBeep = 4; this.order = []; this.things = []; this.uid = 0;
     this.racers = entries.map((e, i) => {
       const r = new Racer(this, i, CAST.find((c) => c.id === e.id));
@@ -116,6 +117,8 @@ export class Race {
       r.step(dt, inp);
       if (!r.done) { r.time += dt; r.lapT += dt; }
       if (inp.item && this.phase === 'race') this.useItem(r, inp.back);
+      if (inp.move) useMove(this, r);
+      if (r.moveT > 0 && r.spec.id === 'scorch') breathe(this, r);
       if (r.roll > 0 && (r.roll -= dt) <= 0) { r.roll = 0; r.item = r.nextItem; r.itemN = r.item === 'pepper3' ? 3 : 1; this.emit('itemready', { r }); }
       this.pickups(r);
       this.lapCheck(r);
@@ -248,7 +251,7 @@ export class Race {
       }
       for (const r of this.racers) {
         if (r === x.owner && x.age < (x.t === 'fried' ? 0.9 : 0.55)) continue;
-        if (x.t === 'fox' && r === x.owner) continue;
+        if ((x.t === 'fox' && r === x.owner) || r.tiny) continue;
         const R = x.r + r.rad;
         if ((r.x - x.x) ** 2 + (r.z - x.z) ** 2 > R * R || Math.abs(r.y - x.y) > 1.7) continue;
         if (r.state !== 'run' || r.safe > 0) { if (x.t !== 'fox') continue; }
@@ -273,15 +276,16 @@ export class Race {
     const R = this.racers;
     for (let i = 0; i < R.length; i++) for (let j = i + 1; j < R.length; j++) {
       const a = R[i], b = R[j];
-      if (a.state === 'respawn' || b.state === 'respawn') continue;
+      if (a.state === 'respawn' || b.state === 'respawn' || a.tiny || b.tiny) continue;
       let dx = b.x - a.x, dz = b.z - a.z;
       const rr = a.rad + b.rad, q = dx * dx + dz * dz;
       if (q > rr * rr || Math.abs(a.y - b.y) > 1.5) continue;
       const dist = Math.sqrt(q) || 0.01;
       dx /= dist; dz /= dist;
-      const ma = a.mass * (a.golden > 0 ? 6 : a.boostT > 0 ? 1.4 : 1) * (a.squash > 0 ? 0.4 : 1), mb = b.mass * (b.golden > 0 ? 6 : b.boostT > 0 ? 1.4 : 1) * (b.squash > 0 ? 0.4 : 1), M = ma + mb, push = rr - dist;
+      const ma = a.mass * (a.golden > 0 || a.mighty ? 6 : a.boostT > 0 ? 1.4 : 1) * (a.squash > 0 ? 0.4 : 1), mb = b.mass * (b.golden > 0 || b.mighty ? 6 : b.boostT > 0 ? 1.4 : 1) * (b.squash > 0 ? 0.4 : 1), M = ma + mb, push = rr - dist;
       a.x -= dx * push * (mb / M); a.z -= dz * push * (mb / M); b.x += dx * push * (ma / M); b.z += dz * push * (ma / M);
       if (a.golden > 0 && b.golden <= 0) b.hit('golden', a, 1.2); else if (b.golden > 0 && a.golden <= 0) a.hit('golden', b, 1.2);
+      if (a.mighty) this.shove(a, b); else if (b.mighty) this.shove(b, a);
       const va = (Math.sin(a.dir) * a.v + a.kx) * dx + (Math.cos(a.dir) * a.v + a.kz) * dz, vb = (Math.sin(b.dir) * b.v + b.kx) * dx + (Math.cos(b.dir) * b.v + b.kz) * dz, c = va - vb;
       if (c > 0) {
         const J = Math.min(c * 0.85 + 2.2, 11);
@@ -289,6 +293,14 @@ export class Race {
         if (c > 1.5 && (this.time - (a.bumpT ?? -1) > 0.35 || this.time - (b.bumpT ?? -1) > 0.35)) { a.bumpT = b.bumpT = this.time; this.emit('bump', { r: a, o: b, c }); }
       }
     }
+  }
+
+  /** Big Bertha coming through: whoever is in the way goes off to the nearer side. */
+  shove(by, q) {
+    if (q.golden > 0 || q.safe > 0 || this.time - (q.shoveT ?? -1) < 0.6) return;
+    const s = Math.sin(by.dir), c = Math.cos(by.dir), side = (q.x - by.x) * c - (q.z - by.z) * s < 0 ? -1 : 1;
+    q.shoveT = this.time; q.endDrift(false); q.boostT = 0; q.v *= 0.75; q.kx += c * side * 12; q.kz -= s * side * 12;
+    this.emit('shove', { r: q, by });
   }
 
   drafts(dt) {
@@ -310,7 +322,7 @@ export class Race {
       if (h.t === 'stomp' && h.slam && !h.did) { h.did = true; this.emit('stomp', { h }); } else if (!h.slam) h.did = false;
       if (!h.on) continue;
       for (const r of this.racers) {
-        if (r.state !== 'run' || r.safe > 0) continue;
+        if (r.state !== 'run' || r.safe > 0 || r.tiny) continue;
         const dx = r.x - h.x, dz = r.z - h.z;
         if (Math.abs(dx) > 34 || Math.abs(dz) > 34) continue;
         if (h.t === 'sails') { // the windmill sweeps across the road like the last hole at mini golf

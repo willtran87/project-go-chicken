@@ -1,3 +1,4 @@
+import { canMove, inBreath } from './moves.js';
 import { clamp, lerp, smooth, wrapPi } from './path.js';
 
 /** When to slide: total turn still to come (radians), how far ahead to judge it, how sharp it must be there, and how gently to steer in. */
@@ -10,8 +11,8 @@ const bend = (p, s, n) => { let a = 0; for (let i = 0; i < n; i += 2) a += p.val
 export class AI {
   constructor(r, skill, rnd) {
     this.r = r; this.skill = skill; this.rnd = rnd;
-    this.bias = (rnd() - 0.5) * 5; this.wobble = rnd() * 10; this.itemT = 0; this.stuck = 0; this.branch = null; this.decided = null; this.hold = 0;
-    this.inp = { steer: 0, go: 1, goP: false, brake: false, hop: false, hopP: false, item: false, back: false };
+    this.bias = (rnd() - 0.5) * 5; this.wobble = rnd() * 10; this.itemT = 0; this.moveT = 0; this.stuck = 0; this.markX = this.markZ = Infinity; this.branch = null; this.decided = null; this.hold = 0;
+    this.inp = { steer: 0, go: 1, goP: false, brake: false, hop: false, hopP: false, item: false, move: false, back: false };
     this.startAt = 0.32 + rnd() * lerp(1.4, 0.22, skill);
     this._p = {}; this._q = {};
   }
@@ -32,7 +33,7 @@ export class AI {
 
   drive(dt) {
     const r = this.r, race = r.race, T = r.track, p = r.path, o = this.inp;
-    o.hopP = false; o.item = false; o.goP = false; o.back = false; o.brake = false;
+    o.hopP = false; o.item = false; o.move = false; o.goP = false; o.back = false; o.brake = false;
     if (race.phase === 'count') { const g = race.countT < this.startAt; o.goP = g && !o.go; o.go = g ? 1 : 0; return o; }
     o.go = 1;
     if (r.state === 'respawn') { if (r.stateT > 1.15 && r.stateT < 1.25 && this.rnd() < this.skill) o.goP = true; return o; }
@@ -74,10 +75,10 @@ export class AI {
         if (Math.abs(d) > w && h.block) { o.go = 0; o.brake = h.ahead < 10; }
       }
     }
-    // don't run straight up someone's tail feathers
+    // don't run straight up someone's tail feathers, unless that is the whole idea
     for (const q of race.racers) if (q !== r && q.path === p) {
       const e = p.delta(q.s, r.s);
-      if (e > 0.5 && e < 7 && Math.abs(q.d - r.d) < 1.9 && q.v < r.v + 1) d += (r.d >= q.d ? 1 : -1) * 2.4;
+      if (e > 0.5 && e < 7 && Math.abs(q.d - r.d) < (r.mighty ? 4 : 1.9) && q.v < r.v + 1) if (r.mighty) d = q.d; else d += (r.d >= q.d ? 1 : -1) * 2.4;
     }
     d = clamp(d, -w, w);
     const t = this.spot(look, d, this._p);
@@ -91,6 +92,7 @@ export class AI {
       steer = -clamp((need - 0.84) / 0.62, -1, 1) * r.drift;
       const left = bend(p, r.s + 4, 22) * r.drift, over = -err * r.drift;
       o.hop = !(r.level >= 3 || (r.level >= 1 && left < 0.2) || over > 0.6);
+      if (!o.hop && r.level && canMove(race, r) && r.spec.id === 'marigold' && this.rnd() < lerp(0.3, 1, this.skill)) o.hop = o.move = true; // a better colour first, then let go
     } else if (r.airT > 0 && r.hopped && this.hold > 0) { o.hop = true; steer = -this.want * SLIDE.entry; }
     else {
       o.hop = false;
@@ -115,11 +117,12 @@ export class AI {
     if (Math.abs(err) > 0.9 && v > 14) { o.go = 0; o.brake = true; }
     o.steer += (steer - o.steer) * Math.min(1, dt * lerp(9, 20, this.skill));
 
-    // ---- lost or jammed
-    this.stuck = r.v < 3 && r.state === 'run' && r.squash <= 0 ? this.stuck + dt : 0;
+    // ---- lost or jammed: go by ground covered, because a bird pushing at a hay bale still has some speed
+    if (r.state !== 'run' || r.squash > 0 || Math.hypot(r.x - this.markX, r.z - this.markZ) > 3) { this.stuck = 0; this.markX = r.x; this.markZ = r.z; } else this.stuck += dt;
     if (this.stuck > 1.6 || r.wrong > 2.2) { this.stuck = 0; r.wrong = 0; r.respawn(); }
 
     this.items(dt, o);
+    this.move(dt, o);
     return o;
   }
 
@@ -143,5 +146,30 @@ export class AI {
       default: use = true;
     }
     if (use) { o.item = true; o.back = r.item === 'bowling' && ahead > 34 && behind < 20; this.itemT = 0.5 + smooth(0, 1, this.rnd()) * 1.6; }
+  }
+
+  /** Corn for the signature move. Sharper rivals look for a chance more often, and let fewer of them go by. */
+  move(dt, o) {
+    const r = this.r;
+    if (!canMove(r.race, r) || (this.moveT -= dt) > 0) return;
+    this.moveT = lerp(1.1, 0.12, this.skill) * (0.6 + this.rnd() * 0.8);
+    if (this.chance() && this.rnd() < lerp(0.3, 1, this.skill)) o.move = true;
+  }
+
+  /** Would the move do some good right now? */
+  chance() {
+    const r = this.r, race = r.race, p = r.path, straight = Math.abs(p.val(p.k, r.s + 12)) < 0.012 && Math.abs(p.val(p.k, r.s + 26)) < 0.014;
+    const birds = (from, to, wide) => race.racers.filter((q) => q !== r && q.state === 'run' && q.total - r.total > from && q.total - r.total < to && Math.abs(q.d - r.d) < wide).length;
+    const trouble = () => race.threat(r) || race.dangers(r, 6 + r.v * 0.25).some((h) => h.ahead > 1 && Math.abs(h.d - r.d) < h.r + 0.6);
+    switch (r.spec.id) {
+      case 'ace': return r.boostT <= 0 && r.grounded && (straight || r.g.off);
+      case 'scorch': return race.racers.some((q) => q !== r && q.state === 'run' && q.safe <= 0 && inBreath(r, q));
+      case 'pip': return trouble() || birds(-3, 5, 2) >= 2;
+      case 'disco': return birds(-14, -1, 20) >= (r.kernels > 5 ? 1 : 2);
+      case 'bertha': return birds(-1.5, 5, 2.2) >= 1 || race.threat(r);
+      case 'cotton': return r.grounded && !p.id && !p.metaAt(r.s + 30).gap && (r.g.off || (straight && (trouble() || birds(1, 9, 2) >= 1)));
+      case 'squeaks': return trouble();
+      default: return false; // Marigold decides as she comes out of a slide
+    }
   }
 }

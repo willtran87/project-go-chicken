@@ -16,7 +16,7 @@ export function run(r, s, d, o = {}) { const p = r.track.main, S = p.wrap(s), q 
 /** The opening film. Cut to the music, played by the same birds on the same track you race on, and it ends on the title. */
 export class Opening {
   static async create(game) {
-    const o = new Opening(game), entries = NAMES.map((id) => ({ id, human: null })), mk = (track) => RaceSession.create(game, { track, entries, cls: 'hen', intro: false });
+    const o = new Opening(game), entries = NAMES.map((id) => ({ id, human: null })), mk = (track) => RaceSession.create(game, { track, entries, cls: 'hen', moves: false, intro: false });
     o.yard = await mk('yard'); o.arena = await mk('stadium');
     for (const s of [o.yard, o.arena]) { s.stage = 'film'; s.free = new THREE.PerspectiveCamera(40, 1, 0.08, 1500); s.view.cams = [{ r: { x: 0, y: 0, z: 0, dir: 0 } }]; s.birds = Object.fromEntries(s.race.racers.map((r) => [r.spec.id, r])); }
     o.setup(); return o;
