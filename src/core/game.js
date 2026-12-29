@@ -9,7 +9,8 @@ import { Pipeline } from '../render/pipeline.js';
 import { TRACKS } from '../tracks/index.js';
 import { Hud, clock, mapSvg, ORD } from '../ui/hud.js';
 import { Sound } from './audio.js';
-import { DEVICE, Input } from './input.js';
+import { ACTIONS, Controls, SETS, isPad, kbd, plain, refused } from './controls.js';
+import { Input } from './input.js';
 import { layout, RaceSession } from './session.js';
 
 const el = (h) => { const t = document.createElement('template'); t.innerHTML = h.trim(); return t.content.firstChild; }, wait = (ms) => new Promise((r) => setTimeout(r, ms)), esc = (s) => String(s);
@@ -20,7 +21,7 @@ export class Game {
   constructor(canvas, ui) {
     this.canvas = canvas; this.ui = ui;
     this.settings = { music: 7, sfx: 8, quality: 'auto', blur: 1, autorun: false, split: 'stack', rumble: true, ...load('settings', {}) };
-    this.records = load('records', {}); this.pipe = new Pipeline(canvas); this.input = new Input(this.settings); this.audio = new Sound(this.settings);
+    this.records = load('records', {}); this.pipe = new Pipeline(canvas); this.controls = new Controls(load('controls', {})); this.input = new Input(this.settings, this.controls); this.audio = new Sound(this.settings);
     this.auto = { q: load('autoq', 'high'), slow: 0, n: 0 }; this.pipe.setQuality(this.settings.quality === 'auto' ? this.auto.q : this.settings.quality);
     this.wipe = el('<div class="layer wipe"><div><h2></h2><p></p></div></div>'); this.screen = el('<div class="layer"></div>'); this.hudLayer = el('<div class="layer"></div>'); ui.append(this.hudLayer, this.screen, this.wipe, this.touchPads());
     this.state = 'boot'; this.focus = 0; this.players = [{ dev: 'solo', bird: 0 }]; this.cls = load('cls', 'hen'); this.time = 0; this.busy = false;
@@ -53,7 +54,7 @@ export class Game {
   }
 
   // ------------------------------------------------------------ menu plumbing
-  show(html) { this.screen.replaceChildren(...(html ? [typeof html === 'string' ? el(html) : html] : [])); this.items = []; this.actions = null; this.onCancel = null; return this.screen.firstChild; }
+  show(html) { this.screen.replaceChildren(...(html ? [typeof html === 'string' ? el(html) : html] : [])); this.items = []; this.actions = null; this.onCancel = null; this.wait = null; this.input.deaf(); return this.screen.firstChild; }
 
   /** Buttons with data-k run actions[k]. Works with keys, pads, mouse and touch. */
   menu(html, actions, { cancel, start = 0, hint = true, move } = {}) {
@@ -66,6 +67,8 @@ export class Game {
   fire(k) { if (this.busy || !this.actions?.[k]) return; this.audio.play('ok', { v: 0.7 }); this.actions[k](k); }
 
   navigate(n) {
+    if (this.hush) { if (this.input.held(this.hush)) return; this.hush = null; } // the key just chosen on the controls screen is still down
+    if (this.wait) { const c = this.input.heard(this.wait.pad); if (c) this.wait.done(c); return; }
     if (this.busy || !this.items.length) return;
     if ((this.fresh -= this.dt) > 0) n.ok = n.cancel = false; // the press that opened this screen must not also choose from it
     if (n.x || n.y) { // nearest button in that direction
@@ -83,7 +86,7 @@ export class Game {
   // ------------------------------------------------------------ who, which bird, where
   toPlayers(mode) {
     this.mode = mode; this.state = 'players';
-    const line = (n) => { const a = this.input.assign(n); return n === 1 ? 'Everything you have plugged in' : a ? a.map((d, i) => `P${i + 1}: ${DEVICE[d].replace('Keyboard: ', '')}`).join('<br>') : 'Plug in another gamepad'; }, html = () => `<div class="layer page dim"><header><h1 class="sign">How many birds?</h1></header><div class="mid"><div class="cards count">${[1, 2, 3, 4].map((n) => `<button class="card paper" data-k="${n}"><b>${n}</b><span>${line(n)}</span></button>`).join('')}</div></div></div>`;
+    const line = (n) => { const a = this.input.assign(n); return n === 1 ? 'Everything you have plugged in' : a ? a.map((d, i) => `P${i + 1}: ${this.input.label(d).replace('Keyboard: ', '')}`).join('<br>') : 'Plug in another gamepad'; }, html = () => `<div class="layer page dim"><header><h1 class="sign">How many birds?</h1></header><div class="mid"><div class="cards count">${[1, 2, 3, 4].map((n) => `<button class="card paper" data-k="${n}"><b>${n}</b><span>${line(n)}</span></button>`).join('')}</div></div></div>`;
     const pick = (k) => { const a = this.input.assign(+k); if (!a) { this.audio.play('back'); return; } const used = new Set(); this.players = a.map((dev, i) => { let b = this.players[i]?.bird ?? i; while (used.has(b)) b = (b + 1) % 8; used.add(b); return { dev, bird: b }; }); this.toRoster(); };
     const open = (start) => this.menu(html(), Object.fromEntries([1, 2, 3, 4].map((n) => [n, pick])), { cancel: () => this.toTitle(), start }); open(this.players.length - 1); this.padsSeen = this.input.pads.length; this.refresh = () => open(this.focus);
   }
@@ -91,7 +94,7 @@ export class Game {
   toRoster() {
     this.state = 'roster'; this.items = []; const Y = this.film.yard; Y.stage = 'film'; Y.applyLook(); this.audio.bed('birds', 0.35);
     this.players.forEach((p) => { p.locked = false; });
-    const root = this.show(`<div class="layer page roster"><header><h1 class="sign">Pick your bird</h1></header>${this.players.map((p, i) => `<div class="tag" style="--pc:var(--p${i})">P${i + 1}</div>`).join('')}<div class="birds" data-n="${this.players.length}">${this.players.map((p, i) => `<div class="bird paper" style="--pc:var(--p${i})"><h2></h2><p></p>${['Top speed', 'Sprint', 'Turning', 'Drifting', 'Heft'].map((s) => `<div class="stat"><span>${s}</span><i></i></div>`).join('')}<span class="ok">Ready</span>${this.players.length > 1 ? `<div class="who">${DEVICE[p.dev]}</div>` : ''}</div>`).join('')}</div><div class="hint"><span><kbd>Esc</kbd>Back</span><span><kbd>&larr;</kbd><kbd>&rarr;</kbd>Look</span><span><kbd>Enter</kbd>Ready</span></div></div>`);
+    const root = this.show(`<div class="layer page roster"><header><h1 class="sign">Pick your bird</h1></header>${this.players.map((p, i) => `<div class="tag" style="--pc:var(--p${i})">P${i + 1}</div>`).join('')}<div class="birds" data-n="${this.players.length}">${this.players.map((p, i) => `<div class="bird paper" style="--pc:var(--p${i})"><h2></h2><p></p>${['Top speed', 'Sprint', 'Turning', 'Drifting', 'Heft'].map((s) => `<div class="stat"><span>${s}</span><i></i></div>`).join('')}<span class="ok">Ready</span>${this.players.length > 1 ? `<div class="who">${this.input.label(p.dev)}<span>${kbd(this.controls.sets[p.dev]?.item[0] ?? 'b0')}Ready</span></div>` : ''}</div>`).join('')}</div><div class="hint"><span><kbd>Esc</kbd>Back</span>${this.players.length > 1 ? '' : '<span><kbd>&larr;</kbd><kbd>&rarr;</kbd>Look</span><span><kbd>Enter</kbd>Ready</span>'}</div></div>`);
     this.cardEls = [...root.querySelectorAll('.bird')]; this.tagEls = [...root.querySelectorAll('.tag')]; this.players.forEach((p, i) => this.card(i)); this.fresh = 0.12; this.rosterT = 0;
     this.cardEls.forEach((c, i) => { c.style.pointerEvents = 'auto'; c.onclick = () => this.lock(i); });
   }
@@ -158,7 +161,7 @@ export class Game {
   raceStep(dt) {
     const s = this.session, I = this.input;
     if (this.paused) { this.navigate(I.nav('solo', dt)); return; }
-    const c = this.players.map((p) => I.drive(p.dev));
+    const c = this.players.map((p, i) => I.drive(p.dev, i));
     if (s.stage === 'intro') { s.update(dt, []); if (s.introDone || (s.t > 0.6 && I.anyP)) { s.startRace(); this.hudUp(); } return; }
     if (c.some((x) => x.pauseP) && !this.over) { this.pause(); return; }
     if (this.rec && s.race.phase === 'race' && !s.race.racers[0].done) { const r = s.race.racers[0]; if (this.rec.length / 5 < s.race.time * 15) this.rec.push(+r.x.toFixed(2), +r.y.toFixed(2), +r.z.toFixed(2), +r.yaw.toFixed(2), (r.grounded ? 0 : 1) + (r.drift > 0 ? 2 : r.drift < 0 ? 4 : 0) + (r.boostT > 0 ? 8 : 0)); }
@@ -212,17 +215,41 @@ export class Game {
   }
 
   // ------------------------------------------------------------ settings and help
-  options(back = () => this.toTitle()) {
+  options(back = () => this.toTitle(), start = 0) {
     const S = this.settings, st = () => { save('settings', S); this.audio.volume(); }, cyc = (k, list) => (d = 1) => { S[k] = list[(list.indexOf(S[k]) + d + list.length) % list.length]; st(); if (k === 'quality') this.pipe.setQuality(S.quality === 'auto' ? this.auto.q : S.quality); draw(k); }, num = (k) => (d = 1) => { S[k] = clamp(S[k] + (typeof d === 'number' ? d : 1), 0, 10); st(); draw(k); if (k === 'sfx') this.audio.play('corn', { v: 0.8 }); };
     const rows = { music: ['Music', () => S.music, num('music')], sfx: ['Sound effects', () => S.sfx, num('sfx')], quality: ['Picture', () => ({ auto: `Automatic (${this.auto.q})`, high: 'High', medium: 'Medium', low: 'Low' })[S.quality], cyc('quality', ['auto', 'high', 'medium', 'low'])], blur: ['Speed blur', () => ({ 0: 'Off', 0.5: 'Gentle', 1: 'Full' })[S.blur], cyc('blur', [1, 0.5, 0])], split: ['Two-player split', () => (S.split === 'side' ? 'Side by side' : 'Top and bottom'), cyc('split', ['stack', 'side'])], autorun: ['Run automatically', () => (S.autorun ? 'On' : 'Off'), cyc('autorun', [false, true])], rumble: ['Gamepad rumble', () => (S.rumble ? 'On' : 'Off'), cyc('rumble', [true, false])] };
     const draw = (k) => { const b = this.screen.querySelector(`[data-k="${k}"] b`); if (b) b.textContent = rows[k][1](); };
-    this.menu(`<div class="layer dim"><div class="sheet paper"><h1>Settings</h1>${Object.entries(rows).map(([k, r]) => `<button class="opt" data-k="${k}" data-adj="${k}"><span>${r[0]}</span><b>${r[1]()}</b></button>`).join('')}<div class="menu"><button class="ticket" data-k="back">Done</button></div></div></div>`, { ...Object.fromEntries(Object.entries(rows).map(([k, r]) => [k, (d) => { if (typeof d !== 'number' && ['music', 'sfx'].includes(k)) { S[k] = (S[k] + 1) % 11; st(); draw(k); } else r[2](typeof d === 'number' ? d : 1); }])), back }, { cancel: back, hint: false });
+    this.menu(`<div class="layer dim"><div class="sheet paper"><h1>Settings</h1>${Object.entries(rows).map(([k, r]) => `<button class="opt" data-k="${k}" data-adj="${k}"><span>${r[0]}</span><b>${r[1]()}</b></button>`).join('')}<button class="opt" data-k="controls"><span>Controls</span><b>Change</b></button><div class="menu"><button class="ticket" data-k="back">Done</button></div></div></div>`, { ...Object.fromEntries(Object.entries(rows).map(([k, r]) => [k, (d) => { if (typeof d !== 'number' && ['music', 'sfx'].includes(k)) { S[k] = (S[k] + 1) % 11; st(); draw(k); } else r[2](typeof d === 'number' ? d : 1); }])), controls: () => this.remap(() => this.options(back, Object.keys(rows).length)), back }, { cancel: back, start, hint: false });
+  }
+
+  /** Every player's own keys and buttons. Choose one, then press what it should be. */
+  remap(back, who = 0) {
+    const C = this.controls, I = this.input, sets = SETS[who], cells = Object.keys(ACTIONS).flatMap((a) => sets.map(([s]) => [s, a])), list = (codes) => codes.map(kbd).join(' or ');
+    const paint = (note = 'Choose one, then press its new key or button. <kbd>Esc</kbd>and <kbd>Start</kbd>always pause.') => {
+      for (const [s, a] of cells) { const b = this.screen.querySelector(`[data-k="${s}.${a}"]`), on = this.wait?.set === s && this.wait.act === a; b.classList.toggle('wait', on); b.innerHTML = on ? (isPad(s) ? 'Press a button' : 'Press a key') : C.sets[s][a].map(kbd).join(''); }
+      this.screen.querySelector('.note').innerHTML = note;
+    };
+    const ask = (set, act) => {
+      const pad = isPad(set); this.wait = null; if (pad && !I.pads.length) { paint('No gamepad found. Plug one in, press any button on it, then try again.'); return; }
+      const done = (code) => {
+        if (code === 'stop') { this.wait = null; I.deaf(); this.audio.play('back', { v: 0.7 }); paint(); return; }
+        if (!pad && refused(code)) { paint(`The browser needs ${code ? kbd(code) : 'that key'} for itself. Press another one, or <kbd>Esc</kbd>to leave it.`); return; }
+        const from = C.bind(set, act, code), p = from && SETS.findIndex((x) => x.some(([s]) => s === from.set)); save('controls', C.sets); this.wait = null; I.deaf(); this.hush = code; this.audio.play('ok', { v: 0.7 });
+        paint(from ? `${kbd(code)}was ${p === who ? '' : `Player ${p + 1}'s `}<b>${ACTIONS[from.act]}</b>. That is now ${list(C.sets[from.set][from.act])}` : undefined);
+      };
+      this.wait = { set, act, pad, done }; I.listen(); paint(`New ${pad ? 'button or stick' : 'key'} for <b>${ACTIONS[act]}</b>. <kbd>${pad ? 'Start' : 'Esc'}</kbd>to leave it as it is.`);
+    };
+    const reset = () => { const both = C.reset(who); save('controls', C.sets); this.wait = null; I.deaf(); paint(`Player ${who + 1} is back to the usual controls.${both ? ` So is Player ${who ? 1 : 2}'s half of the keyboard, because the two overlapped.` : ''}`); };
+    this.menu(`<div class="layer dim"><div class="sheet paper binds" style="--n:${sets.length}"><h1>Controls</h1><div class="tabs">${SETS.map((_, i) => `<button class="tab ${i === who ? 'sel' : ''}" style="--pc:var(--p${i})" data-k="who${i}">Player ${i + 1}</button>`).join('')}</div>
+      <div class="keys"><span></span>${sets.map(([, t]) => `<h2>${t}</h2>`).join('')}${Object.entries(ACTIONS).map(([a, t]) => `<span>${t}</span>${sets.map(([s]) => `<button class="bind" data-k="${s}.${a}"></button>`).join('')}`).join('')}</div>
+      <p class="note"></p><div class="menu"><button class="ticket" data-k="reset">Reset player ${who + 1}</button><button class="ticket" data-k="back">Done</button></div></div></div>`,
+    { ...Object.fromEntries(SETS.map((_, i) => ['who' + i, () => this.remap(back, i)])), ...Object.fromEntries(cells.map(([s, a]) => [`${s}.${a}`, () => ask(s, a)])), reset, back }, { cancel: back, start: who, hint: false }); paint();
   }
 
   help() {
-    const r = (a, b) => `<div>${a}<span>${b}</span></div>`;
-    this.menu(`<div class="layer dim"><div class="sheet paper"><h1>How to run</h1><div class="help"><h2>Keyboard</h2><h2>Gamepad</h2>${r('Run', '<kbd>W</kbd> or <kbd>&uarr;</kbd>')}${r('Run', '<kbd>A</kbd> or right trigger')}${r('Steer', '<kbd>A</kbd><kbd>D</kbd> or <kbd>&larr;</kbd><kbd>&rarr;</kbd>')}${r('Steer', 'Left stick')}${r('Hop, slide and flap', '<kbd>Space</kbd>')}${r('Hop, slide and flap', '<kbd>X</kbd> or right bumper')}${r('Use item', '<kbd>E</kbd> or <kbd>Enter</kbd>')}${r('Use item', '<kbd>Y</kbd> or left bumper')}${r('Brake', '<kbd>S</kbd> or <kbd>&darr;</kbd>')}${r('Brake', '<kbd>B</kbd> or left trigger')}${r('Look and throw behind', '<kbd>Q</kbd>')}${r('Look and throw behind', 'Click a stick')}</div>
-      <ul class="tips"><li><b>Slide:</b> hop while turning and keep holding. Sparks go blue, orange, then pink. Let go for a boost.</li><li><b>Flap:</b> hold hop in the air to glide.</li><li><b>Trick:</b> tap hop as you leave a ramp.</li><li><b>Flying start:</b> press run just before GO.</li><li><b>Two on one keyboard:</b> W A S D with Space and E, arrows with right Shift and Enter.</li></ul><div class="menu"><button class="ticket" data-k="back">Got it</button></div></div></div>`, { back: () => this.toTitle() }, { cancel: () => this.toTitle(), hint: false });
+    const C = this.controls, r = (a, b) => `<div>${a}<span>${b}</span></div>`, both = (t, f) => r(t, f('solo')) + r(t, f('p0')), way = (a) => both(ACTIONS[a], (s) => C.ways(s, a)), half = (s) => `${C.dirs(s)} with ${plain(C.sets[s].hop[0])} and ${plain(C.sets[s].item[0])}`;
+    this.menu(`<div class="layer dim"><div class="sheet paper guide"><h1>How to run</h1><div class="help"><h2>Keyboard</h2><h2>Gamepad</h2>${way('u')}${both('Steer', (s) => C.steer(s))}${['hop', 'item', 'd', 'back'].map(way).join('')}</div>
+      <ul class="tips"><li><b>Slide:</b> hop while turning and keep holding. Sparks go blue, orange, then pink. Let go for a boost.</li><li><b>Flap:</b> hold hop in the air to glide.</li><li><b>Trick:</b> tap hop as you leave a ramp.</li><li><b>Flying start:</b> press run just before GO.</li><li><b>Two on one keyboard:</b> ${half('wasd')}, ${half('arrows')}.</li><li><b>Your own controls:</b> every player can change theirs under Settings.</li></ul><div class="menu"><button class="ticket" data-k="back">Got it</button></div></div></div>`, { back: () => this.toTitle() }, { cancel: () => this.toTitle(), hint: false });
   }
 
   touchPads() {

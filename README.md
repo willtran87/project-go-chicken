@@ -40,6 +40,8 @@ Rivals come in three speeds: Chick (a gentle trot), Hen (proper racing) and Roos
 
 Three and four players need gamepads: at most two people share the keyboard. Phones and tablets run by themselves; drag on the left to steer.
 
+These are the usual controls. To change them, choose Settings, then Controls, from the title screen or while paused. Each of the four players has their own gamepad buttons, players 1 and 2 have their own halves of the keyboard, and player 1 also has a separate set of keys for playing alone. Choices are saved in the browser. Esc and Start always pause.
+
 - **Slide:** hop while turning and keep holding. Sparks go blue, orange, then pink. Let go for a boost, bigger for each colour. Steer against the slide to hold a wider line.
 - **Flap:** hold hop in the air to glide.
 - **Trick:** tap hop as you leave a ramp.
@@ -87,6 +89,7 @@ npm run audio      # rebuild all sound (needs uv and ffmpeg)
 | To change | Look in |
 |---|---|
 | How long each slide colour takes, and how big its boost is | `DRIFT_LEVELS` and `DRIFT_BOOST` in `src/race/racer.js` |
+| The usual keys and buttons | `USUAL` and `PAD` in `src/core/controls.js` |
 | When rivals decide to slide | `SLIDE` in `src/race/ai.js` |
 | How fast rivals are, and how closely they stick to the player | `CLASSES` and `rubber()` in `src/race/race.js` |
 | Loudness limits | `output()` in `src/core/audio.js` |
