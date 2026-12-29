@@ -15,6 +15,7 @@ export const CAST = [
 export const GRAVITY = 34;
 export const DRIFT_LEVELS = [0.75, 1.45, 2.3];
 const DRIFT_BOOST = [0.55, 1.05, 1.75];
+const BANK = 2.6; // how far below the road the ground beside it can still be run on
 
 const statTop = (v) => 25.4 + v * 0.42;
 const statAcc = (v) => 15 + v * 2.6;
@@ -198,6 +199,12 @@ export class Racer {
     // ---- up and down
     const y0 = this.y;
     T.ground(this.path, this.s, this.d, g);
+    const level = this.path.val(this.path.y, this.s);
+    let under = null; // no road here, but there may be scenery: a bank at road level is footing, anything deeper ends the fall
+    if (g.y === -Infinity && this.y < level + 2) {
+      under = R.below?.(this.x, this.y, this.z) ?? null;
+      if (under && !under.water && under.y > level - BANK && Math.abs(this.d) < g.w + g.sh + 2) { g.y = under.y; g.off = !g.meta.gap; under = null; }
+    }
     if (this.grounded) {
       if (g.y < this.y - 0.4) { this.grounded = false; this.airT = 0; this.vy = clamp(this.vgy, -8, 15); if (this.vy > 3.5) { this.emit('launch'); if (this.hopBuf > 0) this.doTrick(); } }
       else {
@@ -218,7 +225,7 @@ export class Racer {
       if (this.trick) this.trickT += dt;
       this.vy -= G * dt; this.y += this.vy * dt;
       if (this.y <= g.y && this.vy <= Math.max(2, this.vgy + 1)) this.land(g, inp, want);
-      else if (this.y < this.path.val(this.path.y, this.s) - 9 || (g.y === -Infinity && g.meta.water && this.y < this.path.val(this.path.y, this.s) - 2.2)) { this.emit('fall', { water: g.meta.water }); this.respawn(); return; }
+      else if ((under && this.y < under.y - 0.35) || this.y < level - 9 || (g.y === -Infinity && g.meta.water && this.y < level - 2.2)) { this.emit('fall', { water: under?.water || g.meta.water }); this.respawn(); return; }
     } else this.flap = false;
     if (this.y - y0 > 3) this.vy = Math.min(this.vy, 4);
   }

@@ -1,4 +1,4 @@
-// Checks that every course holds together: nothing standing in the road, no road buried under the ground, no props on thin air.
+// Checks that every course holds together: nothing standing in the road, no road buried under the ground, nothing solid to sink through, no props on thin air.
 // Needs the dev server. Usage: node tools/test-tracks.mjs [track...] [--all]
 import { chromium } from 'playwright';
 const base = process.env.BASE ?? 'http://localhost:5190/', argv = process.argv.slice(2), all = argv.includes('--all'), want = argv.filter((a) => !a.startsWith('--'));

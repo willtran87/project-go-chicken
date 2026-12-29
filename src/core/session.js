@@ -23,7 +23,7 @@ export class RaceSession {
     const s = new RaceSession(game, cfg);
     const track = getTrack(cfg.track);
     s.world = await World.create(track, game.pipe.renderer, game.pipe.quality);
-    s.race = new Race(track, { ...cfg, laps: cfg.laps ?? track.def.laps });
+    s.race = new Race(track, { ...cfg, laps: cfg.laps ?? track.def.laps, below: (...a) => s.world.below(...a) });
     s.view = new RaceView(s.race, s.world, game.audio, { quality: game.pipe.quality });
     await s.view.init();
     s.applyLook();
