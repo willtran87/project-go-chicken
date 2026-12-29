@@ -11,7 +11,7 @@ const bend = (p, s, n) => { let a = 0; for (let i = 0; i < n; i += 2) a += p.val
 export class AI {
   constructor(r, skill, rnd) {
     this.r = r; this.skill = skill; this.rnd = rnd;
-    this.bias = (rnd() - 0.5) * 5; this.wobble = rnd() * 10; this.itemT = 0; this.moveT = 0; this.stuck = 0; this.branch = null; this.decided = null; this.hold = 0;
+    this.bias = (rnd() - 0.5) * 5; this.wobble = rnd() * 10; this.itemT = 0; this.moveT = 0; this.stuck = 0; this.markX = this.markZ = Infinity; this.branch = null; this.decided = null; this.hold = 0;
     this.inp = { steer: 0, go: 1, goP: false, brake: false, hop: false, hopP: false, item: false, move: false, back: false };
     this.startAt = 0.32 + rnd() * lerp(1.4, 0.22, skill);
     this._p = {}; this._q = {};
@@ -117,8 +117,8 @@ export class AI {
     if (Math.abs(err) > 0.9 && v > 14) { o.go = 0; o.brake = true; }
     o.steer += (steer - o.steer) * Math.min(1, dt * lerp(9, 20, this.skill));
 
-    // ---- lost or jammed
-    this.stuck = r.v < 3 && r.state === 'run' && r.squash <= 0 ? this.stuck + dt : 0;
+    // ---- lost or jammed: go by ground covered, because a bird pushing at a hay bale still has some speed
+    if (r.state !== 'run' || r.squash > 0 || Math.hypot(r.x - this.markX, r.z - this.markZ) > 3) { this.stuck = 0; this.markX = r.x; this.markZ = r.z; } else this.stuck += dt;
     if (this.stuck > 1.6 || r.wrong > 2.2) { this.stuck = 0; r.wrong = 0; r.respawn(); }
 
     this.items(dt, o);
