@@ -1,0 +1,46 @@
+// Checks every signature move against the race rules, with no graphics, and that saved controls get a key for it.
+import { Controls } from '../src/core/controls.js';
+import { MOVES } from '../src/race/moves.js';
+import { Track } from '../src/race/path.js';
+import { Race } from '../src/race/race.js';
+import { CAST } from '../src/race/racer.js';
+import { TRACKS } from '../src/tracks/index.js';
+
+let bad = 0; const ok = (c, t) => { if (!c) bad++; console.log(`${c ? '  ok  ' : ' FAIL '} ${t}`); };
+const track = new Track(TRACKS.find((t) => t.id === 'farm')), DT = 1 / 120, IDLE = { steer: 0, go: 1, brake: 0, hop: false };
+
+/** Two birds on an empty straight: `me` at 60, the other `gap` ahead of them and `side` across. */
+function pair(id, { gap = 5, side = 0, corn = 10, ...cfg } = {}) {
+  const race = new Race(track, { entries: [{ id, human: 0 }, { id: id === 'ace' ? 'disco' : 'ace', human: 1 }], cls: 'hen', seed: 3, ...cfg }), [me, it] = race.racers, seen = [];
+  race.phase = 'race'; race.hazards = []; race.targets = []; race.on((t, e) => seen.push([t, e]));
+  me.place(60, 0); it.place(60 + gap, side); me.total = me.s; it.total = it.s; for (const r of [me, it]) r.v = 20; me.kernels = corn;
+  const run = (sec, a = {}, b = {}) => { for (let t = 0; t < sec; t += DT) race.step(DT, [{ ...IDLE, ...a }, { ...IDLE, ...b }]); }, tap = (a = {}) => race.step(DT, [{ ...IDLE, ...a, move: true }, IDLE]);
+  return { race, me, it, run, tap, saw: (t) => seen.filter(([k]) => k === t).map(([, e]) => e) };
+}
+
+ok(CAST.every((c) => MOVES[c.id]?.name && MOVES[c.id].tip && MOVES[c.id].corn > 0 && MOVES[c.id].corn <= 10), 'every bird has a move it can afford');
+for (const { id } of CAST) {
+  const need = MOVES[id].corn, slide = (p) => { if (id === 'marigold') { p.me.drift = 1; p.me.charge = 0.1; } };
+  const p = pair(id, { gap: 60, corn: need }); slide(p); p.tap({ hop: true, steer: 1 }); ok(p.me.kernels === 0 && p.saw('move').length === 1, `${MOVES[id].name} costs ${need} corn`);
+  const q = pair(id, { gap: 60, corn: need - 1 }); slide(q); q.tap({ hop: true, steer: 1 }); ok(q.me.kernels === need - 1 && !q.saw('move').length && q.saw('nomove').length === 1, `${MOVES[id].name} needs all of it`);
+}
+{ const p = pair('ace', { mode: 'trial', items: false }); p.tap(); ok(p.me.kernels === 10 && !p.saw('move').length, 'no moves against the clock'); }
+{ const p = pair('ace', { gap: 60 }); p.tap(); ok(p.me.boostT > 0 && p.me.boostT < 1.35 && p.me.boostP < 0.42, 'Early Bird is a boost, and less than a pepper'); }
+{ const p = pair('marigold', { gap: 60 }); p.tap(); ok(p.me.kernels === 10, 'Hard Corner does nothing outside a slide'); p.me.drift = 1; p.me.charge = 0.1; p.tap({ hop: true, steer: 1 }); p.run(0.05, { hop: true, steer: 1 }); ok(p.me.level === 1, 'and goes up a colour in one'); }
+{ const p = pair('squeaks', { gap: 60 }); p.tap(); const hit = p.me.hit('bowling', p.it, 1); ok(!hit && p.me.state === 'run' && p.me.boostT > 0 && p.saw('spring').length === 1, 'Boing turns a hit into a push'); p.me.safe = 0; ok(p.me.hit('bowling', p.it, 1) !== false && p.me.state !== 'run', 'but only one'); }
+{ const p = pair('pip', { gap: 60 }); p.tap(); ok(p.me.hit('bowling', p.it, 1) === false && p.me.state === 'run', 'Too Small to Hit: eggs miss'); p.run(MOVES.pip.time + 0.1); p.me.safe = 0; p.me.hit('bowling', p.it, 1); ok(p.me.state !== 'run', 'until it wears off'); }
+{ const p = pair('disco', { gap: -6 }); p.tap(); ok(p.it.scare > 1 && p.me.scare === 0, 'Mirror Ball slows a bird behind'); const q = pair('disco', { gap: 6 }); q.tap(); ok(q.it.scare === 0, 'and not one in front'); const f = pair('disco', { gap: -30 }); f.tap(); ok(f.it.scare === 0, 'nor one far back'); }
+{ const p = pair('bertha', { gap: 1, side: 0.6 }); p.tap(); p.run(0.4); ok(p.saw('shove').length > 0 && Math.abs(p.it.d) > 1.5, `Right of Way shoves a bird aside (${p.it.d.toFixed(1)} across)`); ok(p.me.hit('bowling', p.it, 1) === false && p.me.state === 'run', 'and nothing knocks her over'); ok(p.me.boostT <= 0, 'with no extra speed'); }
+{ const p = pair('cotton', { gap: 60 }), up = (q) => { let h = 0, t = 0; q.run(DT); while (!q.me.grounded && t < 6) { h = Math.max(h, q.me.y - q.me.g.y); q.run(DT); t += DT; } return [h, t]; }; p.tap(); const [h, t] = up(p); ok(h > 3 && t > 1.2 && t < 4, `Fluff Up clears ${h.toFixed(1)} high for ${t.toFixed(1)}s`); }
+{ const p = pair('scorch', { gap: 6 }); p.race.spawn(p.it, 'fried', { yaw: 0, off: -3, v: 0, life: 60, r: 1.15 }); p.tap(); p.run(0.1); ok(p.it.state !== 'run' && p.saw('hit')[0]?.kind === 'roast', 'Dragon Breath roasts the bird ahead'); ok(p.race.things.length === 0, 'and burns an egg in the way'); const q = pair('scorch', { gap: -5 }); q.tap(); q.run(0.5); ok(q.it.state === 'run', 'but not one behind'); }
+
+// saved controls from before there were moves
+const flat = (C, sets) => sets.flatMap((s) => Object.values(C.sets[s]).flat()), sound = (C) => ['solo', 'p0', 'p1', 'p2', 'p3'].every((s) => { const k = flat(C, [s]); return new Set(k).size === k.length; }) && (() => { const k = flat(C, ['wasd', 'arrows']); return new Set(k).size === k.length; })() && Object.values(C.sets).every((s) => Object.values(s).every((k) => k.length && k.every(Boolean)));
+const old = (change = () => {}) => { const s = JSON.parse(JSON.stringify(new Controls().sets)); for (const k in s) { delete s[k].move; if (k[0] === 'p') s[k].item = ['b3', 'b4']; } change(s); return new Controls(s); };
+{ const C = new Controls(); ok(sound(C) && C.sets.solo.move.join() === 'KeyR' && C.sets.arrows.move.join() === 'KeyM' && C.sets.p0.move.join() === 'b4' && C.sets.p0.item.join() === 'b3', 'usual keys: R, M and the left bumper'); }
+{ const C = old(); ok(sound(C) && C.sets.solo.move.join() === 'KeyR' && C.sets.p2.move.join() === 'b4' && C.sets.p2.item.join() === 'b3', 'old choices gain a move, and the left bumper changes over'); }
+{ const C = old((s) => { s.solo.u = ['KeyR']; s.wasd.item = ['KeyM']; s.arrows.u = ['KeyR']; s.p0.item = ['b4']; s.p1.hop = ['b4']; s.p1.item = ['b3']; }); ok(sound(C) && C.sets.solo.u.join() === 'KeyR' && C.sets.wasd.item.join() === 'KeyM' && C.sets.p0.item.join() === 'b4' && C.sets.p0.move.join() === 'b3', `keys already in use stay put (moves on ${['solo', 'wasd', 'arrows', 'p0', 'p1'].map((s) => C.sets[s].move[0]).join(' ')})`); }
+{ const C = new Controls({ solo: { u: 'nonsense' }, wasd: null, p0: { move: [3] } }); ok(sound(C) && C.sets.solo.u.join() === 'KeyW,ArrowUp', 'a damaged save falls back to the usual keys'); }
+
+console.log(bad ? `\n${bad} problems` : '\nall good');
+process.exit(bad ? 1 : 0);

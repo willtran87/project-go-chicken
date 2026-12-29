@@ -34,7 +34,8 @@ Rivals come in three speeds: Chick (a gentle trot), Hen (proper racing) and Roos
 | Run, brake | W S or up, down | same, split | A or right trigger, B or left trigger |
 | Steer | A D or left, right | same, split | Left stick or d-pad |
 | Hop, slide, flap | Space or Shift | Space / right Shift | X or right bumper |
-| Use item | E or Enter | E / Enter | Y or left bumper |
+| Use item | E or Enter | E / Enter | Y |
+| Signature move | R | R / M | Left bumper |
 | Look and throw behind | Q | Q / comma | Click a stick |
 | Pause | Esc | Esc | Start |
 
@@ -47,6 +48,21 @@ These are the usual controls. To change them, choose Settings, then Controls, fr
 - **Trick:** tap hop as you leave a ramp.
 - **Slipstream:** run close behind another bird.
 - **Flying start:** press run just before GO. Too early and you will fluster.
+
+## Signature moves
+
+Every bird has a move of its own, paid for in corn. The corn counter glows when you have enough. Corn also makes you faster while you hold it, so spending it is a choice. Rivals use their moves too. Time trials have none, to keep the times fair.
+
+| Bird | Move | What it does | Corn |
+|---|---|---|---|
+| Ace | Early Bird | A short burst of speed, a little weaker than a hot pepper | 3 |
+| Marigold | Hard Corner | Used in a slide, the sparks jump up one colour and the boost lasts longer | 2 |
+| Scorch | Dragon Breath | Roasts birds just ahead and burns up any eggs in the way | 5 |
+| Pip | Too Small to Hit | Birds, eggs and hazards all miss for 3 seconds | 3 |
+| Disco | Mirror Ball | Slows everyone close behind for a second and a half | 4 |
+| Big Bertha | Right of Way | For 2.5 seconds she shoves birds aside and cannot be knocked over | 4 |
+| Cotton | Fluff Up | A high leap and a long glide over whatever is in the way | 3 |
+| Mr. Squeaks | Boing | For 3 seconds, the next hit springs him forward instead of knocking him over | 4 |
 
 ## Run it yourself
 
@@ -89,6 +105,8 @@ npm run audio      # rebuild all sound (needs uv and ffmpeg)
 | To change | Look in |
 |---|---|
 | How long each slide colour takes, and how big its boost is | `DRIFT_LEVELS` and `DRIFT_BOOST` in `src/race/racer.js` |
+| What each signature move costs and does | `src/race/moves.js` |
+| When rivals use their moves | `move()` and `chance()` in `src/race/ai.js` |
 | The usual keys and buttons | `USUAL` and `PAD` in `src/core/controls.js` |
 | When rivals decide to slide | `SLIDE` in `src/race/ai.js` |
 | How fast rivals are, and how closely they stick to the player | `CLASSES` and `rubber()` in `src/race/race.js` |
@@ -97,7 +115,7 @@ npm run audio      # rebuild all sound (needs uv and ffmpeg)
 ## Tests
 
 ```
-npm test                         # full AI races: every track, every class, no graphics
+npm test                         # every signature move, then full AI races: every track, every class, no graphics
 npx playwright install chromium  # once, for the two below
 npm run dev                      # leave running, then in a second terminal:
 npm run test:play                # plays the real game with real key presses, pads and touch

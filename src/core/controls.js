@@ -1,14 +1,16 @@
 // Who presses what: the usual controls, each player's own changes, and a name for every key and button.
 // Keys are KeyboardEvent codes. On a gamepad 'b5' is button 5, and 'a0-' is axis 0 pushed left or up.
-export const ACTIONS = { u: 'Run', d: 'Brake', l: 'Steer left', r: 'Steer right', hop: 'Hop, slide and flap', item: 'Use item', back: 'Look and throw behind' };
+export const ACTIONS = { u: 'Run', d: 'Brake', l: 'Steer left', r: 'Steer right', hop: 'Hop, slide and flap', item: 'Use item', move: 'Signature move', back: 'Look and throw behind' };
 
-const PAD = { u: ['b0', 'b7'], d: ['b1', 'b6'], l: ['a0-', 'b14'], r: ['a0+', 'b15'], hop: ['b2', 'b5'], item: ['b3', 'b4'], back: ['b10', 'b11'] };
+const PAD = { u: ['b0', 'b7'], d: ['b1', 'b6'], l: ['a0-', 'b14'], r: ['a0+', 'b15'], hop: ['b2', 'b5'], item: ['b3'], move: ['b4'], back: ['b10', 'b11'] };
 const USUAL = {
-  solo: { u: ['KeyW', 'ArrowUp'], d: ['KeyS', 'ArrowDown'], l: ['KeyA', 'ArrowLeft'], r: ['KeyD', 'ArrowRight'], hop: ['Space', 'ShiftLeft', 'ShiftRight'], item: ['KeyE', 'Enter', 'KeyX', 'KeyF'], back: ['KeyQ', 'KeyC'] },
-  wasd: { u: ['KeyW'], d: ['KeyS'], l: ['KeyA'], r: ['KeyD'], hop: ['Space', 'ShiftLeft'], item: ['KeyE', 'KeyF'], back: ['KeyQ'] },
-  arrows: { u: ['ArrowUp'], d: ['ArrowDown'], l: ['ArrowLeft'], r: ['ArrowRight'], hop: ['ShiftRight', 'Numpad0', 'Period'], item: ['Enter', 'Slash', 'NumpadEnter'], back: ['Comma'] },
+  solo: { u: ['KeyW', 'ArrowUp'], d: ['KeyS', 'ArrowDown'], l: ['KeyA', 'ArrowLeft'], r: ['KeyD', 'ArrowRight'], hop: ['Space', 'ShiftLeft', 'ShiftRight'], item: ['KeyE', 'Enter', 'KeyX', 'KeyF'], move: ['KeyR'], back: ['KeyQ', 'KeyC'] },
+  wasd: { u: ['KeyW'], d: ['KeyS'], l: ['KeyA'], r: ['KeyD'], hop: ['Space', 'ShiftLeft'], item: ['KeyE', 'KeyF'], move: ['KeyR'], back: ['KeyQ'] },
+  arrows: { u: ['ArrowUp'], d: ['ArrowDown'], l: ['ArrowLeft'], r: ['ArrowRight'], hop: ['ShiftRight', 'Numpad0', 'Period'], item: ['Enter', 'Slash', 'NumpadEnter'], move: ['KeyM'], back: ['Comma'] },
   p0: PAD, p1: PAD, p2: PAD, p3: PAD,
 };
+/** What to try for a control that is newer than somebody's saved choices, if they already use its usual key for something else. */
+const SPARE = { key: [...'RMTGVBNYHUJKLIOZ'].map((c) => 'Key' + c), pad: ['b4', 'b3', 'b8', 'b13', 'b12', 'b11', 'b10'] };
 /** Menu keys. Someone alone always has these, whatever they race with, so no choice of keys can lock them out. */
 const MENU = {
   solo: { l: ['KeyA', 'ArrowLeft'], r: ['KeyD', 'ArrowRight'], u: ['KeyW', 'ArrowUp'], d: ['KeyS', 'ArrowDown'], ok: ['Enter', 'Space', 'NumpadEnter'], cancel: ['Escape', 'Backspace'] },
@@ -39,7 +41,11 @@ export const plain = (code) => safe(name(code)), kbd = (code) => box(name(code))
 export class Controls {
   constructor(saved) {
     const good = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string' && !refused(x)) : []); this.sets = {};
-    for (const [s, acts] of Object.entries(USUAL)) this.sets[s] = Object.fromEntries(Object.entries(acts).map(([a, usual]) => { const v = good(saved?.[s]?.[a]); return [a, v.length ? v : usual]; }));
+    for (const [s, acts] of Object.entries(USUAL)) this.sets[s] = Object.fromEntries(Object.keys(acts).map((a) => [a, good(saved?.[s]?.[a])]));
+    for (const [s, acts] of Object.entries(USUAL)) {
+      const S = this.sets[s]; if (!S.move.length && isPad(s) && S.item.join() === 'b3,b4') S.item = ['b3']; // the left bumper used to be a second item button
+      for (const [a, usual] of Object.entries(acts)) if (!S[a].length) { const free = (list) => list.filter((k) => !this.bound(s, k)), own = free(usual); S[a] = own.length ? own : free(SPARE[isPad(s) ? 'pad' : 'key']).slice(0, 1); }
+    }
   }
 
   /** Sets in use at the same time: two people on one keyboard must not share a key. */

@@ -37,15 +37,15 @@ export class RaceSession {
     Object.assign(L, { bloom: l.bloom, rays: l.rays, exposure: l.exposure, vig: l.vig, sat: l.sat, tilt: l.tilt ?? 0 }); L.lift.set(...l.lift); L.gain.set(...l.gain); L.tint.set(1, 1, 1);
   }
 
-  /** controls: array of { steer, go, goP, brake, hop, hopP, itemP, back } per human slot, or undefined for autopilot. */
+  /** controls: array of { steer, go, goP, brake, hop, hopP, itemP, moveP, back } per human slot, or undefined for autopilot. */
   update(dt, controls) {
     this.t += dt;
     const { race, view } = this;
     this.inputs.length = controls.length;
     controls.forEach((c, i) => { // a press must never be lost between ticks
       if (!c) { this.inputs[i] = undefined; return; }
-      const e = (this.edges[i] ??= { goP: false, hopP: false, item: false });
-      e.goP ||= c.goP; e.hopP ||= c.hopP; e.item ||= c.itemP;
+      const e = (this.edges[i] ??= { goP: false, hopP: false, item: false, move: false });
+      e.goP ||= c.goP; e.hopP ||= c.hopP; e.item ||= c.itemP; e.move ||= c.moveP;
       this.inputs[i] = { steer: c.steer, go: c.go, brake: c.brake, hop: c.hop, back: c.back, ...e };
     });
     if (this.stage === 'intro' || this.stage === 'film') { view.update(dt, 1); this.world.update(dt); return; }
@@ -54,7 +54,7 @@ export class RaceSession {
     while (this.acc >= TICK && n++ < 14) {
       this.acc -= TICK;
       race.step(TICK, this.inputs);
-      this.inputs.forEach((x, i) => { if (x) { x.goP = x.hopP = x.item = false; Object.assign(this.edges[i], { goP: false, hopP: false, item: false }); } });
+      this.inputs.forEach((x, i) => { if (x) { x.goP = x.hopP = x.item = x.move = false; Object.assign(this.edges[i], { goP: false, hopP: false, item: false, move: false }); } });
     }
     if (n >= 14) this.acc = 0;
     view.update(dt * this.rate, this.acc / TICK);

@@ -35,14 +35,19 @@ export class Racer {
     this.drift = 0; this.charge = 0; this.level = 0;
     this.boostT = 0; this.boostP = 0; this.flap = false; this.wind = 1.15; this.trick = 0; this.trickT = 0;
     this.kernels = 0; this.item = null; this.itemN = 0; this.roll = 0; this.nextItem = null;
-    this.golden = 0; this.shell = 0; this.safe = 0; this.squash = 0; this.roast = 0; this.draft = 0; this.drafting = false; this.scare = 0;
+    this.golden = 0; this.shell = 0; this.safe = 0; this.squash = 0; this.roast = 0; this.draft = 0; this.drafting = false; this.scare = 0; this.moveT = 0; this.keen = 1;
     this.total = 0; this.lap = 0; this.rank = i; this.done = false; this.time = 0; this.lapT = 0; this.laps = []; this.wrong = 0;
     this.speedMul = 1; this.g = {}; this.prev = { x: 0, y: 0, z: 0, yaw: 0 };
-    this.hopBuf = 0; this.lastSafe = 0; this.wallT = 0; this.hitSpin = 0; this.offT = 0; this.stat = { boosts: 0, hits: 0, drifts: 0, air: 0 };
+    this.hopBuf = 0; this.lastSafe = 0; this.wallT = 0; this.hitSpin = 0; this.offT = 0; this.stat = { boosts: 0, hits: 0, drifts: 0, air: 0, moves: 0 };
   }
 
   get yaw() { return this.dir + this.slip; }
   get busy() { return this.state !== 'run'; }
+  // signature moves that change what can happen to you while they last
+  get tiny() { return this.moveT > 0 && this.spec.id === 'pip'; }
+  get mighty() { return this.moveT > 0 && this.spec.id === 'bertha'; }
+  get bouncy() { return this.moveT > 0 && this.spec.id === 'squeaks'; }
+  get fluffy() { return this.moveT > 0 && this.spec.id === 'cotton'; }
 
   place(s, d) {
     const p = this.track.main.pos(s, d);
@@ -63,10 +68,11 @@ export class Racer {
 
   /** Knock the chicken over. Returns false if something protected them. */
   hit(kind, from, power = 1) {
-    if (this.golden > 0 || this.safe > 0 || this.state === 'respawn') return false;
+    if (this.golden > 0 || this.safe > 0 || this.state === 'respawn' || this.tiny || this.mighty) return false;
+    if (this.bouncy) { this.spring(); return false; }
     if (this.shell > 0) { this.shell = 0; this.safe = 0.9; this.emit('shellbreak'); return false; }
     this.endDrift(false);
-    this.boostT = 0; this.trick = 0;
+    this.boostT = 0; this.trick = 0; this.moveT = 0;
     if (kind === 'squash') { this.squash = 2.4; this.v *= 0.3; this.safe = 2.9; }
     else {
       this.state = 'tumble'; this.stateT = 0; this.stateLen = 1.05 + 0.3 * power; this.hitSpin = (this.i % 2 ? 1 : -1) * (2 + Math.round(power));
@@ -80,9 +86,13 @@ export class Racer {
     return true;
   }
 
+  /** Mr. Squeaks turns a hit into a head start. */
+  spring() { this.moveT = 0; this.safe = 0.7; this.boost(0.6, 0.24, 'spring'); this.vy = 6; this.grounded = false; this.hopped = false; this.airT = 0; this.emit('spring'); }
+
   /** Trip over something small: lose speed but stay upright. */
   stumble(mul = 0.45) {
-    if (this.golden > 0 || this.safe > 0) return;
+    if (this.golden > 0 || this.safe > 0 || this.tiny || this.mighty) return;
+    if (this.bouncy) { this.spring(); return; }
     this.v *= mul; this.safe = 0.8; this.endDrift(false); this.boostT = 0;
     this.emit('stumble');
   }
@@ -90,7 +100,7 @@ export class Racer {
   respawn() {
     if (this.state === 'respawn') return;
     this.endDrift(false);
-    this.state = 'respawn'; this.stateT = 0; this.stateLen = 1.7; this.v = 0; this.vy = 0; this.kx = this.kz = 0; this.boostT = 0; this.flap = false; this.trick = 0; this.hatchBoost = false;
+    this.state = 'respawn'; this.stateT = 0; this.stateLen = 1.7; this.v = 0; this.vy = 0; this.kx = this.kz = 0; this.boostT = 0; this.flap = false; this.trick = 0; this.moveT = 0; this.hatchBoost = false;
     this.kernels = Math.max(0, this.kernels - 2);
     this.path = this.track.main;
     const p = this.track.main.pos(this.lastSafe, 0);
@@ -102,16 +112,16 @@ export class Racer {
 
   endDrift(reward) {
     if (!this.drift) return;
-    const l = this.level;
-    this.drift = 0; this.charge = 0; this.level = 0;
+    const l = this.level, keen = this.keen; // Hard Corner: a longer boost out of the slide it was used in
+    this.drift = 0; this.charge = 0; this.level = 0; this.keen = 1;
     this.emit('driftend', { level: reward ? l : 0 });
-    if (reward && l) { this.stat.drifts++; this.boost(DRIFT_BOOST[l - 1], 0.27 + 0.045 * l, 'drift'); }
+    if (reward && l) { this.stat.drifts++; this.boost(DRIFT_BOOST[l - 1] * keen, 0.27 + 0.045 * l, 'drift'); }
   }
 
   step(dt, inp) {
     this.save();
     const R = this.race, T = this.track;
-    for (const k of ['safe', 'golden', 'squash', 'roast', 'wallT', 'scare', 'hopBuf']) if (this[k] > 0) this[k] = Math.max(0, this[k] - dt);
+    for (const k of ['safe', 'golden', 'squash', 'roast', 'wallT', 'scare', 'hopBuf', 'moveT']) if (this[k] > 0) this[k] = Math.max(0, this[k] - dt);
     if (this.shell > 0) { this.shell -= dt; if (this.shell <= 0) { this.shell = 0; this.emit('shellend'); } }
     this.stateT += dt;
     if (this.boostT > 0) this.boostT -= dt;
@@ -154,6 +164,7 @@ export class Racer {
     if (zone?.t === 'mud' && this.boostT <= 0 && this.golden <= 0) top *= 0.55;
     if (this.boostT > 0) { top *= 1 + this.boostP; acc = 75; }
     if (this.golden > 0) { top *= 1.14; acc *= 1.8; }
+    if (this.fluffy) top *= 1.2; // caught by the wind
     if (this.squash > 0) top *= 0.62;
     if (this.scare > 0) top *= 0.7;
     if (this.drift) top *= 0.975;
@@ -201,7 +212,7 @@ export class Racer {
     if (!this.grounded) {
       this.airT += dt; this.stat.air += dt;
       let G = GRAVITY;
-      this.flap = free && inp.hop && this.airT > (this.hopped ? 0.42 : 0.16) && this.vy < 3.2 && this.wind > 0;
+      this.flap = free && (inp.hop || this.fluffy) && this.airT > (this.hopped ? 0.42 : 0.16) && this.vy < 3.2 && this.wind > 0;
       if (this.flap) { this.wind -= dt; G = 8.5; if (this.vy < -3) this.vy += (-3 - this.vy) * (1 - Math.exp(-dt * 9)); }
       if (inp.hopP && free && !this.hopped && this.airT < 0.45) this.doTrick();
       if (this.trick) this.trickT += dt;
