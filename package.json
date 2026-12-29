@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "description": "Go Chicken! A 3D arcade racer where the chickens run on their own two feet.",
+  "license": "MIT",
   "homepage": "https://willtran87.github.io/project-go-chicken/",
   "repository": {
     "type": "git",

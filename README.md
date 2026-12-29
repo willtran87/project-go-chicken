@@ -103,6 +103,8 @@ npm run test:tracks              # looks for scenery in the road, buried or step
 
 The two browser tests ask Chromium for Direct3D 11, so they are set up for Windows with a graphics card.
 
-## Credits
+## License and credits
+
+The code, art and sound are under the [MIT License](LICENSE): use them as you like, and keep the copyright notice.
 
 Built with [three.js](https://threejs.org) and [Vite](https://vite.dev). Fonts: Bowlby One and Barlow Condensed, both under the SIL Open Font License.
