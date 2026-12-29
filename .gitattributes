@@ -1,0 +1,9 @@
+# Same line endings for everyone, whatever they work on
+* text=auto eol=lf
+
+*.webp binary
+*.png  binary
+*.jpg  binary
+*.mp3  binary
+*.mp4  binary
+*.glb  binary

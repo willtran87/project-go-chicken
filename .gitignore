@@ -1,0 +1,23 @@
+# Installed or built
+node_modules/
+dist/
+exports/
+blender/out/
+__pycache__/
+*.blend1
+
+# Test leftovers
+test-results/
+playwright-report/
+
+# Private or personal to one machine
+.env
+.env.*
+*.local
+.claude/settings.local.json
+.claude/worktrees/
+
+# Clutter
+*.log
+.DS_Store
+Thumbs.db

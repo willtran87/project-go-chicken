@@ -1,0 +1,40 @@
+{
+  "name": "go-chicken",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Go Chicken! A 3D arcade racer where the chickens run on their own two feet.",
+  "homepage": "https://willtran87.github.io/project-go-chicken/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/willtran87/project-go-chicken.git"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "node tools/test-sim.mjs",
+    "test:play": "node tools/test-play.mjs",
+    "test:tracks": "node tools/test-tracks.mjs",
+    "art": "node tools/build-art.mjs && node tools/pack-art.mjs",
+    "audio": "uv run --no-project --with numpy --with scipy python audio/build_audio.py"
+  },
+  "dependencies": {
+    "@fontsource/barlow-condensed": "^6.0.1",
+    "@fontsource/bowlby-one": "^6.0.0",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
+    "meshoptimizer": "^1.3.0",
+    "playwright": "^1.66.1",
+    "sharp": "^0.35.6",
+    "vite": "^8.4.6",
+    "wawoff2": "^2.0.1"
+  }
+}

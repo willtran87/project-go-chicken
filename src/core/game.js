@@ -1,0 +1,247 @@
+import * as THREE from 'three';
+import { Opening, stand } from '../cinematic/opening.js';
+import { clamp, lerp, smooth, wrapPi } from '../race/path.js';
+import { CLASSES, ITEMS, POINTS } from '../race/race.js';
+import { CAST } from '../race/racer.js';
+import { shared, url } from '../render/assets.js';
+import { Character } from '../render/character.js';
+import { Pipeline } from '../render/pipeline.js';
+import { TRACKS } from '../tracks/index.js';
+import { Hud, clock, mapSvg, ORD } from '../ui/hud.js';
+import { Sound } from './audio.js';
+import { DEVICE, Input } from './input.js';
+import { layout, RaceSession } from './session.js';
+
+const el = (h) => { const t = document.createElement('template'); t.innerHTML = h.trim(); return t.content.firstChild; }, wait = (ms) => new Promise((r) => setTimeout(r, ms)), esc = (s) => String(s);
+const TIPS = ['Hold hop through a corner to slide. The longer the slide, the bigger the boost.', 'Hold hop in the air to flap. It will carry you over most mistakes.', 'Hop off a ramp for a trick, and a boost when you land.', 'Corn makes you faster. Ten kernels is the most you can carry.', 'Run close behind another bird to catch their slipstream.', 'Press run just before GO for a flying start. Too early and you will fluster.', 'A fried egg dropped behind you also stops a bowling egg.', 'The fox only wants whoever is in first. Consider second.', 'Tap run as your egg cracks to hatch at full speed.', 'Boosting? You can run straight over the grass and the mud.'];
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem('gochicken.' + k)) ?? d; } catch { return d; } }, save = (k, v) => { try { localStorage.setItem('gochicken.' + k, JSON.stringify(v)); } catch { /* private window */ } };
+
+export class Game {
+  constructor(canvas, ui) {
+    this.canvas = canvas; this.ui = ui;
+    this.settings = { music: 7, sfx: 8, quality: 'auto', blur: 1, autorun: false, split: 'stack', rumble: true, ...load('settings', {}) };
+    this.records = load('records', {}); this.pipe = new Pipeline(canvas); this.input = new Input(this.settings); this.audio = new Sound(this.settings);
+    this.auto = { q: load('autoq', 'high'), slow: 0, n: 0 }; this.pipe.setQuality(this.settings.quality === 'auto' ? this.auto.q : this.settings.quality);
+    this.wipe = el('<div class="layer wipe"><div><h2></h2><p></p></div></div>'); this.screen = el('<div class="layer"></div>'); this.hudLayer = el('<div class="layer"></div>'); ui.append(this.hudLayer, this.screen, this.wipe, this.touchPads());
+    this.state = 'boot'; this.focus = 0; this.players = [{ dev: 'solo', bird: 0 }]; this.cls = load('cls', 'hen'); this.time = 0; this.busy = false;
+    addEventListener('resize', () => this.pipe.resize()); addEventListener('pointerdown', (e) => { this.audio.unlock(); if (e.pointerType === 'touch') { this.input.touch.on = true; ui.classList.add('touching'); } }); addEventListener('keydown', () => this.audio.unlock());
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { if (this.state === 'race' && !this.paused && this.session?.stage === 'race') this.pause(); this.audio.ctx?.suspend(); } else this.audio.ctx?.resume(); });
+  }
+
+  // ------------------------------------------------------------ start-up
+  async boot(progress) {
+    await Promise.all(['34px "Bowlby One"', '600 20px "Barlow Condensed"', '800 20px "Barlow Condensed"'].map((f) => document.fonts.load(f)));
+    progress(0.1); const { loadProps } = await import('../render/assets.js');
+    await Promise.all([loadProps('items'), this.audio.load().catch((e) => console.warn('No sound:', e.message))]); progress(0.35);
+    const art = (dir, ids) => Object.fromEntries(ids.map((id) => [id, url(`icons/${dir}-${id}.webp`)])); this.icons = { face: art('face', CAST.map((c) => c.id)), item: art('item', [...Object.keys(ITEMS), 'kernel']) };
+    this.film = await Opening.create(this); progress(0.6); await wait(0);
+    await Promise.all([this.film.yard, this.film.arena].map((s) => this.pipe.warm(s.world.scene, s.free))); progress(0.9); await wait(0);
+    const tune = this.audio.get('opening').catch(() => {}); this.audio.get('title').catch(() => {});
+    this.film.play(); this.film.live = false; for (const t of [1, 8, 13, 20, 26, 36]) { this.film.t = t; this.film.fired = new Set(Array.from({ length: 20 }, (_, i) => i)); this.film.update(0.001); this.pipe.render(this.film.views(), 0.001); } // meet every shader now, not mid-shot
+    this.film.play(); this.film.live = false; await tune; progress(1); // the film is cut to its music, so never start without it
+  }
+
+  /** First press: sound may start, and so may the show. */
+  begin(skip = false) { this.state = 'film'; this.shown = 0; this.film.play(); this.audio.unlock(); if (skip) { this.film.skip(); this.toTitle(); } else { this.audio.music('opening', { fade: 0.05 }); this.show('<div class="layer"><div class="skip"><kbd>Enter</kbd>Skip</div></div>'); } }
+
+  toTitle() {
+    this.state = 'title'; if (!this.film.done) this.film.skip(); this.film.now = null; this.audio.music('title', { fade: 1.2 }); this.audio.bed('birds', 0); this.audio.bed('crowd', 0);
+    const cup = this.records.cup?.[this.cls];
+    this.menu(`<div class="layer title"><div class="menu">${[['cup', 'Golden Egg Cup', cup ? `Four races. Best finish: ${ORD[cup - 1]}` : 'Four races, one Golden Egg'], ['race', 'Single race', 'Pick a course and run'], ['trial', 'Time trial', 'Just you and your ghost'], ['help', 'How to run', 'Controls and tricks'], ['settings', 'Settings', 'Sound, picture, controls'], ['film', 'Opening film', 'Watch it again']].map(([k, a, b]) => `<button class="ticket" data-k="${k}">${a}<small>${b}</small></button>`).join('')}</div></div>`, {
+      cup: () => this.toPlayers('cup'), race: () => this.toPlayers('race'), trial: () => { this.mode = 'trial'; this.players = [{ dev: 'solo', bird: this.players[0].bird }]; this.toRoster(); }, help: () => this.help(), settings: () => this.options(), film: () => this.cover('', '', async () => { this.audio.music(null); this.begin(); }),
+    });
+  }
+
+  // ------------------------------------------------------------ menu plumbing
+  show(html) { this.screen.replaceChildren(...(html ? [typeof html === 'string' ? el(html) : html] : [])); this.items = []; this.actions = null; this.onCancel = null; return this.screen.firstChild; }
+
+  /** Buttons with data-k run actions[k]. Works with keys, pads, mouse and touch. */
+  menu(html, actions, { cancel, start = 0, hint = true, move } = {}) {
+    const root = this.show(html); this.actions = actions; this.onCancel = cancel; this.onMove = move; this.items = [...root.querySelectorAll('button[data-k]')]; this.focus = clamp(start, 0, this.items.length - 1);
+    this.items.forEach((b, i) => { b.tabIndex = -1; b.onpointerenter = (e) => { if (e.pointerType !== 'touch') this.setFocus(i, true); }; b.onclick = () => { this.setFocus(i); this.fire(b.dataset.k); }; }); this.setFocus(this.focus);
+    if (hint) root.append(el(`<div class="hint">${cancel ? '<span><kbd>Esc</kbd>Back</span>' : ''}<span><kbd>Enter</kbd>Choose</span></div>`)); this.fresh = 0.12; return root;
+  }
+
+  setFocus(i, sound) { if (sound && i !== this.focus) this.audio.play('move', { v: 0.5 }); this.items.forEach((b, k) => b.classList.toggle('on', k === i)); this.focus = i; this.onMove?.(this.items[i]?.dataset.k); }
+  fire(k) { if (this.busy || !this.actions?.[k]) return; this.audio.play('ok', { v: 0.7 }); this.actions[k](k); }
+
+  navigate(n) {
+    if (this.busy || !this.items.length) return;
+    if ((this.fresh -= this.dt) > 0) n.ok = n.cancel = false; // the press that opened this screen must not also choose from it
+    if (n.x || n.y) { // nearest button in that direction
+      const a = this.items[this.focus].getBoundingClientRect(), ax = a.x + a.width / 2, ay = a.y + a.height / 2; let best = 1e9, bi = -1; const adj = this.items[this.focus].dataset.adj;
+      if (adj && n.x) { this.actions[adj](n.x); this.audio.play('move', { v: 0.5 }); return; }
+      this.items.forEach((b, i) => { if (i === this.focus) return; const r = b.getBoundingClientRect(), dx = r.x + r.width / 2 - ax, dy = r.y + r.height / 2 - ay, f = dx * n.x + dy * n.y, s = Math.abs(dx * n.y) + Math.abs(dy * n.x); if (f > 4) { const c = f + s * 2.2; if (c < best) { best = c; bi = i; } } });
+      if (bi >= 0) this.setFocus(bi, true);
+    }
+    if (n.ok) this.fire(this.items[this.focus].dataset.k); else if (n.cancel && this.onCancel) { this.audio.play('back', { v: 0.7 }); this.onCancel(); }
+  }
+
+  /** Red poster wipes across, `fn` does the slow part behind it. */
+  async cover(title, text, fn) { if (this.busy) return; this.busy = true; this.wipe.querySelector('h2').innerHTML = title; this.wipe.querySelector('p').innerHTML = text; this.wipe.classList.add('in'); this.audio.play('whoosh', { v: 0.6 }); await wait(560); const t = performance.now(); try { await fn(); } finally { if (text) await wait(Math.max(0, 1500 - (performance.now() - t))); this.wipe.classList.remove('in'); this.busy = false; } }
+
+  // ------------------------------------------------------------ who, which bird, where
+  toPlayers(mode) {
+    this.mode = mode; this.state = 'players';
+    const line = (n) => { const a = this.input.assign(n); return n === 1 ? 'Everything you have plugged in' : a ? a.map((d, i) => `P${i + 1}: ${DEVICE[d].replace('Keyboard: ', '')}`).join('<br>') : 'Plug in another gamepad'; }, html = () => `<div class="layer page dim"><header><h1 class="sign">How many birds?</h1></header><div class="mid"><div class="cards count">${[1, 2, 3, 4].map((n) => `<button class="card paper" data-k="${n}"><b>${n}</b><span>${line(n)}</span></button>`).join('')}</div></div></div>`;
+    const pick = (k) => { const a = this.input.assign(+k); if (!a) { this.audio.play('back'); return; } const used = new Set(); this.players = a.map((dev, i) => { let b = this.players[i]?.bird ?? i; while (used.has(b)) b = (b + 1) % 8; used.add(b); return { dev, bird: b }; }); this.toRoster(); };
+    const open = (start) => this.menu(html(), Object.fromEntries([1, 2, 3, 4].map((n) => [n, pick])), { cancel: () => this.toTitle(), start }); open(this.players.length - 1); this.padsSeen = this.input.pads.length; this.refresh = () => open(this.focus);
+  }
+
+  toRoster() {
+    this.state = 'roster'; this.items = []; const Y = this.film.yard; Y.stage = 'film'; Y.applyLook(); this.audio.bed('birds', 0.35);
+    this.players.forEach((p) => { p.locked = false; });
+    const root = this.show(`<div class="layer page roster"><header><h1 class="sign">Pick your bird</h1></header>${this.players.map((p, i) => `<div class="tag" style="--pc:var(--p${i})">P${i + 1}</div>`).join('')}<div class="birds" data-n="${this.players.length}">${this.players.map((p, i) => `<div class="bird paper" style="--pc:var(--p${i})"><h2></h2><p></p>${['Top speed', 'Sprint', 'Turning', 'Drifting', 'Heft'].map((s) => `<div class="stat"><span>${s}</span><i></i></div>`).join('')}<span class="ok">Ready</span>${this.players.length > 1 ? `<div class="who">${DEVICE[p.dev]}</div>` : ''}</div>`).join('')}</div><div class="hint"><span><kbd>Esc</kbd>Back</span><span><kbd>&larr;</kbd><kbd>&rarr;</kbd>Look</span><span><kbd>Enter</kbd>Ready</span></div></div>`);
+    this.cardEls = [...root.querySelectorAll('.bird')]; this.tagEls = [...root.querySelectorAll('.tag')]; this.players.forEach((p, i) => this.card(i)); this.fresh = 0.12; this.rosterT = 0;
+    this.cardEls.forEach((c, i) => { c.style.pointerEvents = 'auto'; c.onclick = () => this.lock(i); });
+  }
+
+  card(i) { const p = this.players[i], c = CAST[p.bird], e = this.cardEls[i]; e.querySelector('h2').textContent = c.name; e.querySelector('p').textContent = c.line; [c.top, c.acc, c.turn, c.drift, c.mass].forEach((v, k) => e.querySelectorAll('.stat i')[k].style.setProperty('--v', v)); e.classList.toggle('locked', !!p.locked); }
+
+  lock(i) { const p = this.players[i]; if (this.busy || p.locked) return; p.locked = true; this.card(i); this.audio.play('ok', { v: 0.7 }); const c = CAST[p.bird]; this.audio.play(c.id === 'squeaks' ? 'squeak' : c.id === 'scorch' ? 'roar' : 'bawk', { rate: c.id === 'squeaks' || c.id === 'scorch' ? 1 : c.voice, v: 0.9 }); if (this.players.every((q) => q.locked)) { this.busy = true; setTimeout(() => { this.busy = false; if (this.state === 'roster') this.toTracks(); }, 850); } }
+
+  rosterStep(dt) {
+    this.rosterT += dt; const Y = this.film.yard, P = Y.world.perch, gap = this.players.length === 1 ? P.gap : 1.95, taken = (b, i) => this.players.some((q, k) => k !== i && q.bird === b);
+    if (!this.busy && (this.fresh -= dt) < 0) this.players.forEach((p, i) => { const n = this.input.nav(p.dev, dt); if (n.cancel) { this.audio.play('back', { v: 0.7 }); if (p.locked) { p.locked = false; this.card(i); } else if (i === 0) { if (this.mode === 'trial') this.toTitle(); else this.toPlayers(this.mode); } return; } if (p.locked) return; if (n.x) { let b = p.bird; do b = (b + n.x + 8) % 8; while (taken(b, i) && this.players.length < 8); p.bird = b; this.card(i); this.audio.play('move', { v: 0.6 }); Y.race.racers.find((r) => r.spec.id === CAST[b].id).view.impulse(3.4); } if (n.ok) this.lock(i); });
+    if (this.state !== 'roster') return;
+    const cam = Y.free, one = this.players.length === 1, asp = innerWidth / innerHeight, tx = one ? (3.5 - this.players[0].bird) * gap : 0; this.camX = lerp(this.camX ?? tx, tx, 1 - Math.exp(-dt * 6)); const wide = one ? 6.4 : Math.max(9.5, 16.4 / (0.573 * asp));
+    CAST.forEach((c, i) => { const r = Y.race.racers.find((q) => q.spec.id === c.id), p = this.players.find((q) => q.bird === i), x = (3.5 - i) * gap, v = r.view; stand(r, x, P.y, P.z, Math.PI + clamp((cam.position.x - x) * -0.08, -0.5, 0.5), { floor: 0.02 }); v.play(p?.locked ? 'win' : p ? 'ready' : 'idle'); v.lookAt = p ? 0 : clamp(-(this.camX - x) * 0.12, -0.8, 0.8); });
+    cam.fov = 32; cam.position.set(this.camX - (one ? 1.7 : 0), P.y + (one ? 1.35 : 2.3) + Math.sin(this.rosterT * 0.5) * 0.05, P.z - wide); cam.lookAt(this.camX + (one ? 0.1 : 0), P.y + (one ? 0.2 : -0.9), P.z); Y.freeAt = new THREE.Vector3(this.camX, P.y, P.z); Y.freeFx = { dof: 0.8, focus: wide, range: 13 }; Y.view.cams[0].r.x = this.camX; Y.view.cams[0].r.z = P.z; Y.update(dt, []);
+    cam.aspect = asp; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); this.players.forEach((p, i) => { const v = new THREE.Vector3((3.5 - p.bird) * gap, P.y + (CAST[p.bird].id === 'disco' ? 2.0 : 1.72) * CAST[p.bird].scale, P.z).project(cam); this.tagEls[i].style.left = `${(v.x * 0.5 + 0.5) * 100}%`; this.tagEls[i].style.top = `${(0.5 - v.y * 0.5) * 100}%`; });
+  }
+
+  toTracks() {
+    this.state = 'tracks'; const cup = this.mode === 'cup', best = (t) => { const r = this.records.trial?.[t.id]; return this.mode === 'trial' && r ? clock(r) : this.records.best?.[t.id] ? clock(this.records.best[t.id]) : 'No time yet'; };
+    const cards = TRACKS.map((t, i) => `<${cup ? 'div' : 'button'} class="card poster paper" data-k="t${i}"><img src="${url(`shots/${t.id}.webp`)}" alt=""><h2>${t.name}</h2><p>${t.tag}</p><div class="row"><span class="eggs">${[1, 2, 3, 4].map((k) => `<i class="${k <= t.difficulty ? 'f' : ''}"></i>`).join('')}</span><span>${best(t)}</span></div></${cup ? 'div' : 'button'}>`).join('');
+    const kinds = this.mode === 'trial' ? '' : `<div class="classes">${Object.entries(CLASSES).map(([k, c]) => `<button class="ticket ${k === this.cls ? 'sel' : ''}" data-k="${k}">${c.name}<small>${c.note}</small></button>`).join('')}</div>`;
+    const go = (i) => { if (cup) { this.cup = { n: 0, pts: {}, seed: (Math.random() * 1e6) | 0 }; this.lineup(); } this.startRace(TRACKS[i]); }, act = Object.fromEntries(TRACKS.map((_, i) => ['t' + i, () => go(i)]));
+    for (const k of Object.keys(CLASSES)) act[k] = () => { this.cls = k; save('cls', k); if (cup) go(0); else { this.screen.querySelectorAll('.classes .ticket').forEach((b) => b.classList.toggle('sel', b.dataset.k === k)); } };
+    this.menu(`<div class="layer page dim"><header><h1 class="sign">${cup ? 'The Golden Egg Cup' : this.mode === 'trial' ? 'Race the clock' : 'Pick a course'}</h1></header><div class="mid"><div class="cards">${cards}</div></div>${kinds}</div>`, act, { cancel: () => this.toRoster(), start: cup ? Object.keys(CLASSES).indexOf(this.cls) : 0 });
+  }
+
+  /** Eight on the grid: people start at the back, everyone else is shuffled. */
+  lineup() {
+    const h = this.players.map((p, i) => ({ id: CAST[p.bird].id, human: i })); if (this.mode === 'trial') { this.entries = h; return; }
+    const rest = CAST.filter((c) => !h.some((x) => x.id === c.id)).map((c) => ({ id: c.id, human: null })); for (let i = rest.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [rest[i], rest[j]] = [rest[j], rest[i]]; }
+    this.entries = [...rest, ...h.reverse()];
+  }
+
+  // ------------------------------------------------------------ the race itself
+  async startRace(track) {
+    this.track = track; if (this.mode !== 'cup' || !this.entries) this.lineup();
+    await this.cover(track.name, TIPS[Math.floor(Math.random() * TIPS.length)], async () => {
+      this.endRace(); this.show(''); this.audio.bed('birds', 0); const trial = this.mode === 'trial';
+      this.session = await RaceSession.create(this, { track: track.id, entries: this.entries, cls: trial ? 'rooster' : this.cls, items: !trial, mode: trial ? 'trial' : 'race', seed: (Math.random() * 1e9) | 0 });
+      const s = this.session, V = s.view; if (trial) { for (const r of s.race.racers) { r.item = 'pepper3'; r.itemN = 3; } await this.loadGhost(track); this.rec = []; }
+      s.race.on((t, e) => this.raceEvent(t, e)); s.views(0); s.t = 0; s.update(0.001, []); await this.pipe.warm(s.world.scene, V.cams[0].cam); s.startRace(); V.cams.forEach((c) => c.update(0.001, c.r.view.p)); this.pipe.render(s.views(0), 0.001); s.stage = 'intro'; this.pipe.render(s.views(0), 0.001); s.t = 0;
+      this.state = 'race'; this.paused = false; this.over = 0; this.audio.music(null); this.audio.music(track.music, { fade: 0.4 }); this.audio.bed('crowd', { stadium: 0.5, farm: 0.12, kitchen: 0.12 }[track.id] ?? 0); this.audio.bed('birds', track.id === 'farm' ? 0.3 : 0); this.audio.bed('night', track.id === 'forest' ? 0.5 : 0);
+      this.show(`<div class="layer"><div class="intro"><h1>${track.name}</h1><p>${this.mode === 'cup' ? `Race ${this.cup.n + 1} of 4. ` : ''}${track.tag}</p></div></div>`);
+    });
+  }
+
+  hudUp() {
+    const s = this.session, n = s.view.cams.length, rects = layout(n, this.settings.split === 'side'); this.show(''); this.huds = s.view.cams.map((c, i) => new Hud(this.hudLayer, s, i, rects[i], this.icons, n));
+    if (n > 2) { const h = n === 3 ? el('<div class="shared" style="left:50%;top:50%;width:50%;height:50%"></div>') : el('<div class="hub"></div>'); this.bigMap = mapSvg(s.race.track); this.huds[0].mapDots(this.bigMap, s.race); h.append(this.bigMap); this.hudLayer.append(h); }
+    s.view.hud = { event: (t, e) => this.huds?.forEach((h) => h.event(t, e)) };
+  }
+
+  raceEvent(t, e) {
+    const A = this.audio, r = e.r, me = r && r.human !== null, dev = me ? this.players[r.human].dev : null;
+    if (t === 'count') A.play('count', { v: 0.8 }); else if (t === 'go') A.play('go', { v: 0.9 });
+    if (!me) return;
+    if (t === 'lap') { A.play(e.last ? 'final' : 'lap', { v: 0.8 }); if (e.last) { A.duck(0.25, 1.1); if (this.players.length === 1) A.hurry(1.09); } this.best(r.laps.at(-1)); }
+    else if (t === 'itemready') A.play('item', { v: 0.7 }); else if (t === 'hit') { this.input.rumble(dev, 0.9, 0.6, 320); A.duck(0.5, 0.35); } else if (t === 'boost') this.input.rumble(dev, 0.25, 0.7, 180); else if (t === 'land' && e.impact > 9) this.input.rumble(dev, 0.5, 0.3, 90); else if (t === 'bump' || t === 'wall') this.input.rumble(dev, 0.4, 0.4, 90);
+    else if (t === 'finish') { this.best(r.laps.at(-1)); A.duck(0.12, 3.6); A.play('finish', { v: 0.7 }); if (this.players.length === 1 || !this.jingled) { this.jingled = true; setTimeout(() => A.jingle?.(e.place <= 3 || this.mode === 'trial' ? 'win' : 'lose'), 350); } }
+  }
+  best(t) { const b = (this.records.best ??= {}), id = this.track.id; if (t && (!b[id] || t < b[id])) { b[id] = t; save('records', this.records); } }
+
+  raceStep(dt) {
+    const s = this.session, I = this.input;
+    if (this.paused) { this.navigate(I.nav('solo', dt)); return; }
+    const c = this.players.map((p) => I.drive(p.dev));
+    if (s.stage === 'intro') { s.update(dt, []); if (s.introDone || (s.t > 0.6 && I.anyP)) { s.startRace(); this.hudUp(); } return; }
+    if (c.some((x) => x.pauseP) && !this.over) { this.pause(); return; }
+    if (this.rec && s.race.phase === 'race' && !s.race.racers[0].done) { const r = s.race.racers[0]; if (this.rec.length / 5 < s.race.time * 15) this.rec.push(+r.x.toFixed(2), +r.y.toFixed(2), +r.z.toFixed(2), +r.yaw.toFixed(2), (r.grounded ? 0 : 1) + (r.drift > 0 ? 2 : r.drift < 0 ? 4 : 0) + (r.boostT > 0 ? 8 : 0)); }
+    s.update(dt, c.map((x, i) => (s.race.racers.find((r) => r.human === i)?.done ? undefined : x))); this.ghostStep(dt); this.huds.forEach((h) => h.update(dt)); if (this.bigMap) Hud.moveDots(this.bigMap);
+    const H = s.view.humans; if (H.every((r) => r.done)) { this.over += dt; if (this.over > 3.4 || (this.over > 1.2 && I.anyP)) this.results(); }
+  }
+
+  pause() {
+    this.paused = true; this.audio.muffle(true); this.audio.play('back', { v: 0.6 }); const go = () => { this.paused = false; this.show(''); this.audio.muffle(false); };
+    const open = (start = 0) => this.menu(`<div class="layer dim"><div class="sheet paper"><h1>Taking a breather</h1><div class="menu">${[['go', 'Back to the race'], ...(this.mode === 'cup' ? [] : [['again', 'Start again']]), ['settings', 'Settings'], ['quit', this.mode === 'cup' ? 'Leave the cup' : 'Leave the race']].map(([k, a]) => `<button class="ticket" data-k="${k}">${a}</button>`).join('')}</div></div></div>`, { go, again: () => { this.audio.muffle(false); this.startRace(this.track); }, settings: () => this.options(() => open(1)), quit: () => { this.audio.muffle(false); this.leave(); } }, { cancel: go, start }); open();
+  }
+
+  leave() { this.cover('', '', async () => { this.endRace(); this.toTitle(); }); }
+  endRace() { this.huds?.forEach((h) => h.remove()); this.huds = null; this.bigMap = null; this.hudLayer.replaceChildren(); this.ghost?.dispose(); this.ghost = null; this.rec = null; this.jingled = false; this.session?.dispose(); this.session = null; }
+
+  // ------------------------------------------------------------ ghosts
+  async loadGhost(track) { const g = load('ghost.' + track.id, null); this.ghost = null; if (!g) return; const c = await Character.create(CAST.find((x) => x.id === g.id), { rich: false, shadow: false, rim: '#9fe8ff', rimPower: 2.2 }); for (const m of Object.values(c.mats)) { m.transparent = true; m.opacity = 0.32; m.depthWrite = false; } this.session.world.scene.add(c.root); c.data = g.d; this.ghost = c; c.setLod(false); }
+  ghostStep(dt) { const g = this.ghost, R = this.session.race; if (!g) return; const k = Math.max(0, R.phase === 'race' ? R.time * 15 : 0), i = Math.floor(k), f = k - i, d = g.data, n = d.length / 5; g.root.visible = i < n - 1; if (!g.root.visible) return; const a = i * 5, b = a + 5, q = d[a + 4], x = lerp(d[a], d[b], f), z = lerp(d[a + 2], d[b + 2], f), sp = Math.hypot(d[b] - d[a], d[b + 2] - d[a + 2]) * 15; g.root.position.set(x, lerp(d[a + 1], d[b + 1], f), z); g.root.rotation.y = d[a + 3] + wrapPi(d[b + 3] - d[a + 3]) * f; g.update(dt, { state: 'run', speed: sp, grounded: !(q & 1), drift: q & 2 ? 1 : q & 4 ? -1 : 0, boost: !!(q & 8), steer: 0 }); }
+
+  // ------------------------------------------------------------ afterwards
+  results() {
+    if (this.state !== 'race') return; this.state = 'results'; const s = this.session, R = s.race; R.finishAll(); this.hudLayer.style.display = 'none'; const trial = this.mode === 'trial', order = [...R.order]; let head = trial ? 'Your run' : 'Results', rows = '';
+    const row = (r, i, extra, more = '') => `<div class="r ${r.human !== null ? 'me' : ''}" style="--pc:var(--p${r.human ?? 0});animation-delay:${i * 0.06}s"><b>${i + 1}</b><img src="${this.icons.face[r.spec.id]}" alt=""><span>${r.spec.name}${r.human !== null && this.players.length > 1 ? ` (P${r.human + 1})` : ''}</span><span>${extra}</span><u>${more}</u></div>`;
+    if (trial) { const r = order[0], T = (this.records.trial ??= {}), old = T[this.track.id]; if (!old || r.time < old) { T[this.track.id] = +r.time.toFixed(3); save('records', this.records); save('ghost.' + this.track.id, { id: r.spec.id, d: this.rec }); head = old ? `${(old - r.time).toFixed(2)} seconds faster!` : 'A time to beat'; } else head = `${(r.time - old).toFixed(2)} seconds off your best`; rows = [...r.laps.map((l, i) => `<div class="r"><b>${i + 1}</b><span></span><span>Lap ${i + 1}</span><span>${clock(l)}</span><u></u></div>`), `<div class="r me" style="--pc:var(--p0)"><b></b><img src="${this.icons.face[r.spec.id]}" alt=""><span>Total</span><span>${clock(r.time)}</span><u></u></div>`].join(''); }
+    else rows = order.map((r, i) => row(r, i, clock(r.time), this.mode === 'cup' ? `+${POINTS[i]}` : '')).join('');
+    if (this.mode === 'cup') { order.forEach((r, i) => { const p = (this.cup.pts[r.spec.id] ??= { id: r.spec.id, human: r.human, pts: 0, wins: 0 }); p.pts += POINTS[i]; if (!i) p.wins++; }); }
+    const btns = this.mode === 'cup' ? [['next', 'Standings']] : [['again', 'Race again'], ['pick', 'Other course'], ['home', 'Finish']];
+    this.menu(`<div class="layer"><div class="side"><h1 class="sign">${head}</h1><div class="table paper">${rows}</div><div class="menu">${btns.map(([k, a]) => `<button class="ticket" data-k="${k}">${a}</button>`).join('')}</div></div></div>`, { next: () => this.standings(), again: () => this.startRace(this.track), pick: () => this.cover('', '', async () => { this.endRace(); this.film.now = null; this.toTracks(); }), home: () => this.leave() }, { hint: false }); this.fresh = 0.6;
+  }
+
+  standings() {
+    const list = Object.values(this.cup.pts).sort((a, b) => b.pts - a.pts || b.wins - a.wins), last = this.cup.n >= 3; this.cup.list = list;
+    const rows = list.map((p, i) => `<div class="r ${p.human !== null ? 'me' : ''}" style="--pc:var(--p${p.human ?? 0});animation-delay:${i * 0.05}s"><b>${i + 1}</b><img src="${this.icons.face[p.id]}" alt=""><span>${CAST.find((c) => c.id === p.id).name}${p.human !== null && this.players.length > 1 ? ` (P${p.human + 1})` : ''}</span><span>${p.wins ? `${p.wins} ${p.wins > 1 ? 'wins' : 'win'}` : ''}</span><u>${p.pts}</u></div>`).join('');
+    this.menu(`<div class="layer"><div class="side"><h1 class="sign">${last ? 'Final standings' : `After race ${this.cup.n + 1} of 4`}</h1><div class="table paper">${rows}</div><div class="menu"><button class="ticket" data-k="go">${last ? 'To the podium' : `On to ${TRACKS[this.cup.n + 1].name}`}</button></div></div></div>`, { go: () => { if (last) this.podium(); else { this.cup.n++; const id = (e) => list.findIndex((p) => p.id === e.id); this.entries.sort((a, b) => (a.human !== null) - (b.human !== null) || id(b) - id(a)); this.startRace(TRACKS[this.cup.n]); } } }, { hint: false }); this.fresh = 0.5;
+  }
+
+  podium() {
+    this.cover('', '', async () => {
+      const list = this.cup.list; this.endRace(); this.podT = 0; const Y = this.film.yard; Y.stage = 'film'; Y.applyLook(); this.audio.music('title', { fade: 0.4 }); this.audio.bed('crowd', 0.35); this.audio.jingle?.('win');
+      const h = list.filter((p) => p.human !== null).sort((a, b) => list.indexOf(a) - list.indexOf(b))[0], at = list.indexOf(h) + 1, C = (this.records.cup ??= {}); if (!C[this.cls] || at < C[this.cls]) { C[this.cls] = at; save('records', this.records); }
+      if (!this.trophy) { const { makeProp } = await import('../render/assets.js'); this.trophy = makeProp('trophy'); Y.world.scene.add(this.trophy); }
+      this.trophy.visible = true; this.state = 'podium'; const w = CAST.find((c) => c.id === list[0].id); this.menu(`<div class="layer podium"><h1>${w.name} wins the Golden Egg!</h1><p>${at === 1 ? 'The whole yard is talking about it.' : `You came ${ORD[at - 1]} on the ${CLASSES[this.cls].name} circuit. There is always next season.`}</p><div class="menu"><button class="ticket" data-k="go">Back to the yard</button></div></div>`, { go: () => this.cover('', '', async () => { this.trophy.visible = false; this.toTitle(); }) }, { hint: false }); this.fresh = 1.2;
+    });
+  }
+
+  podiumStep(dt) {
+    const Y = this.film.yard, w = Y.world, L = this.cup.list, t = (this.podT += dt), P = w.podium; if (!L) return;
+    L.forEach((p, i) => { const r = Y.race.racers.find((q) => q.spec.id === p.id); r.view.lookAt = null; if (i < 3) { stand(r, P[i][0], P[i][1] - 0.04, P[i][2], Math.PI, { floor: P[i][1] - 0.04 }); r.view.play(i === 0 ? 'win' : i === 1 ? 'idle' : 'lose'); } else { const x = P[0][0] + (i - 5) * 2.4, z = P[0][2] - 3.6; stand(r, x, w.height(x, z), z, i % 2 ? 0.2 : -0.2); r.view.play('win'); } });
+    this.trophy.position.set(P[0][0] + 1.0, P[0][1] - 0.03, P[0][2] - 0.35); this.trophy.rotation.y = t * 0.8; this.trophy.scale.setScalar(0.3);
+    if (Math.random() < dt * 34) Y.view.confetti({ x: P[0][0], y: P[0][1], z: P[0][2] - 1 }, 4); const c = Y.free, a = Math.sin(t * 0.22) * 0.35, d = lerp(16, 11.5, smooth(0, 4, t)); c.fov = 38; c.position.set(P[0][0] + Math.sin(a) * d, P[0][1] + 1.1, P[0][2] - Math.cos(a) * d); c.lookAt(P[0][0], P[0][1] - 0.55, P[0][2]); Y.freeAt = new THREE.Vector3(...P[0]); Y.freeFx = { dof: 0.6, focus: d, range: 14 }; const f = Y.view.cams[0].r; f.x = P[0][0]; f.z = P[0][2]; Y.update(dt, []);
+  }
+
+  // ------------------------------------------------------------ settings and help
+  options(back = () => this.toTitle()) {
+    const S = this.settings, st = () => { save('settings', S); this.audio.volume(); }, cyc = (k, list) => (d = 1) => { S[k] = list[(list.indexOf(S[k]) + d + list.length) % list.length]; st(); if (k === 'quality') this.pipe.setQuality(S.quality === 'auto' ? this.auto.q : S.quality); draw(k); }, num = (k) => (d = 1) => { S[k] = clamp(S[k] + (typeof d === 'number' ? d : 1), 0, 10); st(); draw(k); if (k === 'sfx') this.audio.play('corn', { v: 0.8 }); };
+    const rows = { music: ['Music', () => S.music, num('music')], sfx: ['Sound effects', () => S.sfx, num('sfx')], quality: ['Picture', () => ({ auto: `Automatic (${this.auto.q})`, high: 'High', medium: 'Medium', low: 'Low' })[S.quality], cyc('quality', ['auto', 'high', 'medium', 'low'])], blur: ['Speed blur', () => ({ 0: 'Off', 0.5: 'Gentle', 1: 'Full' })[S.blur], cyc('blur', [1, 0.5, 0])], split: ['Two-player split', () => (S.split === 'side' ? 'Side by side' : 'Top and bottom'), cyc('split', ['stack', 'side'])], autorun: ['Run automatically', () => (S.autorun ? 'On' : 'Off'), cyc('autorun', [false, true])], rumble: ['Gamepad rumble', () => (S.rumble ? 'On' : 'Off'), cyc('rumble', [true, false])] };
+    const draw = (k) => { const b = this.screen.querySelector(`[data-k="${k}"] b`); if (b) b.textContent = rows[k][1](); };
+    this.menu(`<div class="layer dim"><div class="sheet paper"><h1>Settings</h1>${Object.entries(rows).map(([k, r]) => `<button class="opt" data-k="${k}" data-adj="${k}"><span>${r[0]}</span><b>${r[1]()}</b></button>`).join('')}<div class="menu"><button class="ticket" data-k="back">Done</button></div></div></div>`, { ...Object.fromEntries(Object.entries(rows).map(([k, r]) => [k, (d) => { if (typeof d !== 'number' && ['music', 'sfx'].includes(k)) { S[k] = (S[k] + 1) % 11; st(); draw(k); } else r[2](typeof d === 'number' ? d : 1); }])), back }, { cancel: back, hint: false });
+  }
+
+  help() {
+    const r = (a, b) => `<div>${a}<span>${b}</span></div>`;
+    this.menu(`<div class="layer dim"><div class="sheet paper"><h1>How to run</h1><div class="help"><h2>Keyboard</h2><h2>Gamepad</h2>${r('Run', '<kbd>W</kbd> or <kbd>&uarr;</kbd>')}${r('Run', '<kbd>A</kbd> or right trigger')}${r('Steer', '<kbd>A</kbd><kbd>D</kbd> or <kbd>&larr;</kbd><kbd>&rarr;</kbd>')}${r('Steer', 'Left stick')}${r('Hop, slide and flap', '<kbd>Space</kbd>')}${r('Hop, slide and flap', '<kbd>X</kbd> or right bumper')}${r('Use item', '<kbd>E</kbd> or <kbd>Enter</kbd>')}${r('Use item', '<kbd>Y</kbd> or left bumper')}${r('Brake', '<kbd>S</kbd> or <kbd>&darr;</kbd>')}${r('Brake', '<kbd>B</kbd> or left trigger')}${r('Look and throw behind', '<kbd>Q</kbd>')}${r('Look and throw behind', 'Click a stick')}</div>
+      <ul class="tips"><li><b>Slide:</b> hop while turning and keep holding. Sparks go blue, orange, then pink. Let go for a boost.</li><li><b>Flap:</b> hold hop in the air to glide.</li><li><b>Trick:</b> tap hop as you leave a ramp.</li><li><b>Flying start:</b> press run just before GO.</li><li><b>Two on one keyboard:</b> W A S D with Space and E, arrows with right Shift and Enter.</li></ul><div class="menu"><button class="ticket" data-k="back">Got it</button></div></div></div>`, { back: () => this.toTitle() }, { cancel: () => this.toTitle(), hint: false });
+  }
+
+  touchPads() {
+    const e = el('<div class="layer pads"><div class="stick"></div><button class="p-hop">Hop</button><button class="p-item">Item</button><button class="p-stop">Stop</button><button class="p-pause">II</button></div>'), T = this.input.touch, q = (s) => e.querySelector(s), st = q('.stick'); let id = null, x0 = 0;
+    st.onpointerdown = (v) => { id = v.pointerId; x0 = v.clientX; st.setPointerCapture(id); }; st.onpointermove = (v) => { if (v.pointerId === id) T.steer = clamp((v.clientX - x0) / 58, -1, 1); }; st.onpointerup = st.onpointercancel = () => { id = null; T.steer = 0; };
+    const hold = (s, d, u) => { q(s).onpointerdown = (v) => { v.preventDefault(); d(); }; q(s).onpointerup = q(s).onpointercancel = q(s).onpointerleave = () => u?.(); }; hold('.p-hop', () => { T.hop = T.hopP = true; }, () => { T.hop = false; }); hold('.p-item', () => { T.itemP = true; }); hold('.p-stop', () => { T.brake = true; }, () => { T.brake = false; }); hold('.p-pause', () => { T.pauseP = true; }); return e;
+  }
+
+  // ------------------------------------------------------------ the loop
+  frame(dt) {
+    this.n = (this.n ?? 0) + 1; this.dt = dt; this.time += dt; shared.time.value += dt; const I = this.input; I.poll(); if (this.input.anyP) this.audio.unlock();
+    if (this.state === 'film') { this.film.update(dt); this.shown += dt; if (I.anyP && this.shown > 0.3 && !this.busy) { this.film.skip(); this.toTitle(); } else if (this.film.done) this.toTitle(); }
+    else if (['title', 'players', 'tracks'].includes(this.state)) { if (this.state === 'players' && I.pads.length !== this.padsSeen) { this.padsSeen = I.pads.length; this.refresh?.(); } this.film.update(dt); this.film.logo.visible = this.state === 'title'; this.navigate(I.nav('solo', dt)); }
+    else if (this.state === 'roster') this.rosterStep(dt); else if (this.state === 'podium') { this.podiumStep(dt); this.navigate(I.nav('solo', dt)); } else if (this.state === 'race') this.raceStep(dt); else if (this.state === 'results') { this.session?.update(dt, []); this.navigate(I.nav('solo', dt)); }
+    this.ui.classList.toggle('touch', this.input.touch.on && this.state === 'race' && !this.paused && this.players.length === 1); I.flush(); if (this.state !== 'results') this.hudLayer.style.display = '';
+    const v = this.state === 'roster' || this.state === 'podium' ? this.film.yard.views(dt) : this.session && (this.state === 'race' || this.state === 'results') ? this.session.views(dt) : this.film?.now ? this.film.views() : null; if (v) this.pipe.render(v, dt);
+  }
+
+  /** Drop picture quality if this machine can't keep up. */
+  watch(ms) { if (this.settings.quality !== 'auto' || this.busy || document.hidden || this.state !== 'race' || this.paused) return; const A = this.auto; A.n++; if (ms > 24) A.slow++; if (A.n >= 240) { if (A.slow > 130 && A.q !== 'low') { A.q = A.q === 'high' ? 'medium' : 'low'; save('autoq', A.q); this.pipe.setQuality(A.q); } A.n = A.slow = 0; } }
+}
+void esc;

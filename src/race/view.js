@@ -1,0 +1,314 @@
+import * as THREE from 'three';
+import { makeProp, propParts, shared } from '../render/assets.js';
+import { Character } from '../render/character.js';
+import { flameMaterial } from '../render/materials.js';
+import { Particles } from '../render/particles.js';
+import { clamp, lerp, smooth, wrapPi } from './path.js';
+
+const TAU = Math.PI * 2, rand = (a, b) => a + Math.random() * (b - a), pick = (a) => a[Math.floor(Math.random() * a.length)];
+const TIER = [[1, 1, 1], [0.35, 1.5, 2.4], [2.6, 1.3, 0.2], [2.6, 0.35, 2.2]];
+const FEATHERS = { ace: [1, 0.98, 0.94], marigold: [0.95, 0.55, 0.16], scorch: [0.12, 0.62, 0.3], pip: [1, 0.84, 0.3], disco: [0.5, 0.3, 0.9], bertha: [0.4, 0.45, 0.55], cotton: [0.95, 0.9, 1], squeaks: [1, 0.82, 0.12] };
+
+/** Follows one racer. */
+export class ChaseCam {
+  constructor() { this.cam = new THREE.PerspectiveCamera(60, 1, 0.12, 1500); this.yaw = 0; this.y = 0; this.shake = 0; this.fov = 60; this.dist = 6; this.first = true; this.look = new THREE.Vector3(); this.t = 0; this.orbit = 0; }
+
+  snap(p) { this.yaw = p.dir; this.y = p.y; this.first = true; }
+
+  update(dt, p, o = {}) {
+    this.t += dt;
+    const r = p.r, back = o.back ? Math.PI : 0;
+    if (this.first) { this.yaw = p.dir; this.y = p.y; this.first = false; }
+    const lag = r.state === 'respawn' ? 5 : r.drift ? 4.4 : 6.2;
+    this.yaw += wrapPi(p.dir - this.yaw) * (1 - Math.exp(-dt * lag));
+    const fall = r.y < this.y ? 9 : 6; this.y += (p.y - this.y) * (1 - Math.exp(-dt * (r.grounded ? 13 : fall)));
+    const sp = clamp(r.v / 30, 0, 1.4), boost = r.boostT > 0 ? 1 : 0, wide = this.cam.aspect > 2.4;
+    this.dist += (lerp(5.0, 6.1, sp) + boost * 0.5 + (r.golden > 0 ? 0.6 : 0) - this.dist) * (1 - Math.exp(-dt * 4));
+    const fov = (wide ? 46 : this.cam.aspect < 1.1 ? 72 : 60) + sp * 7 + boost * 9; this.fov += (fov - this.fov) * (1 - Math.exp(-dt * (boost ? 9 : 3.5)));
+    const d = this.dist * (r.spec.scale ?? 1) * (wide ? 0.95 : 1), h = 2.55 + sp * 0.25, a = this.yaw + back + this.orbit, k = r.drift ? r.drift * 0.35 : 0;
+    const x = p.x - Math.sin(a) * d - Math.cos(a) * k, z = p.z - Math.cos(a) * d + Math.sin(a) * k;
+    this.shake = Math.max(0, this.shake - dt * 1.9);
+    const s = this.shake * this.shake * (o.shake ?? 1), n = (f, q) => Math.sin(this.t * f + q) * Math.sin(this.t * f * 0.73 + q * 2.1);
+    const c = this.cam; let cy = this.y + h; if (o.ground) cy = Math.max(cy, o.ground(x, z) + 0.9);
+    c.position.set(x + n(41, 1) * s * 0.55, cy + n(47, 4) * s * 0.55 + (boost ? n(60, 2) * 0.018 : 0), z + n(38, 7) * s * 0.55);
+    const f = back ? 2 : 4.2; this.look.set(p.x + Math.sin(a) * f, this.y + 1.05, p.z + Math.cos(a) * f);
+    c.up.set(0, 1, 0); c.lookAt(this.look); c.rotateZ((r.drift ? -r.drift * 0.03 : 0) + r.steer * 0.018 + n(33, 9) * s * 0.05);
+    c.fov = this.fov; this.boost = lerp(this.boost ?? 0, boost * 0.85 + smooth(0.95, 1.25, sp) * 0.25, 1 - Math.exp(-dt * 6));
+  }
+}
+
+/** Everything you see during a race. Reads the race; never changes it. */
+export class RaceView {
+  constructor(race, world, audio, opts = {}) {
+    this.race = race; this.world = world; this.scene = world.scene; this.audio = audio; this.opts = opts;
+    this.fx = new Particles(this.scene, opts.quality === 'low' ? 1100 : 2600);
+    this.birds = []; this.cams = []; this.items = new Map(); this.hz = []; this.temps = []; this.hud = opts.hud ?? null; this.t = 0; this.slow = 1;
+  }
+
+  async init() {
+    const { race, scene, world } = this, rim = { farm: ['#ffd9b0', 0.7], kitchen: ['#fff0d8', 0.45], forest: ['#9fb8ff', 1.0], stadium: ['#ffb8e0', 0.9], yard: ['#ffd9b0', 0.8] }[race.track.def.theme];
+    this.birds = await Promise.all(race.racers.map((r) => Character.create(r.spec, { rich: this.opts.quality === 'high', rim: rim[0], rimPower: rim[1] })));
+    race.racers.forEach((r, i) => { const c = this.birds[i]; r.view = c; c.r = r; c.p = { r, x: r.x, y: r.y, z: r.z, dir: r.dir, yaw: r.yaw }; c.lastV = 0; c.step = 0; c.dust = 0; scene.add(c.root); c.shadow = blob(); scene.add(c.shadow); });
+    this.humans = race.racers.filter((r) => r.human !== null).sort((a, b) => a.human - b.human);
+    this.cams = (this.humans.length ? this.humans : [race.racers[0]]).map((r) => { const c = new ChaseCam(); c.r = r; return c; });
+    this.pickupMeshes(); this.hazardMeshes(); this.prints();
+    this.off = race.on((t, e) => this.event(t, e));
+  }
+
+  // ---------------------------------------------------------- pickups
+  pickupMeshes() {
+    const mk = (kind, name, scale, mat) => {
+      const list = this.race.targets.filter((b) => b.kind === kind); if (!list.length) return null;
+      const ms = propParts(name).map((p) => { const m = new THREE.InstancedMesh(p.geometry, mat ?? p.material, list.length); m.castShadow = true; m.frustumCulled = false; this.scene.add(m); return m; });
+      return { list, ms, scale, pop: new Float32Array(list.length).fill(1) };
+    };
+    const egg = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.08, emissive: '#ffffff', emissiveIntensity: 0.22, envMapIntensity: 1.5 });
+    egg.onBeforeCompile = (s) => { s.uniforms.uTime = shared.time; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uTime;').replace('#include <emissivemap_fragment>', 'float rr = pow(1.0 - abs(dot(normalize(vViewPosition), normalize(vNormal))), 2.0); totalEmissiveRadiance *= vColor.rgb * (1.0 + 0.5 * sin(uTime * 4.0)); totalEmissiveRadiance += vec3(1.0, 0.9, 0.7) * rr * 1.3;'); };
+    const corn = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, emissive: '#ffb020', emissiveIntensity: 0.45 });
+    this.boxes = mk('box', 'crate_egg', 0.92, egg); this.corn = mk('corn', 'kernel', 0.92, corn); this.o3 = new THREE.Object3D();
+  }
+
+  updatePickups(dt) {
+    const o = this.o3;
+    for (const g of [this.boxes, this.corn]) {
+      if (!g) continue;
+      const box = g === this.boxes;
+      g.list.forEach((b, i) => {
+        g.pop[i] += ((b.off > 0 ? 0 : 1) - g.pop[i]) * (1 - Math.exp(-dt * (b.off > 0 ? 40 : 7)));
+        const s = g.scale * g.pop[i];
+        o.position.set(b.x, b.y + (box ? 0.55 : 0.35) + Math.sin(this.t * 2.6 + b.id) * 0.13, b.z); o.rotation.set(box ? 0.12 * Math.sin(this.t * 1.7 + b.id) : 0, this.t * (box ? 1.5 : 2.8) + b.id * 0.5, box ? 0.1 : 0); o.scale.setScalar(Math.max(0.0001, s)); o.updateMatrix();
+        for (const m of g.ms) m.setMatrixAt(i, o.matrix);
+      });
+      for (const m of g.ms) m.instanceMatrix.needsUpdate = true;
+    }
+  }
+
+  // ---------------------------------------------------------- hazards
+  hazardMeshes() {
+    const S = this.scene, T = this.race.track;
+    for (const h of this.race.hazards) {
+      let g = null, up = null;
+      const at = (dy = 0) => { g.position.set(h.x, h.y + dy, h.z); };
+      if (h.kind === 'tractor') { // out of the field, over the road and back again, through gates that open for it
+        g = makeProp('tractor'); const W = h.path.val(h.path.w, h.s) + h.path.val(h.path.sh, h.s), f = h.face ?? 1, side = [-Math.cos(h.yaw) * f, Math.sin(h.yaw) * f];
+        up = (dt) => {
+          at(); const off = smooth(W - 2, W + 4, Math.abs(h.d)); if (off > 0) g.position.y = lerp(h.y, this.world.height(h.x, h.z), off);
+          g.rotation.y = h.yaw - (f * Math.PI) / 2; g.position.y += Math.abs(Math.sin(this.t * 21)) * 0.05;
+          for (const o of this.world.gates ?? []) o.rotation.y = o.userData.yaw + o.userData.way * 1.75 * smooth(h.dc + h.span - 0.5, h.dc + h.span - 5, h.d);
+          if (h.speed > 0.3 && Math.random() < dt * 24) this.puff(h.x + side[0] * 4.2, g.position.y + 9.3, h.z + side[1] * 4.2, [0.3, 0.27, 0.27], 1.1, 0.6, 2.5);
+        };
+      } else if (h.t === 'sails') { // the mill stands over the road with its sails turning in front of the arch
+        const k = h.reach / 25, base = makeProp('windmill'), rotor = makeProp('sails'), yaw = h.yaw + Math.PI, hub = h.y + h.hub; g = new THREE.Group();
+        base.position.set(h.x + Math.sin(h.yaw) * 9.6, hub - 21.4, h.z + Math.cos(h.yaw) * 9.6); base.rotation.y = yaw;
+        rotor.scale.setScalar(k); rotor.position.set(h.x, hub, h.z); rotor.rotation.order = 'YXZ'; rotor.rotation.y = yaw; g.add(base, rotor);
+        up = () => { rotor.rotation.z = h.ang + Math.PI / 4; };
+      } else if (h.t === 'roll') { g = makeProp('rolling_pin'); const sp = g; g.scale.set((h.half * 2 + 2) / 17, 1.05, 1.05); up = () => { sp.position.set(h.x, h.y + 2.62, h.z); sp.rotation.order = 'YXZ'; sp.rotation.set(h.spin, h.yaw, 0); }; }
+      else if (h.t === 'stomp' && h.kind === 'fork') { g = makeProp('fork'); g.scale.set(1.7, 1.7, 1.5); up = () => { g.rotation.order = 'YXZ'; g.position.set(h.x, h.y + 18.4 + h.lift * 13 + (h.on ? 0 : Math.sin(this.t * 30) * 0.05), h.z); g.rotation.set(Math.PI / 2, h.yaw + Math.PI / 2, 0); this.warnDisc(h); }; }
+      else if (h.t === 'stomp') { g = makeProp('hut_leg'); up = () => { g.position.set(h.x, h.y + 22 + h.lift * 8.5, h.z); g.rotation.set(-h.lift * 0.32, h.yaw, 0, 'YXZ'); this.warnDisc(h); }; }
+      else if (h.t === 'jet') {
+        g = new THREE.Group(); const a = h.kind === 'burner' ? burner() : vent(); g.add(a); const fm = flameMaterial(), f = new THREE.Mesh(new THREE.ConeGeometry(h.r * 0.95, 9, 20, 10, true).translate(0, 4.5, 0), fm), f2 = new THREE.Mesh(new THREE.ConeGeometry(h.r * 0.55, 7, 14, 8, true).translate(0, 3.5, 0), fm); f.renderOrder = f2.renderOrder = 6; g.add(f, f2); let k = 0;
+        up = (dt) => { at(0.05); k += ((h.on ? 1 : h.warn ? 0.16 : 0) - k) * (1 - Math.exp(-dt * 12)); fm.uniforms.k.value = k; f.visible = f2.visible = k > 0.03; if (h.on && Math.random() < dt * 30) this.fx.emit({ cell: 'spark', x: h.x + rand(-1.5, 1.5), y: h.y + rand(2, 6), z: h.z + rand(-1.5, 1.5), vy: rand(4, 9), vx: rand(-2, 2), vz: rand(-2, 2), size: 0.3, life: 0.8, color: [3, 1.3, 0.3], add: 1 }); };
+      } else if (h.t === 'hurdle') { g = makeProp('hurdle'); g.scale.set(0.88, 1, 1); let k = 0; up = (dt) => { at(); const d = h.down > this.race.time; k += ((d ? 1 : 0) - k) * (1 - Math.exp(-dt * (d ? 14 : 4))); g.rotation.set(k * 1.45, h.yaw, 0, 'YXZ'); }; }
+      else if (h.kind === 'bowl') { g = makeProp('bowling'); g.scale.setScalar(2.9); let px = h.x, pz = h.z, r = 0; up = () => { const dx = h.x - px, dz = h.z - pz; px = h.x; pz = h.z; const side = dx * -Math.cos(h.yaw) + dz * Math.sin(h.yaw); r += side / 1.9; g.position.set(h.x, h.y + 1.9, h.z); g.rotation.set(0, h.yaw, r, 'YXZ'); }; }
+      else if (h.kind === 'jack') { g = makeProp('jack'); let px = h.d; up = () => { at(Math.abs(Math.sin(this.t * 6)) * 0.7); const v = h.d - px; px = h.d; g.rotation.set(0, h.yaw + Math.PI, clamp(v * 3, -0.4, 0.4), 'YXZ'); }; }
+      else if (h.kind === 'cow') { g = makeProp('cow'); g.scale.setScalar(0.62); let px = h.d, y = 0; up = (dt) => { const v = h.d - px; px = h.d; y += wrapPi((v > 0 ? -1 : 1) * Math.PI / 2 - y) * dt * 3; at(Math.abs(Math.sin(this.t * 4)) * 0.12 * clamp(Math.abs(v) / dt, 0, 1)); g.rotation.set(0, h.yaw + y, Math.sin(this.t * 4) * 0.03, 'YXZ'); }; }
+      else { g = makeProp(h.kind); const k = { hay_round: 0.92, hay_square: 1.05, fried_egg_big: 0.5, sugar: 1.25, grave: 1.05 }[h.kind] ?? 1; g.scale.setScalar(k); at(h.kind === 'fried_egg_big' ? 0.35 : -0.05); g.rotation.y = h.yaw + (h.kind === 'grave' ? Math.PI : h.s % 3); }
+      S.add(g); this.hz.push({ h, g, up });
+    }
+    // the hut rides on its two legs
+    const legs = this.race.hazards.filter((h) => h.kind === 'hut');
+    if (legs.length === 2) { const [a, b] = legs, hut = makeProp('hut'), yaw = a.yaw + 0.1; hut.scale.setScalar(1.35); S.add(hut); const gx = (a.x + b.x) / 2, gz = (a.z + b.z) / 2, y = (a.y + b.y) / 2; const wg = [this.world.glow(gx, y + 33, gz, '#ffb040', 34, null, 0.7)]; this.hz.push({ h: a, g: hut, up: () => { const k = a.lift - b.lift; hut.position.set(gx, y + 20.5 + (a.lift + b.lift) * 1.3 + Math.sin(this.t * 2) * 0.3, gz); hut.rotation.set(Math.sin(this.t * 1.3) * 0.02, yaw + Math.PI, k * 0.09, 'YXZ'); wg[0].position.y = hut.position.y + 12; } }); }
+    void T;
+  }
+
+  /** A growing shadow so you can see what is about to land on you. */
+  warnDisc(h) { h.disc ??= (() => { const m = new THREE.Mesh(new THREE.CircleGeometry(1, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#160a18', transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 })); m.renderOrder = 4; this.scene.add(m); return m; })(); h.disc.position.set(h.x, h.y + 0.12, h.z); h.disc.scale.setScalar(h.r * lerp(1.05, 0.55, h.lift)); h.disc.material.opacity = lerp(0.62, 0.3, h.lift); }
+
+  // ---------------------------------------------------------- footprints
+  prints() {
+    const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); g.strokeStyle = '#000'; g.lineCap = 'round'; g.lineWidth = 6; g.beginPath(); for (const [x, y] of [[32, 6], [10, 16], [54, 16], [32, 58]]) { g.moveTo(32, 40); g.lineTo(x, y); } g.stroke();
+    const n = 700, geo = new THREE.PlaneGeometry(0.62, 0.62).rotateX(-Math.PI / 2), dark = { farm: '#5a3418', kitchen: '#8a3a2a', forest: '#1c1226', stadium: '#6a2f1c', yard: '#5a3418' }[this.race.track.def.theme];
+    const m = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), color: dark, transparent: true, opacity: 0.42, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), n);
+    m.frustumCulled = false; m.renderOrder = 2; const z = new THREE.Matrix4().makeScale(0, 0, 0); for (let i = 0; i < n; i++) m.setMatrixAt(i, z); this.scene.add(m); this.printM = m; this.printI = 0;
+  }
+
+  print(r, side, s = 1) {
+    const o = this.o3, yaw = r.yaw, sl = r.path.val(r.path.ty, r.s);
+    o.position.set(r.x - Math.cos(yaw) * side * -0.2, r.y + 0.05 + (r.path.id ? 0.04 : 0), r.z + Math.sin(yaw) * side * -0.2); o.rotation.set(-Math.atan(sl), yaw + Math.PI, 0, 'YXZ'); o.scale.setScalar(s * r.spec.scale); o.updateMatrix(); this.printM.setMatrixAt(this.printI, o.matrix); this.printI = (this.printI + 1) % this.printM.count; this.printM.instanceMatrix.needsUpdate = true;
+  }
+
+  // ---------------------------------------------------------- effects
+  puff(x, y, z, color, size = 0.8, life = 0.6, grow = 1.6, v = 1) { this.fx.emit({ cell: 'puff', x, y, z, vx: rand(-1, 1) * v, vy: rand(0.6, 2) * v, vz: rand(-1, 1) * v, size, life: life * rand(0.8, 1.3), grow, color, alpha: 0.7, drag: 2.2 }); }
+  dustColor(r) { const t = this.race.track.def.theme, m = r.path.metaAt(r.s); if (r.g.zone?.t === 'mud') return [0.32, 0.2, 0.12]; if (t === 'farm' || t === 'yard') return r.g.off ? [0.5, 0.62, 0.3] : [0.84, 0.66, 0.44]; if (t === 'kitchen') return m.surf === 2 ? [0.95, 0.85, 0.6] : [1, 0.96, 0.9]; if (t === 'forest') return m.surf ? [0.6, 0.5, 0.6] : [0.42, 0.36, 0.52]; return m.surf ? [0.7, 0.62, 0.86] : [0.86, 0.5, 0.32]; }
+  plume(r, n, pow = 1) { const c = FEATHERS[r.spec.id]; this.fx.burst(n, () => ({ cell: 'feather', x: r.x + rand(-0.4, 0.4), y: r.y + rand(0.4, 1.3), z: r.z + rand(-0.4, 0.4), vx: rand(-5, 5) * pow + Math.sin(r.dir) * r.v * 0.3, vy: rand(2, 7) * pow, vz: rand(-5, 5) * pow + Math.cos(r.dir) * r.v * 0.3, size: rand(0.22, 0.46), life: rand(1.1, 2.2), color: c.map((x) => x * rand(0.8, 1.05)), drag: 2.4, grav: 3.2, spin: rand(-5, 5), flut: 9, floor: r.y + 0.06 })); }
+  ring(x, y, z, color, size, life = 0.5) { this.temps.push(ringMesh(this.scene, x, y, z, color, size, life)); }
+
+  camFor(r) { return this.cams.find((c) => c.r === r); }
+  jolt(r, k) { const c = this.camFor(r); if (c) c.shake = Math.min(1.2, c.shake + k); }
+  sound(name, r, o = {}) { this.audio?.at(name, r, this.cams, o); }
+
+  event(t, e) {
+    const r = e.r, me = r && this.camFor(r), fx = this.fx, b = r?.view;
+    switch (t) {
+      case 'hop': b.impulse(3.6); this.sound('hop', r); if (Math.random() < 0.3) this.voice(r, 'cluck'); break;
+      case 'launch': b.impulse(3); this.sound('whoosh', r, { v: 0.5 }); break;
+      case 'land': { const k = clamp(e.impact / 14, 0, 1.2); b.impulse(-2.4 - k * 5); if (k > 0.35) { const c = this.dustColor(r); fx.burst(Math.round(6 + k * 12), (i) => { const a = (i / 12) * TAU; return { x: r.x, y: r.y + 0.15, z: r.z, vx: Math.cos(a) * rand(2, 6), vz: Math.sin(a) * rand(2, 6), vy: rand(0.3, 1.6), size: 0.5, grow: 2, life: 0.55, color: c, alpha: 0.7, drag: 4 }; }); this.sound('land', r, { v: 0.4 + k * 0.6 }); if (me) this.jolt(r, k * 0.35); } break; }
+      case 'drift': this.sound('drift', r, { v: 0.6 }); break;
+      case 'driftlevel': if (e.level) { const c = TIER[e.level]; fx.burst(12, () => ({ cell: 'spark', x: r.x, y: r.y + 0.2, z: r.z, vx: rand(-6, 6), vy: rand(2, 7), vz: rand(-6, 6), size: 0.5, life: 0.4, color: c, add: 1, drag: 3 })); this.sound('charge' + e.level, r); } break;
+      case 'boost': { b.impulse(4); const big = e.kind === 'pepper' || e.kind === 'start' || e.t > 1.2; this.sound(e.kind === 'pepper' ? 'pepper' : e.kind === 'pad' ? 'pad' : 'boost', r); fx.burst(big ? 16 : 9, () => ({ cell: 'puff', x: r.x - Math.sin(r.dir) * 0.6, y: r.y + 0.5, z: r.z - Math.cos(r.dir) * 0.6, vx: rand(-3, 3) - Math.sin(r.dir) * 4, vy: rand(0, 3), vz: rand(-3, 3) - Math.cos(r.dir) * 4, size: 0.6, grow: 2.4, life: 0.5, color: [1, 0.95, 0.85], alpha: 0.7, drag: 3 })); if (me) this.jolt(r, big ? 0.35 : 0.2); if (big && Math.random() < 0.7) this.voice(r, 'bawk'); break; }
+      case 'trick': b.impulse(3); this.sound('trick', r); this.voice(r, 'cluck'); fx.burst(8, () => ({ cell: 'star', x: r.x, y: r.y + 0.8, z: r.z, vx: rand(-4, 4), vy: rand(0, 5), vz: rand(-4, 4), size: 0.4, life: 0.6, color: [2.2, 1.8, 0.5], add: 0.6, drag: 2, spin: 6 })); break;
+      case 'hit': {
+        const k = e.kind; this.plume(r, k === 'squash' ? 10 : 22, 1.2); this.voice(r, 'bawk', 1.15); if (me) this.jolt(r, 0.75);
+        fx.emit({ cell: 'ring', x: r.x, y: r.y + 0.8, z: r.z, size: 0.6, grow: 9, life: 0.28, color: [1.6, 1.5, 1.3], add: 0.5 }); fx.burst(7, () => ({ cell: 'star', x: r.x, y: r.y + 1, z: r.z, vx: rand(-7, 7), vy: rand(1, 7), vz: rand(-7, 7), size: 0.5, life: 0.6, color: [2, 1.7, 0.5], add: 0.6, drag: 2, spin: 8 }));
+        this.sound(k === 'squash' ? 'squash' : k === 'roast' ? 'roast' : k === 'slip' ? 'slip' : 'hit', r);
+        if (k === 'roast') fx.burst(16, () => ({ x: r.x, y: r.y + 0.8, z: r.z, vx: rand(-2, 2), vy: rand(1, 4), vz: rand(-2, 2), size: 0.7, grow: 2, life: 1.1, color: [0.12, 0.1, 0.1], alpha: 0.8 }));
+        for (let i = 0; i < e.drop; i++) fx.emit({ cell: 'drop', x: r.x, y: r.y + 1, z: r.z, vx: rand(-6, 6), vy: rand(4, 8), vz: rand(-6, 6), size: 0.45, life: 1.1, color: [1, 0.75, 0.12], grav: 18, floor: r.y + 0.1, drag: 0.6, spin: 8 });
+        break; }
+      case 'stumble': case 'flustered': this.plume(r, 7); this.voice(r, 'bawk'); if (me) this.jolt(r, 0.35); break;
+      case 'hurdle': this.sound('clack', r); break;
+      case 'recover': b.impulse(3); break;
+      case 'bump': this.plume(r, 3, 0.7); this.plume(e.o, 3, 0.7); r.view.impulse(-2); e.o.view.impulse(-2); this.sound('bump', r, { v: clamp(e.c / 9, 0.35, 1) }); if (Math.random() < 0.6) this.voice(Math.random() < 0.5 ? r : e.o, 'cluck'); this.jolt(r, 0.18); this.jolt(e.o, 0.18); break;
+      case 'wall': this.plume(r, 4, 0.7); b.impulse(-2.5); this.sound('bump', r, { v: 0.7, rate: 0.8 }); if (me) this.jolt(r, 0.3); break;
+      case 'bounce': b.impulse(7); this.sound('boing', r); e.z.pop = 1; fx.burst(18, () => ({ cell: 'spark', x: r.x + rand(-1, 1), y: r.y + 0.3, z: r.z + rand(-1, 1), vx: rand(-6, 6), vy: rand(3, 11), vz: rand(-6, 6), size: 0.5, life: 0.8, color: [0.5, 2.4, 2], add: 1, drag: 1.5, grav: 6 })); break;
+      case 'fall': this.sound(e.water ? 'splash' : 'fall', r); if (e.water) { const c = this.race.track.def.theme === 'kitchen' ? [1, 1, 1] : [0.6, 0.85, 0.95]; fx.burst(34, () => ({ cell: 'drop', x: r.x + rand(-1, 1), y: r.y + 1, z: r.z + rand(-1, 1), vx: rand(-5, 5), vy: rand(6, 14), vz: rand(-5, 5), size: rand(0.3, 0.7), life: 1.1, color: c, grav: 24, drag: 0.4 })); } break;
+      case 'respawn': this.eggDrop(r); break;
+      case 'hatched': b.impulse(5); this.sound('crack', r); this.voice(r, 'cluck'); fx.burst(18, () => ({ cell: 'shard', x: r.x, y: r.y + 1, z: r.z, vx: rand(-6, 6), vy: rand(2, 8), vz: rand(-6, 6), size: rand(0.25, 0.55), life: 1.2, color: [1, 0.95, 0.86], grav: 20, floor: r.y + 0.08, spin: rand(-9, 9), drag: 0.8 })); break;
+      case 'shellbreak': this.sound('crack', r); if (me) this.jolt(r, 0.4); fx.burst(20, () => ({ cell: 'shard', x: r.x, y: r.y + 1.5, z: r.z, vx: rand(-7, 7), vy: rand(2, 9), vz: rand(-7, 7), size: rand(0.25, 0.5), life: 1.1, color: [1, 0.95, 0.86], grav: 20, floor: r.y + 0.08, spin: 8, drag: 0.8 })); break;
+      case 'box': this.sound('box', r); fx.burst(16, () => ({ cell: 'shard', x: e.b.x, y: e.b.y + 1.3, z: e.b.z, vx: rand(-6, 6) + Math.sin(r.dir) * r.v * 0.5, vy: rand(1, 8), vz: rand(-6, 6) + Math.cos(r.dir) * r.v * 0.5, size: rand(0.25, 0.55), life: 0.9, color: pick([[1, 0.4, 0.65], [1, 0.84, 0.25], [0.2, 0.8, 0.82]]), grav: 16, spin: rand(-9, 9), drag: 0.8 })); fx.emit({ cell: 'ring', x: e.b.x, y: e.b.y + 1.2, z: e.b.z, size: 0.8, grow: 8, life: 0.3, color: [1.8, 1.6, 1.2], add: 0.7 }); break;
+      case 'corn': this.sound('corn', r, { rate: 1 + r.kernels * 0.045 }); fx.burst(4, () => ({ cell: 'spark', x: e.b.x, y: e.b.y + 0.8, z: e.b.z, vx: rand(-3, 3) + Math.sin(r.dir) * r.v * 0.6, vy: rand(1, 5), vz: rand(-3, 3) + Math.cos(r.dir) * r.v * 0.6, size: 0.45, life: 0.45, color: [2.4, 1.7, 0.4], add: 1 })); break;
+      case 'use': b.kick = 1; if (e.item === 'crow') { this.sound('crow', r, { v: 1.2 }); b.gawp = 1.1; for (let i = 0; i < 3; i++) setTimeout(() => this.ring(r.x, r.y + 0.6 + i * 0.5, r.z, '#ffe08a', 16, 0.6), i * 110); this.jolt(r, 0.5); } else if (e.item === 'golden') { this.sound('golden', r); this.ring(r.x, r.y + 0.6, r.z, '#ffc53a', 9, 0.6); } else if (e.item === 'shell') this.sound('helmet', r); else if (e.item === 'fox') this.sound('foxout', r); else if (e.item === 'chick') this.sound('cheep', r); else if (!e.item.startsWith('pepper')) this.sound('throw', r); break;
+      case 'spawn': this.addThing(e.x); break;
+      case 'gone': this.dropThing(e.x, e.why); break;
+      case 'clack': this.sound('clack', e.x); break;
+      case 'foxnear': this.sound('howl', e.r, { v: 1 }); break;
+      case 'stomp': this.sound('stomp', e.h, { v: 1 }); for (const c of this.cams) { const d = Math.hypot(c.r.x - e.h.x, c.r.z - e.h.z); if (d < 45) c.shake = Math.min(1.2, c.shake + 0.8 * (1 - d / 45)); } { const c = this.race.track.def.theme === 'forest' ? [0.45, 0.38, 0.55] : [1, 0.95, 0.88]; fx.burst(18, (i) => { const a = (i / 18) * TAU; return { x: e.h.x + Math.cos(a) * 2, y: e.h.y + 0.3, z: e.h.z + Math.sin(a) * 2, vx: Math.cos(a) * rand(5, 9), vz: Math.sin(a) * rand(5, 9), vy: rand(0.5, 2), size: 1, grow: 3, life: 0.7, color: c, alpha: 0.75, drag: 3 }; }); } break;
+      case 'finish': if (r.human !== null) { this.confetti(r); this.sound('finish', r); } if (this.world.cheer) this.world.cheer.value = 0.8; break;
+      case 'go': if (this.world.cheer) { this.world.cheer.value = 0.8; } break;
+    }
+    this.hud?.event(t, e);
+  }
+
+  voice(r, k, v = 0.8) { this.sound(r.spec.id === 'squeaks' ? 'squeak' : r.spec.id === 'scorch' && k === 'bawk' ? 'roar' : k, r, { rate: r.spec.id === 'squeaks' ? rand(0.85, 1.25) : r.spec.id === 'scorch' ? rand(0.9, 1.1) : r.spec.voice * rand(0.92, 1.1), v }); }
+
+  confetti(r, n = 150) { this.fx.burst(n, () => ({ cell: 'shard', x: r.x + rand(-9, 9), y: r.y + rand(6, 13), z: r.z + rand(-9, 9), vx: rand(-3, 3), vy: rand(-1, 5), vz: rand(-3, 3), size: rand(0.18, 0.42), life: rand(2, 4), color: pick([[1.4, 0.3, 0.3], [1.5, 1.1, 0.2], [0.2, 1.1, 1.1], [1.3, 0.5, 1], [1.4, 1.3, 1.2]]), grav: 5, drag: 1.5, spin: rand(-8, 8), flut: 14, floor: r.y + 0.06 })); }
+
+  eggDrop(r) {
+    const g = new THREE.Group(), a = makeProp('shell_top'), b = makeProp('shell_bottom'); a.position.y = b.position.y = 1.0; g.add(a, b); g.scale.setScalar(0.92 * r.spec.scale); this.scene.add(g); let landed = false;
+    r.view.root.visible = false;
+    this.temps.push({ step: () => {
+      const t = r.stateT;
+      if (r.state !== 'respawn') { this.scene.remove(g); r.view.root.visible = true; return false; }
+      const k = clamp(t / 0.62, 0, 1), y = 11 * (1 - k * k); g.position.set(r.x, r.y + y, r.z); g.rotation.set(0, r.dir, 0);
+      if (k >= 1) { if (!landed) { landed = true; this.sound('eggland', r); this.jolt(r, 0.3); this.fx.burst(12, () => ({ x: r.x, y: r.y + 0.2, z: r.z, vx: rand(-5, 5), vy: rand(0.5, 2), vz: rand(-5, 5), size: 0.6, grow: 2, life: 0.5, color: this.dustColor(r), drag: 3 })); }
+        const w = t - 0.62; g.scale.set(0.92, 0.92 * (1 - 0.3 * Math.exp(-w * 9) * Math.cos(w * 26)), 0.92).multiplyScalar(r.spec.scale); g.rotation.z = Math.sin(w * 34) * 0.13 * smooth(0.25, 1.0, w); a.position.y = 1.0 + smooth(0.85, 1.08, w) * 0.5; a.rotation.z = smooth(0.85, 1.08, w) * 0.4; }
+      return true;
+    } });
+  }
+
+  addThing(x) {
+    let g;
+    if (x.t === 'fox') { g = foxRig(); } else { g = new THREE.Group(); const m = makeProp({ fried: 'fried', bowling: 'bowling', chick: 'chick' }[x.t]); m.scale.setScalar({ fried: 1.25, bowling: 1.45, chick: 1.5 }[x.t]); if (x.t === 'bowling') m.position.y = 1.05; g.add(m); g.m = m; }
+    this.scene.add(g); this.items.set(x.id, { x, g, t: 0 });
+    if (x.t === 'fried') { g.scale.set(0.2, 2, 0.2); }
+  }
+
+  dropThing(x, why) {
+    const v = this.items.get(x.id); if (!v) return; this.items.delete(x.id); this.scene.remove(v.g);
+    if (why === 'time' && x.t === 'fried') return;
+    if (x.t === 'fox') { this.fx.burst(24, () => ({ x: x.x, y: x.y + 1.2, z: x.z, vx: rand(-5, 5), vy: rand(0, 5), vz: rand(-5, 5), size: 1, grow: 2.4, life: 0.8, color: [1, 0.75, 0.55], drag: 2.4 })); return; }
+    const c = x.t === 'chick' ? [1, 0.84, 0.3] : [1, 0.97, 0.9];
+    this.sound(x.t === 'chick' ? 'cheep' : 'splat', x);
+    this.fx.burst(12, () => ({ cell: x.t === 'chick' ? 'feather' : 'shard', x: x.x, y: x.y + 0.8, z: x.z, vx: rand(-6, 6), vy: rand(2, 7), vz: rand(-6, 6), size: 0.35, life: 0.9, color: c, grav: x.t === 'chick' ? 4 : 18, drag: 1.4, spin: 7, floor: x.y + 0.05 }));
+    if (x.t !== 'chick') this.fx.burst(6, () => ({ cell: 'drop', x: x.x, y: x.y + 0.7, z: x.z, vx: rand(-4, 4), vy: rand(2, 6), vz: rand(-4, 4), size: 0.4, life: 0.8, color: [1.1, 0.68, 0.06], grav: 18, floor: x.y + 0.05 }));
+  }
+
+  // ---------------------------------------------------------- every frame
+  update(dt, alpha = 1) {
+    this.t += dt;
+    const race = this.race;
+    for (const c of this.birds) this.bird(c, dt, alpha);
+    this.updatePickups(dt);
+    for (const h of this.hz) h.up?.(dt);
+    for (const v of this.items.values()) {
+      const { x, g } = v; v.t += dt; g.position.set(x.x, x.y, x.z);
+      if (x.t === 'fried') { const k = 1 + 0.5 * Math.exp(-v.t * 7) * Math.cos(v.t * 24), y = Math.max(0, 1 - v.t * 5); g.scale.set(k * (1 - y), 1 + y, k * (1 - y)); g.position.y += 0.06 + y; }
+      else if (x.t === 'bowling') { g.rotation.set(0, x.yaw, 0); g.m.rotation.x = x.spin; if (Math.random() < dt * 40) this.puff(x.x, x.y + 0.2, x.z, [1, 0.96, 0.9], 0.4, 0.3, 1.2); }
+      else if (x.t === 'chick') { g.rotation.set(0.25, x.yaw, Math.sin(v.t * 32) * 0.2); g.position.y += Math.abs(Math.sin(v.t * 18)) * 0.35; if (Math.random() < dt * 34) this.puff(x.x, x.y + 0.2, x.z, [1, 0.8, 0.5], 0.35, 0.3, 1.2); }
+      else g.run(x, v.t);
+    }
+    this.temps = this.temps.filter((t) => t.step(dt));
+    if (this.world.lamps) { const c = race.phase === 'count' ? race.countT : -1, on = race.phase !== 'count' ? 0 : c < 1 ? 3 : c < 2 ? 2 : c < 3 ? 1 : 0; this.world.lamps.forEach((m, i) => { const go = race.phase === 'race' && race.time < 2.4; m.material.emissive.set(go ? '#30ff60' : '#ff2010'); m.material.emissiveIntensity = go ? 6 : i < on ? 6 : 0; }); }
+    if (this.world.fireflies) for (const c of this.cams) if (Math.random() < dt * 16) { const p = c.r; this.fx.emit({ cell: 'spark', x: p.x + Math.sin(p.dir) * 18 + rand(-16, 16), y: p.y + rand(0.6, 5), z: p.z + Math.cos(p.dir) * 18 + rand(-16, 16), vx: rand(-1, 1), vy: rand(-0.4, 0.8), vz: rand(-1, 1), size: rand(0.16, 0.34), life: 2.4, color: pick([[0.7, 2.2, 1.4], [2.2, 2, 0.6]]), add: 1, drag: 0.2, flut: 3 }); }
+    if (this.world.fireworks && Math.random() < dt * (race.phase === 'race' && race.time > 5 && !race.order.length ? 0.12 : 1.1)) this.firework();
+    if (this.world.cheer) this.world.cheer.value += ((race.order.length ? 0.7 : 0.3) - this.world.cheer.value) * dt * 0.4;
+    this.fx.update(dt);
+  }
+
+  firework() { const [cx, cy, cz] = this.world.fireworks, x = cx + rand(-110, 110), z = cz + rand(-110, 110), y = cy + rand(10, 50), c = pick([[3, 1.6, 0.4], [3, 0.5, 0.9], [0.5, 2.4, 3], [1.8, 3, 0.7]]); this.fx.burst(70, () => { const d = new THREE.Vector3().randomDirection().multiplyScalar(rand(20, 25)); return { cell: 'spark', x, y, z, vx: d.x, vy: d.y, vz: d.z, size: 2.0, life: rand(1.2, 2), color: c, add: 1, drag: 1.4, grav: 5 }; }); }
+
+  bird(c, dt, alpha) {
+    const r = c.r, p = c.p, P = r.prev, race = this.race;
+    if (Math.hypot(r.x - P.x, r.z - P.z) > 6) { p.x = r.x; p.y = r.y; p.z = r.z; } else { p.x = lerp(P.x, r.x, alpha); p.y = lerp(P.y, r.y, alpha); p.z = lerp(P.z, r.z, alpha); }
+    const yaw = P.yaw + wrapPi(r.yaw - P.yaw) * alpha, rate = wrapPi(yaw - p.yaw) / Math.max(dt, 1e-3); p.yaw = yaw; p.dir = wrapPi(yaw - r.slip); p.rate = lerp(p.rate ?? 0, clamp(rate, -6, 6), 0.3);
+    const acc = (r.v - c.lastV) / Math.max(dt, 1e-3); c.lastV = r.v; p.acc = lerp(p.acc ?? 0, acc, 0.2);
+    c.root.position.set(p.x, p.y, p.z); c.root.rotation.y = yaw;
+    let slope = 0, bank = 0;
+    if (r.grounded) { const a = r.path.val(r.path.ty, r.s), rel = wrapPi(yaw - Math.atan2(r.path.val(r.path.tx, r.s), r.path.val(r.path.tz, r.s))), b = r.path.val(r.path.b, r.s), extra = r.g.ramp > 0 ? 0.2 : 0; slope = -Math.atan(a * Math.cos(rel) + extra + b * -Math.sin(rel)); bank = -Math.atan(b * Math.cos(rel) + a * Math.sin(rel)); }
+    p.slope = lerp(p.slope ?? 0, slope, 1 - Math.exp(-dt * 14)); p.bank = lerp(p.bank ?? 0, bank, 1 - Math.exp(-dt * 14));
+    if (c.gawp > 0) c.gawp -= dt;
+    c.update(dt, { speed: r.v, grounded: r.grounded, drift: r.drift, steer: r.steer, flap: r.flap, state: r.state, stateT: r.stateT, stateLen: r.stateLen, spin: Math.sign(r.hitSpin) * Math.max(1, Math.abs(r.hitSpin) - 1), boost: r.boostT > 0, trick: r.trick, trickT: r.trickT, squash: r.squash, golden: r.golden, roast: r.roast, shell: r.shell, safe: r.safe, accel: p.acc, vy: r.grounded ? 0 : r.vy, yawRate: p.rate, slope: p.slope, bank: p.bank, ready: race.phase === 'count' && race.countT < 3.3, gawp: clamp(c.gawp ?? 0, 0, 1) });
+    // blob shadow keeps everyone glued to the ground, even in mid-air
+    const gy = r.g.y > -1e6 ? r.g.y : -999; c.shadow.visible = gy > -900 && r.state !== 'respawn'; c.shadow.position.set(p.x, gy + 0.07 + (r.path.id ? 0.04 : 0), p.z); c.shadow.rotation.set(p.slope, yaw, p.bank, 'YXZ'); const h = clamp((p.y - gy) / 7, 0, 1); c.shadow.scale.setScalar(r.spec.scale * lerp(1.05, 0.7, h)); c.shadow.material.opacity = lerp(0.5, 0.22, h);
+
+    // ---- trails
+    const near = this.cams.some((k) => Math.abs(k.r.x - r.x) + Math.abs(k.r.z - r.z) < 80); if (!near) return;
+    const fx = this.fx, col = this.dustColor(r), bx = p.x - Math.sin(p.dir) * 0.35, bz = p.z - Math.cos(p.dir) * 0.35;
+    if (r.grounded && Math.abs(r.v) > 4 && r.state === 'run') {
+      c.dust += dt * (r.drift ? 46 : r.g.off ? 26 : 5 + r.v * 0.35);
+      while (c.dust > 1) { c.dust--; fx.emit({ x: bx + rand(-0.3, 0.3), y: p.y + 0.12, z: bz + rand(-0.3, 0.3), vx: rand(-1, 1) - Math.sin(p.dir) * 2, vy: rand(0.6, 2.2), vz: rand(-1, 1) - Math.cos(p.dir) * 2, size: rand(0.3, 0.55), grow: r.drift ? 2.6 : 1.9, life: rand(0.35, 0.65), color: col, alpha: r.drift ? 0.6 : 0.42, drag: 2.4 }); }
+      const st = Math.floor(c.phase * 2); if (st !== c.step) { c.step = st; this.print(r, st ? 1 : -1); if (this.camFor(r)) this.sound(r.g.off ? 'stepsoft' : 'step', r, { v: 0.32, rate: rand(0.85, 1.2) * (1.15 - r.spec.mass * 0.06) }); }
+      if (r.g.zone?.t === 'mud' && Math.random() < dt * 40) fx.emit({ cell: 'drop', x: bx, y: p.y + 0.2, z: bz, vx: rand(-3, 3), vy: rand(3, 7), vz: rand(-3, 3), size: rand(0.18, 0.4), life: 0.6, color: [0.26, 0.15, 0.08], grav: 18 });
+    }
+    if (r.drift && r.grounded) for (let i = 0; i < 2; i++) if (Math.random() < dt * (r.level ? 60 : 16)) { const k = TIER[r.level], s = i ? 1 : -1; fx.emit({ cell: r.level ? 'spark' : 'puff', x: bx + Math.cos(p.yaw) * 0.3 * s, y: p.y + 0.12, z: bz - Math.sin(p.yaw) * 0.3 * s, vx: rand(-2, 2) - Math.sin(p.dir) * 5, vy: rand(1.5, 5), vz: rand(-2, 2) - Math.cos(p.dir) * 5, size: rand(0.24, 0.5), life: rand(0.22, 0.45), color: k, add: r.level ? 1 : 0, grav: 9 }); }
+    if (r.boostT > 0 && Math.random() < dt * 85) { const hot = r.boostP > 0.4; fx.emit({ cell: 'flame', x: bx + rand(-0.25, 0.25), y: p.y + rand(0.3, 0.8), z: bz + rand(-0.25, 0.25), vx: -Math.sin(p.dir) * 6 + rand(-1, 1), vy: rand(0, 2), vz: -Math.cos(p.dir) * 6 + rand(-1, 1), size: rand(0.45, 0.8), grow: -1.1, life: rand(0.16, 0.34), color: hot ? [2.6, 0.62, 0.08] : [1.9, 0.95, 0.26], alpha: 0.8, add: 1, drag: 1, rot: rand(-0.5, 0.5), spin: rand(-4, 4) }); }
+    if (r.golden > 0 && Math.random() < dt * 60) fx.emit({ cell: 'star', x: p.x + rand(-0.6, 0.6), y: p.y + rand(0.1, 1.5), z: p.z + rand(-0.6, 0.6), vy: rand(0.5, 2), size: rand(0.18, 0.42), life: 0.6, color: [2.6, 1.8, 0.4], add: 1, spin: 5 });
+    if (r.roast > 0 && Math.random() < dt * 14 * r.roast) this.puff(p.x, p.y + 1.2, p.z, [0.14, 0.12, 0.13], 0.4, 0.8, 1.2, 0.6);
+    if (r.flap && Math.random() < dt * 14) this.plume(r, 1, 0.3);
+    if (r.drafting && this.camFor(r) && Math.random() < dt * 50) { const a = rand(0, TAU); fx.emit({ cell: 'spark', x: p.x + Math.sin(p.dir) * 5 + Math.cos(a) * 1.7, y: p.y + 1 + Math.sin(a) * 1.4, z: p.z + Math.cos(p.dir) * 5 + Math.cos(a), vx: -Math.sin(p.dir) * 24, vz: -Math.cos(p.dir) * 24, size: 0.3, life: 0.26, color: [1.3, 1.5, 1.7], add: 1, alpha: 0.6 }); }
+  }
+
+  /** Swap detail levels for the camera that is about to draw. */
+  lod(cam, n = 1) { const far = (n > 1 ? 9 : 17) ** 2 * (this.opts.quality === 'low' ? 0.3 : 1); for (const c of this.birds) { const d = c.root.position.distanceToSquared(cam.position); c.setLod(d < far); } }
+
+  dispose() { this.off?.(); for (const c of this.birds) c.dispose(); }
+}
+
+// ---------------------------------------------------------------- small builders
+let blobTex;
+function blob() {
+  blobTex ??= (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), x = g.createRadialGradient(32, 32, 4, 32, 32, 31); x.addColorStop(0, 'rgba(0,0,0,1)'); x.addColorStop(0.5, 'rgba(0,0,0,.55)'); x.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = x; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 1.5).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: blobTex, color: '#1a0f1c', transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -7, polygonOffsetUnits: -7 })); m.renderOrder = 5; return m;
+}
+
+let ringTex;
+function ringMesh(scene, x, y, z, color, size, life) { // a soft band of light, so it never cuts a hard edge into the ground
+  ringTex ??= (() => { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'), r = g.createRadialGradient(128, 128, 60, 128, 128, 127); r.addColorStop(0, 'rgba(255,255,255,0)'); r.addColorStop(0.62, 'rgba(255,255,255,.28)'); r.addColorStop(0.84, 'rgba(255,255,255,1)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 256, 256); const t = new THREE.CanvasTexture(c); t.userData.keep = true; return t; })();
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: ringTex, color: new THREE.Color(color).multiplyScalar(size > 8 ? 0.8 : 1.7), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: size <= 8, side: THREE.DoubleSide })); m.position.set(x, y, z); m.renderOrder = 8; scene.add(m); let t = 0;
+  return { step: (dt) => { t += dt; const k = t / life; m.scale.setScalar(0.5 + size * (1 - (1 - k) ** 2)); m.material.opacity = 1 - k; if (k >= 1) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); return false; } return true; } };
+}
+
+const iron = () => new THREE.MeshStandardMaterial({ color: '#2a2a33', roughness: 0.4, metalness: 0.8 });
+function burner() { const g = new THREE.Group(), m = iron(); for (const r of [0.8, 1.6, 2.4]) { const t = new THREE.Mesh(new THREE.TorusGeometry(r, 0.13, 8, 30).rotateX(Math.PI / 2), m); t.position.y = 0.1; g.add(t); } const hot = new THREE.Mesh(new THREE.CircleGeometry(2.3, 30).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ff5a1c', transparent: true, opacity: 0.28 })); hot.position.y = 0.06; hot.renderOrder = 3; g.add(hot); return g; }
+function vent() { const g = new THREE.Group(), m = iron(); const t = new THREE.Mesh(new THREE.TorusGeometry(2.5, 0.22, 8, 32).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#c9953a', roughness: 0.35, metalness: 0.9 })); t.position.y = 0.08; g.add(t); for (let i = -2; i < 3; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, Math.sqrt(Math.max(0.1, 6.2 - (i * 0.95) ** 2)) * 2), m); b.position.set(i * 0.95, 0.06, 0); g.add(b); } const hot = new THREE.Mesh(new THREE.CircleGeometry(2.4, 30).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ff7a2a', transparent: true, opacity: 0.32 })); hot.position.y = 0.03; hot.renderOrder = 3; g.add(hot); return g; }
+
+export function foxRig() {
+  const g = new THREE.Group(), s = new THREE.Group(); g.add(s); s.scale.setScalar(1.9);
+  const body = makeProp('fox_body'), head = makeProp('fox_head'), t1 = makeProp('fox_tail'), legs = [[-0.24, 0.62], [0.24, 0.62], [-0.24, -0.72], [0.24, -0.72]].map(([x, z]) => { const l = makeProp('fox_leg'); l.position.set(x, -0.12, z); body.add(l); return l; });
+  body.position.y = 1.0; head.position.set(0, 0.62, 1.12); t1.position.set(0, 0.16, -1.05); body.add(head, t1); s.add(body);
+  g.pose = (t, k = 1) => { // k: 0 standing, 1 flat-out gallop
+    const a = t * lerp(3, 17, k); body.position.y = 1.0 + Math.abs(Math.sin(a * 0.5 + 0.6)) * 0.42 * k; body.rotation.x = Math.sin(a + 0.4) * 0.2 * k; head.rotation.x = -Math.sin(a + 0.4) * 0.22 * k + 0.05; t1.rotation.x = 0.35 + Math.sin(a - 0.8) * 0.3 * k + (1 - k) * 0.3; t1.rotation.y = Math.sin(t * 5) * 0.25 * (1 - k * 0.6);
+    legs.forEach((l, i) => { l.rotation.x = Math.sin(a + (i < 2 ? 0 : 2.3) + (i % 2) * 0.45) * 1.05 * k; });
+  };
+  g.run = (x, t) => { g.rotation.set(0, x.yaw, 0); g.pose(t, 1); };
+  return g;
+}

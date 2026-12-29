@@ -1,0 +1,258 @@
+import { clamp, lerp, wrapPi } from './path.js';
+
+/** The cast. Stats run 1 to 5. */
+export const CAST = [
+  { id: 'ace', name: 'Ace', line: 'Up before the sun. Faster than it, too.', top: 3, acc: 3, turn: 3, drift: 3, mass: 3, scale: 1, voice: 1.0, color: '#12a5a0' },
+  { id: 'marigold', name: 'Marigold', line: 'Never lost a corner. Never forgave one either.', top: 2.5, acc: 3, turn: 4.5, drift: 4, mass: 2.5, scale: 1, voice: 1.12, color: '#c51f3a' },
+  { id: 'scorch', name: 'Scorch', line: 'Technically a chicken. Nobody wants to check.', top: 5, acc: 1.5, turn: 2, drift: 2.5, mass: 4.5, scale: 1.08, voice: 0.68, color: '#1f8a4c' },
+  { id: 'pip', name: 'Pip', line: 'Four days old. No fear. No plan.', top: 1.5, acc: 5, turn: 4.5, drift: 3, mass: 1, scale: 0.92, voice: 1.9, color: '#ffc93c' },
+  { id: 'disco', name: 'Disco', line: 'Cannot see a thing. Has never let it show.', top: 3.5, acc: 2.5, turn: 2.5, drift: 5, mass: 2.5, scale: 1, voice: 1.05, color: '#8a56e8' },
+  { id: 'bertha', name: 'Big Bertha', line: 'Right of way is a state of mind.', top: 4.5, acc: 1.5, turn: 1.5, drift: 2, mass: 5, scale: 1.1, voice: 0.6, color: '#e8543a' },
+  { id: 'cotton', name: 'Cotton', line: 'Ninety percent fluff. Ten percent grudge.', top: 2, acc: 4, turn: 3.5, drift: 4, mass: 1.5, scale: 1, voice: 1.35, color: '#ff6fa3' },
+  { id: 'squeaks', name: 'Mr. Squeaks', line: 'Not a real chicken. Please do not tell him.', top: 3, acc: 4, turn: 3, drift: 2, mass: 2, scale: 1, voice: 1.5, color: '#ff8a1c' },
+];
+
+export const GRAVITY = 34;
+export const DRIFT_LEVELS = [0.75, 1.45, 2.3];
+const DRIFT_BOOST = [0.55, 1.05, 1.75];
+
+const statTop = (v) => 25.4 + v * 0.42;
+const statAcc = (v) => 15 + v * 2.6;
+const statTurn = (v) => 1.22 + v * 0.07;
+const statDrift = (v) => 1.18 + v * 0.06;
+
+export class Racer {
+  constructor(race, i, spec) {
+    this.race = race; this.track = race.track; this.i = i; this.spec = spec;
+    this.top = statTop(spec.top); this.acc = statAcc(spec.acc); this.turn = statTurn(spec.turn); this.driftRate = statDrift(spec.drift);
+    this.mass = 0.7 + spec.mass * 0.2;
+    this.rad = 0.72 * spec.scale;
+    this.path = this.track.main;
+    this.x = this.y = this.z = 0; this.s = this.d = 0;
+    this.dir = 0; this.slip = 0; this.v = 0; this.vy = 0; this.vgy = 0; this.kx = this.kz = 0;
+    this.steer = 0; this.grounded = true; this.airT = 0;
+    this.state = 'run'; this.stateT = 0; this.stateLen = 0;
+    this.drift = 0; this.charge = 0; this.level = 0;
+    this.boostT = 0; this.boostP = 0; this.flap = false; this.wind = 1.15; this.trick = 0; this.trickT = 0;
+    this.kernels = 0; this.item = null; this.itemN = 0; this.roll = 0; this.nextItem = null;
+    this.golden = 0; this.shell = 0; this.safe = 0; this.squash = 0; this.roast = 0; this.draft = 0; this.drafting = false; this.scare = 0;
+    this.total = 0; this.lap = 0; this.rank = i; this.done = false; this.time = 0; this.lapT = 0; this.laps = []; this.wrong = 0;
+    this.speedMul = 1; this.g = {}; this.prev = { x: 0, y: 0, z: 0, yaw: 0 };
+    this.hopBuf = 0; this.lastSafe = 0; this.wallT = 0; this.hitSpin = 0; this.offT = 0; this.stat = { boosts: 0, hits: 0, drifts: 0, air: 0 };
+  }
+
+  get yaw() { return this.dir + this.slip; }
+  get busy() { return this.state !== 'run'; }
+
+  place(s, d) {
+    const p = this.track.main.pos(s, d);
+    this.path = this.track.main; this.s = this.track.main.wrap(s); this.d = d;
+    this.x = p.x; this.z = p.z; this.y = this.track.ground(this.path, this.s, d, this.g).y; this.dir = p.yaw; this.lastSafe = this.s;
+    this.save();
+  }
+
+  save() { const p = this.prev; p.x = this.x; p.y = this.y; p.z = this.z; p.yaw = this.yaw; }
+  emit(t, o) { this.race.emit(t, { r: this, ...o }); }
+
+  boost(t, p = 0.34, kind = 'boost') {
+    this.boostT = Math.max(this.boostT, t); this.boostP = Math.max(this.boostT > 0 ? this.boostP : 0, p);
+    this.v = Math.max(this.v, this.top * this.race.pace * 1.08);
+    this.stat.boosts++;
+    this.emit('boost', { kind, t });
+  }
+
+  /** Knock the chicken over. Returns false if something protected them. */
+  hit(kind, from, power = 1) {
+    if (this.golden > 0 || this.safe > 0 || this.state === 'respawn') return false;
+    if (this.shell > 0) { this.shell = 0; this.safe = 0.9; this.emit('shellbreak'); return false; }
+    this.endDrift(false);
+    this.boostT = 0; this.trick = 0;
+    if (kind === 'squash') { this.squash = 2.4; this.v *= 0.3; this.safe = 2.9; }
+    else {
+      this.state = 'tumble'; this.stateT = 0; this.stateLen = 1.05 + 0.3 * power; this.hitSpin = (this.i % 2 ? 1 : -1) * (2 + Math.round(power));
+      this.vy = 6 + 4 * power; this.grounded = false; this.airT = 0; this.v *= 0.35;
+      if (kind === 'roast') this.roast = 5;
+    }
+    const drop = Math.min(this.kernels, 3);
+    this.kernels -= drop;
+    this.stat.hits++;
+    this.emit('hit', { kind, from, drop });
+    return true;
+  }
+
+  /** Trip over something small: lose speed but stay upright. */
+  stumble(mul = 0.45) {
+    if (this.golden > 0 || this.safe > 0) return;
+    this.v *= mul; this.safe = 0.8; this.endDrift(false); this.boostT = 0;
+    this.emit('stumble');
+  }
+
+  respawn() {
+    if (this.state === 'respawn') return;
+    this.endDrift(false);
+    this.state = 'respawn'; this.stateT = 0; this.stateLen = 1.7; this.v = 0; this.vy = 0; this.kx = this.kz = 0; this.boostT = 0; this.flap = false; this.trick = 0; this.hatchBoost = false;
+    this.kernels = Math.max(0, this.kernels - 2);
+    this.path = this.track.main;
+    const p = this.track.main.pos(this.lastSafe, 0);
+    this.s = this.track.main.wrap(this.lastSafe); this.d = 0; this.x = p.x; this.z = p.z; this.dir = p.yaw; this.slip = 0;
+    this.y = this.track.ground(this.path, this.s, 0, this.g).y; this.grounded = true; this.squash = 0;
+    this.save();
+    this.emit('respawn');
+  }
+
+  endDrift(reward) {
+    if (!this.drift) return;
+    const l = this.level;
+    this.drift = 0; this.charge = 0; this.level = 0;
+    this.emit('driftend', { level: reward ? l : 0 });
+    if (reward && l) { this.stat.drifts++; this.boost(DRIFT_BOOST[l - 1], 0.27 + 0.045 * l, 'drift'); }
+  }
+
+  step(dt, inp) {
+    this.save();
+    const R = this.race, T = this.track;
+    for (const k of ['safe', 'golden', 'squash', 'roast', 'wallT', 'scare', 'hopBuf']) if (this[k] > 0) this[k] = Math.max(0, this[k] - dt);
+    if (this.shell > 0) { this.shell -= dt; if (this.shell <= 0) { this.shell = 0; this.emit('shellend'); } }
+    this.stateT += dt;
+    if (this.boostT > 0) this.boostT -= dt;
+    if (inp.hopP) this.hopBuf = 0.14;
+
+    if (this.state === 'respawn') {
+      // an egg drops in, cracks, and out you get. Tap run as it cracks for a head start.
+      if (inp.goP && this.stateT > 1.0 && this.stateT < 1.45) this.hatchBoost = true;
+      if (this.stateT >= this.stateLen) { this.state = 'run'; this.safe = 1.6; this.emit('hatched'); if (this.hatchBoost) this.boost(0.8, 0.3, 'hatch'); }
+      return;
+    }
+    const tumbling = this.state === 'tumble';
+    if (tumbling && this.stateT >= this.stateLen) { this.state = 'run'; this.safe = Math.max(this.safe, 1.5); this.emit('recover'); }
+    const free = !tumbling;
+
+    // ---- steering
+    const want = free ? clamp(inp.steer, -1, 1) : 0;
+    this.steer += (want - this.steer) * (1 - Math.exp(-dt * (Math.abs(want) > Math.abs(this.steer) ? 11 : 15)));
+    const sp = Math.abs(this.v);
+    if (this.drift) {
+      const into = -this.steer * this.drift;
+      this.dir += this.drift * this.driftRate * (0.84 + 0.62 * into) * dt * clamp(sp / 20, 0.5, 1.12);
+      this.slip += (this.drift * (0.44 + 0.2 * into) - this.slip) * (1 - Math.exp(-dt * 8));
+      if (this.grounded) this.charge += dt * (0.86 + 0.42 * Math.max(0, into)) * (0.9 + this.spec.drift * 0.035);
+      const l = DRIFT_LEVELS.filter((x) => this.charge >= x).length;
+      if (l !== this.level) { this.level = l; this.emit('driftlevel', { level: l }); }
+      if (!inp.hop) this.endDrift(true);
+      else if (sp < 9 || (this.g.off && this.boostT <= 0 && (this.offT += dt) > 0.4)) this.endDrift(false);
+    } else {
+      const air = this.hopped && inp.hop ? 0.3 : 0.62; // holding hop lines up a slide: don't turn much before it starts
+      const rate = this.turn * (sp < 7 ? 1.75 : lerp(1.75, 1, clamp((sp - 7) / 14, 0, 1))) * (this.grounded ? 1 : air) * (this.v < -0.5 ? -1 : 1);
+      this.dir -= this.steer * rate * dt * (free ? 1 : 0);
+      this.slip += (-this.steer * 0.13 * clamp(sp / 20, 0, 1) - this.slip) * (1 - Math.exp(-dt * 9));
+    }
+
+    // ---- speed
+    const g = this.g, zone = this.grounded ? g.zone : null;
+    let top = this.top * R.pace * this.speedMul * (1 + 0.006 * this.kernels), acc = this.acc;
+    if (this.grounded && g.off && this.boostT <= 0 && this.golden <= 0) { top *= 0.56 + this.spec.mass * 0.01; this.offT += dt; } else this.offT = 0;
+    if (zone?.t === 'mud' && this.boostT <= 0 && this.golden <= 0) top *= 0.55;
+    if (this.boostT > 0) { top *= 1 + this.boostP; acc = 75; }
+    if (this.golden > 0) { top *= 1.14; acc *= 1.8; }
+    if (this.squash > 0) top *= 0.62;
+    if (this.scare > 0) top *= 0.7;
+    if (this.drift) top *= 0.975;
+    if (!free) top = 0;
+    const go = free ? inp.go : 0;
+    if ((go > 0 || this.boostT > 0) && this.v < top) {
+      const t = clamp(this.v / top, 0, 1);
+      this.v = Math.min(top, this.v + acc * (this.boostT > 0 ? 1 : (1.12 - 0.82 * t * t) * go) * dt);
+    } else if (this.v > top) this.v = Math.max(top, this.v - (tumbling ? 26 : g.off ? 34 : 13) * dt * (1 + (this.v - top) * 0.05));
+    else if (inp.brake && free) this.v = Math.max(-7, this.v - (this.v > 0 ? 46 : 16) * dt);
+    else if (!go) this.v = this.v > 0 ? Math.max(0, this.v - 11 * dt) : Math.min(0, this.v + 20 * dt);
+    if (inp.brake && go > 0 && free && !this.drift) this.v = Math.max(0, this.v - 30 * dt);
+
+    // slippery patches keep you sliding the way you were going
+    const grip = zone?.t === 'oil' && this.golden <= 0 ? 1.3 : 60;
+    if (this.travel === undefined || grip > 50) this.travel = this.dir;
+    else this.travel += wrapPi(this.dir - this.travel) * (1 - Math.exp(-dt * grip));
+
+    // ---- move
+    const decay = Math.exp(-dt * 3.4);
+    this.kx *= decay; this.kz *= decay;
+    this.x += (Math.sin(this.travel) * this.v + this.kx) * dt;
+    this.z += (Math.cos(this.travel) * this.v + this.kz) * dt;
+    const s0 = T.toMain(this.path, this.s), oldPath = this.path;
+    T.locate(this);
+    this.walls();
+    const ds = T.main.delta(T.toMain(this.path, this.s), s0);
+    if (Math.abs(ds) < 60 || oldPath !== this.path) this.total += ds;
+    if (this.v > 3) { const pp = this.path.val(this.path.tx, this.s) * Math.sin(this.dir) + this.path.val(this.path.tz, this.s) * Math.cos(this.dir); this.wrong = pp < -0.35 ? this.wrong + dt : 0; }
+
+    // ---- up and down
+    const y0 = this.y;
+    T.ground(this.path, this.s, this.d, g);
+    if (this.grounded) {
+      if (g.y < this.y - 0.4) { this.grounded = false; this.airT = 0; this.vy = clamp(this.vgy, -8, 15); if (this.vy > 3.5) { this.emit('launch'); if (this.hopBuf > 0) this.doTrick(); } }
+      else {
+        this.vgy += (clamp((g.y - this.y) / dt, -14, 16) - this.vgy) * 0.3; this.y = g.y; this.wind = Math.min(1.15, this.wind + dt * 3);
+        if (this.hopBuf > 0 && free && this.squash <= 0) {
+          this.hopBuf = 0; this.grounded = false; this.airT = 0; this.vy = 6.4 + Math.max(0, this.vgy) * 0.9; this.hopped = true; this.emit('hop');
+        }
+        if (g.zone) this.onZone(g.zone);
+      }
+      if (g.y > -1e6 && !g.meta.gap && !this.path.id && !g.off) this.lastSafe = this.s;
+    }
+    if (!this.grounded) {
+      this.airT += dt; this.stat.air += dt;
+      let G = GRAVITY;
+      this.flap = free && inp.hop && this.airT > (this.hopped ? 0.42 : 0.16) && this.vy < 3.2 && this.wind > 0;
+      if (this.flap) { this.wind -= dt; G = 8.5; if (this.vy < -3) this.vy += (-3 - this.vy) * (1 - Math.exp(-dt * 9)); }
+      if (inp.hopP && free && !this.hopped && this.airT < 0.45) this.doTrick();
+      if (this.trick) this.trickT += dt;
+      this.vy -= G * dt; this.y += this.vy * dt;
+      if (this.y <= g.y && this.vy <= Math.max(2, this.vgy + 1)) this.land(g, inp, want);
+      else if (this.y < this.path.val(this.path.y, this.s) - 9 || (g.y === -Infinity && g.meta.water && this.y < this.path.val(this.path.y, this.s) - 2.2)) { this.emit('fall', { water: g.meta.water }); this.respawn(); return; }
+    } else this.flap = false;
+    if (this.y - y0 > 3) this.vy = Math.min(this.vy, 4);
+  }
+
+  doTrick() {
+    if (this.trick) return;
+    this.trick = this.steer > 0.3 ? 2 : this.steer < -0.3 ? 3 : 1; this.trickT = 0; this.hopBuf = 0;
+    this.vy += 1.2; this.emit('trick', { n: this.trick });
+  }
+
+  land(g, inp, want) {
+    const impact = -this.vy;
+    this.y = g.y; this.vy = 0; this.vgy = 0; this.grounded = true; this.flap = false;
+    this.emit('land', { impact, air: this.airT });
+    if (this.trick) { if (this.trickT > 0.16) this.boost(0.75, 0.3, 'trick'); this.trick = 0; }
+    if (inp.hop && this.state === 'run' && !this.drift && Math.abs(want) > 0.25 && this.v > 12 && !g.off && this.squash <= 0) {
+      this.drift = want > 0 ? -1 : 1; this.charge = 0; this.level = 0; this.offT = 0; this.emit('drift');
+    }
+    this.hopped = false; this.airT = 0;
+  }
+
+  onZone(z) {
+    if (z.t === 'boost' || z.boost) { if (this.boostT < 0.55) this.boost(0.95, 0.38, 'pad'); }
+    else if (z.t === 'bounce') { this.grounded = false; this.airT = 0; this.hopped = false; this.vy = z.h || 17; this.v = Math.max(this.v, 24); this.emit('bounce', { z }); }
+  }
+
+  walls() {
+    const p = this.path, lim = p.val(p.w, this.s) + p.val(p.sh, this.s) - this.rad * 0.8;
+    if (Math.abs(this.d) <= lim) return;
+    const m = p.metaAt(this.s), side = Math.sign(this.d);
+    if ((side > 0 ? m.r : m.l) === 'fall' || m.gap) return;
+    if (this.track.openAt(p, this.s, this.x, this.z)) return;
+    const q = p.pos(this.s, side * lim, this.race._p);
+    const nx = -q.tz * side, nz = q.tx * side; // points into the wall
+    this.x -= nx * (Math.abs(this.d) - lim); this.z -= nz * (Math.abs(this.d) - lim); this.d = side * lim;
+    const into = (Math.sin(this.dir) * nx + Math.cos(this.dir) * nz) * this.v + this.kx * nx + this.kz * nz;
+    if (into > 0.5) {
+      const ang = clamp(into / Math.max(6, this.v), 0, 1);
+      if (this.wallT <= 0 && into > 5) { this.emit('wall', { into }); this.wallT = 0.3; }
+      this.v *= 1 - ang * 0.5;
+      // glance along the wall instead of sticking to it
+      const along = Math.atan2(q.tx, q.tz), fwd = Math.abs(wrapPi(this.dir - along)) < Math.PI / 2 ? along : along + Math.PI;
+      this.dir += wrapPi(fwd - this.dir) * Math.min(1, 0.10 + ang * 0.25);
+      this.kx -= nx * into * 0.55; this.kz -= nz * into * 0.55;
+      if (ang > 0.55) this.endDrift(false);
+    }
+  }
+}

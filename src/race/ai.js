@@ -1,0 +1,147 @@
+import { clamp, lerp, smooth, wrapPi } from './path.js';
+
+/** When to slide: total turn still to come (radians), how far ahead to judge it, how sharp it must be there, and how gently to steer in. */
+export const SLIDE = { bend: 0.8, lead: 9, sharp: 0.022, entry: 0.35 };
+
+/** How far the road turns, in radians, over the next `n` units. */
+const bend = (p, s, n) => { let a = 0; for (let i = 0; i < n; i += 2) a += p.val(p.k, s + i) * 2; return a; };
+
+/** Computer driver. It only ever produces the same inputs a player would. */
+export class AI {
+  constructor(r, skill, rnd) {
+    this.r = r; this.skill = skill; this.rnd = rnd;
+    this.bias = (rnd() - 0.5) * 5; this.wobble = rnd() * 10; this.itemT = 0; this.stuck = 0; this.branch = null; this.decided = null; this.hold = 0;
+    this.inp = { steer: 0, go: 1, goP: false, brake: false, hop: false, hopP: false, item: false, back: false };
+    this.startAt = 0.32 + rnd() * lerp(1.4, 0.22, skill);
+    this._p = {}; this._q = {};
+  }
+
+  /** Where the road will be `ahead` units from now, allowing for shortcuts. */
+  spot(ahead, d, out) {
+    const r = this.r, T = r.track;
+    if (r.path.id) {
+      const s = r.s + ahead;
+      return s > r.path.len ? T.main.pos(r.path.branch.sOut + s - r.path.len, d, out) : r.path.pos(s, d, out);
+    }
+    if (this.branch) {
+      const e = T.main.delta(r.s + ahead, this.branch.sIn);
+      if (e > 0 && e < 60) return this.branch.path.pos(e, d, out);
+    }
+    return T.main.pos(r.s + ahead, d, out);
+  }
+
+  drive(dt) {
+    const r = this.r, race = r.race, T = r.track, p = r.path, o = this.inp;
+    o.hopP = false; o.item = false; o.goP = false; o.back = false; o.brake = false;
+    if (race.phase === 'count') { const g = race.countT < this.startAt; o.goP = g && !o.go; o.go = g ? 1 : 0; return o; }
+    o.go = 1;
+    if (r.state === 'respawn') { if (r.stateT > 1.15 && r.stateT < 1.25 && this.rnd() < this.skill) o.goP = true; return o; }
+
+    // think about shortcuts early
+    if (!p.id) for (const b of T.branches) {
+      const e = T.main.delta(b.sIn, r.s);
+      if (e > 0 && e < 60 && this.decided !== b) { this.decided = b; this.branch = this.rnd() < (b.ai ?? 0.35) * lerp(0.6, 1.2, this.skill) || (r.boostT > 0 && b.needsBoost) ? b : null; }
+      if (e < -b.mouth && e > -b.mouth - 40 && this.decided === b) { this.decided = null; this.branch = null; }
+    } else { this.branch = null; this.decided = null; }
+
+    const v = Math.max(r.v, 6), look = 7 + v * 0.5;
+    const w = p.val(p.w, r.s + look) - 1.6;
+    let d = p.val(p.line, r.s + look) * lerp(0.35, 1, this.skill) + this.bias * (1 - Math.min(1, Math.abs(p.val(p.k, r.s + look)) * 40));
+    d += Math.sin(race.time * 0.7 + this.wobble) * lerp(1.6, 0.4, this.skill);
+
+    // go for eggs, corn and pads; steer round trouble
+    let best = 1e9;
+    for (const b of race.targets) {
+      if (b.off > 0 || b.path !== p) continue;
+      const e = p.delta(b.s, r.s);
+      if (e < 4 || e > 34) continue;
+      if (b.kind === 'box' && r.item) continue;
+      const c = Math.abs(b.d - r.d) * 2.2 + e * 0.25 + (b.kind === 'corn' ? 7 : 0);
+      if (c < best && Math.abs(b.d - r.d) < e * 0.45) { best = c; if (c < 16) d = b.d; }
+    }
+    for (const z of T.zones) if (z.t === 'boost' && z.path === p) {
+      const e = p.delta(z.s0, r.s);
+      if (e > 3 && e < 30 && Math.abs(z.d - r.d) < e * 0.4) d = z.d;
+    }
+    for (const h of race.dangers(r, 30)) {
+      if (h.hop) { if (h.ahead < v * 0.17 + 0.6 && h.ahead > 0 && r.grounded && Math.abs(h.d - r.d) < h.r + 1) o.hopP = this.rnd() < 0.5 + this.skill * 0.5; continue; }
+      if (h.ahead < 2 || h.ahead > 11 + v * 0.5) continue;
+      const gap = h.r + 1.5;
+      if (Math.abs(d - h.d) < gap) {
+        const side = d >= h.d ? 1 : -1;
+        d = h.d + side * gap;
+        if (Math.abs(d) > w) d = h.d - side * gap;
+        if (Math.abs(d) > w && h.block) { o.go = 0; o.brake = h.ahead < 10; }
+      }
+    }
+    // don't run straight up someone's tail feathers
+    for (const q of race.racers) if (q !== r && q.path === p) {
+      const e = p.delta(q.s, r.s);
+      if (e > 0.5 && e < 7 && Math.abs(q.d - r.d) < 1.9 && q.v < r.v + 1) d += (r.d >= q.d ? 1 : -1) * 2.4;
+    }
+    d = clamp(d, -w, w);
+    const t = this.spot(look, d, this._p);
+    const err = wrapPi(Math.atan2(t.x - r.x, t.z - r.z) - r.dir);
+    let steer = clamp(-err * 3.1, -1, 1);
+
+    // ---- drifting
+    if (r.drift) {
+      // steer for the turn rate that meets the target, which mostly means countersteering
+      const need = (2 * Math.sin(err) * v * r.drift) / (look * r.driftRate * clamp(v / 20, 0.5, 1.12));
+      steer = -clamp((need - 0.84) / 0.62, -1, 1) * r.drift;
+      const left = bend(p, r.s + 4, 22) * r.drift, over = -err * r.drift;
+      o.hop = !(r.level >= 3 || (r.level >= 1 && left < 0.2) || over > 0.6);
+    } else if (r.airT > 0 && r.hopped && this.hold > 0) { o.hop = true; steer = -this.want * SLIDE.entry; }
+    else {
+      o.hop = false;
+      if (r.grounded && v > 17 && this.hold <= 0 && !p.id && !this.branch && !r.g.off) { // no sliding past a shortcut it means to take
+        const turn = bend(p, r.s + SLIDE.lead, 70), k = p.val(p.k, r.s + SLIDE.lead + 6);
+        if (Math.abs(turn) > SLIDE.bend && k * turn > 0 && Math.abs(k) > SLIDE.sharp && this.rnd() < dt * lerp(1.5, 9, this.skill)) {
+          o.hopP = true; o.hop = true; this.hold = 1.1; this.want = Math.sign(turn); steer = -this.want * SLIDE.entry;
+        }
+      }
+    }
+    this.hold -= dt;
+
+    // ---- in the air: flap over gaps, show off on ramps
+    if (!r.grounded && !r.hopped) {
+      if (r.airT < 0.1 && r.vy > 4 && this.rnd() < this.skill * 0.35) o.hopP = true;
+      const m = p.metaAt(r.s + 3);
+      if (r.g.y === -Infinity || m.gap) o.hop = true;
+    }
+    // ease off for corners that are tighter than a flat-out run allows
+    const kk = Math.max(Math.abs(p.val(p.k, r.s + 14)), Math.abs(p.val(p.k, r.s + 24)));
+    if (kk > 0.052 && v > 23 && !r.drift && r.boostT <= 0) o.go = 0.25;
+    if (Math.abs(err) > 0.9 && v > 14) { o.go = 0; o.brake = true; }
+    o.steer += (steer - o.steer) * Math.min(1, dt * lerp(9, 20, this.skill));
+
+    // ---- lost or jammed
+    this.stuck = r.v < 3 && r.state === 'run' && r.squash <= 0 ? this.stuck + dt : 0;
+    if (this.stuck > 1.6 || r.wrong > 2.2) { this.stuck = 0; r.wrong = 0; r.respawn(); }
+
+    this.items(dt, o);
+    return o;
+  }
+
+  items(dt, o) {
+    const r = this.r, race = r.race;
+    if (!r.item || r.roll > 0) { this.itemT = 0.7 + this.rnd() * 2.6; return; }
+    this.itemT -= dt;
+    if (this.itemT > 0) return;
+    const p = r.path;
+    let ahead = 1e9, behind = 1e9;
+    for (const q of race.racers) if (q !== r) { const e = q.total - r.total; if (e > 0) ahead = Math.min(ahead, e); else behind = Math.min(behind, -e); }
+    const straight = Math.abs(p.val(p.k, r.s + 12)) < 0.012 && Math.abs(p.val(p.k, r.s + 26)) < 0.014;
+    let use = false;
+    switch (r.item) {
+      case 'pepper': case 'pepper3': use = straight || r.g.off; break;
+      case 'fried': use = behind < 16 || this.itemT < -5; break;
+      case 'bowling': use = (ahead < 34 && straight) || this.itemT < -7; break;
+      case 'chick': use = ahead < 90 || this.itemT < -5; break;
+      case 'crow': use = ahead < 9 || behind < 9 || race.threat(r); break;
+      case 'shell': use = behind < 30 || race.threat(r) || this.itemT < -4; break;
+      default: use = true;
+    }
+    if (use) { o.item = true; o.back = r.item === 'bowling' && ahead > 34 && behind < 20; this.itemT = 0.5 + smooth(0, 1, this.rnd()) * 1.6; }
+  }
+}

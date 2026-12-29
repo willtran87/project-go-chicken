@@ -1,0 +1,108 @@
+# Go Chicken!
+
+Eight birds, four circuits, no karts. A 3D arcade racer for one to four players on one screen. It runs in any browser with WebGL 2 and needs no server.
+
+**[Play it in your browser](https://willtran87.github.io/project-go-chicken/)**
+
+![The title screen: Go Chicken! in big red and orange letters over a stadium at sunset](docs/screenshots/title.webp)
+
+## The circuits
+
+| | |
+|---|---|
+| ![A chicken sliding past a cow on a dirt farm track](docs/screenshots/sunrise-acres.webp) | ![A chicken sliding across a checked tablecloth in a giant kitchen](docs/screenshots/breakfast-rush.webp) |
+| **Sunrise Acres.** Mind the windmill. | **Breakfast Rush.** You are not on the menu. |
+| ![A chick sliding through a glowing mushroom forest at night](docs/screenshots/foxwood-hollow.webp) | ![A pack of chickens racing round a packed stadium at sunset](docs/screenshots/cluckosseum.webp) |
+| **Foxwood Hollow.** The house has legs. | **The Cluckosseum.** Ten thousand fans, no handrails. |
+
+## Ways to play
+
+- **Golden Egg Cup:** four races, one Golden Egg.
+- **Single race:** pick a course and run.
+- **Time trial:** just you and your ghost.
+
+Rivals come in three speeds: Chick (a gentle trot), Hen (proper racing) and Rooster (fast and unforgiving). Up to four people can share a screen.
+
+| | |
+|---|---|
+| ![Four-player split screen in the stadium](docs/screenshots/four-players.webp) | ![The bird selection screen, showing stats for Ace](docs/screenshots/pick-your-bird.webp) |
+
+## Controls
+
+| | Keyboard | Two on one keyboard | Gamepad |
+|---|---|---|---|
+| Run, brake | W S or up, down | same, split | A or right trigger, B or left trigger |
+| Steer | A D or left, right | same, split | Left stick or d-pad |
+| Hop, slide, flap | Space or Shift | Space / right Shift | X or right bumper |
+| Use item | E or Enter | E / Enter | Y or left bumper |
+| Look and throw behind | Q | Q / comma | Click a stick |
+| Pause | Esc | Esc | Start |
+
+Three and four players need gamepads: at most two people share the keyboard. Phones and tablets run by themselves; drag on the left to steer.
+
+- **Slide:** hop while turning and keep holding. Sparks go blue, orange, then pink. Let go for a boost, bigger for each colour. Steer against the slide to hold a wider line.
+- **Flap:** hold hop in the air to glide.
+- **Trick:** tap hop as you leave a ramp.
+- **Slipstream:** run close behind another bird.
+- **Flying start:** press run just before GO. Too early and you will fluster.
+
+## Run it yourself
+
+You need [Node.js](https://nodejs.org) 22.12 or newer.
+
+```
+npm install
+npm run dev        # http://localhost:5190
+```
+
+`npm run build` writes a static site to `dist/`. It uses relative addresses only, so it runs from any folder on any static host. `npm run preview` serves that build at http://localhost:5191. Browsers block games opened straight from disk, so it does need a web address, even a local one.
+
+### GitHub Pages
+
+`.github/workflows/pages.yml` tests, builds and publishes on every push to `main`. In a fork, set Settings > Pages > Source to "GitHub Actions" once.
+
+## How it is made
+
+| Folder | What is in it |
+|---|---|
+| `src/race` | The rules: track paths, running, AI, items. No graphics, so it can be tested on its own |
+| `src/tracks` | The four courses, as plain data |
+| `src/render` | Worlds, birds, particles, film-style picture pipeline (three.js) |
+| `src/cinematic` | The opening film, played by the in-game birds on the in-game track |
+| `src/core`, `src/ui` | Game flow, input, sound, menus, race display |
+| `blender` | Python scripts that model, rig and animate every bird and prop |
+| `audio` | Python scripts that synthesise all music and effects |
+| `tools` | Build, test and screenshot scripts |
+| `docs/screenshots` | The pictures on this page |
+
+Finished models, textures and sound are in `public/`, so Blender and Python are only needed to change them:
+
+```
+npm run art        # rebuild every model (Blender 5.1, set BLENDER if it is somewhere unusual)
+npm run audio      # rebuild all sound (needs uv and ffmpeg)
+```
+
+### Tuning the race
+
+| To change | Look in |
+|---|---|
+| How long each slide colour takes, and how big its boost is | `DRIFT_LEVELS` and `DRIFT_BOOST` in `src/race/racer.js` |
+| When rivals decide to slide | `SLIDE` in `src/race/ai.js` |
+| How fast rivals are, and how closely they stick to the player | `CLASSES` and `rubber()` in `src/race/race.js` |
+| Loudness limits | `output()` in `src/core/audio.js` |
+
+## Tests
+
+```
+npm test                         # full AI races: every track, every class, no graphics
+npx playwright install chromium  # once, for the two below
+npm run dev                      # leave running, then in a second terminal:
+npm run test:play                # plays the real game with real key presses, pads and touch
+npm run test:tracks              # looks for scenery in the road, buried or stepped road, and floating props
+```
+
+The two browser tests ask Chromium for Direct3D 11, so they are set up for Windows with a graphics card.
+
+## Credits
+
+Built with [three.js](https://threejs.org) and [Vite](https://vite.dev). Fonts: Bowlby One and Barlow Condensed, both under the SIL Open Font License.

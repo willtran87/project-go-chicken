@@ -1,0 +1,109 @@
+import * as THREE from 'three';
+import { clamp, lerp, smooth, Track, wrapPi } from '../race/path.js';
+import { Race } from '../race/race.js';
+import { RaceView } from '../race/view.js';
+import { shared } from '../render/assets.js';
+import { World } from '../render/world.js';
+import { ALL } from '../tracks/index.js';
+
+const TICK = 1 / 120;
+const tracks = {};
+export const getTrack = (id) => (tracks[id] ??= new Track(ALL.find((t) => t.id === id)));
+
+/** Where each player's window goes. */
+export function layout(n, wide) {
+  if (n <= 1) return [[0, 0, 1, 1]];
+  if (n === 2) return wide ? [[0, 0, 0.5, 1], [0.5, 0, 0.5, 1]] : [[0, 0, 1, 0.5], [0, 0.5, 1, 0.5]];
+  return [[0, 0, 0.5, 0.5], [0.5, 0, 0.5, 0.5], [0, 0.5, 0.5, 0.5], [0.5, 0.5, 0.5, 0.5]].slice(0, n);
+}
+
+/** One race on one track: rules, pictures and cameras together. */
+export class RaceSession {
+  static async create(game, cfg) {
+    const s = new RaceSession(game, cfg);
+    const track = getTrack(cfg.track);
+    s.world = await World.create(track, game.pipe.renderer, game.pipe.quality);
+    s.race = new Race(track, { ...cfg, laps: cfg.laps ?? track.def.laps });
+    s.view = new RaceView(s.race, s.world, game.audio, { quality: game.pipe.quality });
+    await s.view.init();
+    s.applyLook();
+    return s;
+  }
+
+  constructor(game, cfg) { this.game = game; this.cfg = cfg; this.acc = 0; this.inputs = []; this.edges = []; this.stage = cfg.intro === false ? 'race' : 'intro'; this.t = 0; this.rate = 1; this.free = null; this.flash = []; this.after = 0; }
+
+  applyLook() {
+    const L = this.game.pipe.look, l = this.world.theme.look;
+    Object.assign(L, { bloom: l.bloom, rays: l.rays, exposure: l.exposure, vig: l.vig, sat: l.sat, tilt: l.tilt ?? 0 }); L.lift.set(...l.lift); L.gain.set(...l.gain); L.tint.set(1, 1, 1);
+  }
+
+  /** controls: array of { steer, go, goP, brake, hop, hopP, itemP, back } per human slot, or undefined for autopilot. */
+  update(dt, controls) {
+    this.t += dt;
+    const { race, view } = this;
+    this.inputs.length = controls.length;
+    controls.forEach((c, i) => { // a press must never be lost between ticks
+      if (!c) { this.inputs[i] = undefined; return; }
+      const e = (this.edges[i] ??= { goP: false, hopP: false, item: false });
+      e.goP ||= c.goP; e.hopP ||= c.hopP; e.item ||= c.itemP;
+      this.inputs[i] = { steer: c.steer, go: c.go, brake: c.brake, hop: c.hop, back: c.back, ...e };
+    });
+    if (this.stage === 'intro' || this.stage === 'film') { view.update(dt, 1); this.world.update(dt); return; }
+    this.acc += Math.min(dt, 0.1) * this.rate;
+    let n = 0;
+    while (this.acc >= TICK && n++ < 14) {
+      this.acc -= TICK;
+      race.step(TICK, this.inputs);
+      this.inputs.forEach((x, i) => { if (x) { x.goP = x.hopP = x.item = false; Object.assign(this.edges[i], { goP: false, hopP: false, item: false }); } });
+    }
+    if (n >= 14) this.acc = 0;
+    view.update(dt * this.rate, this.acc / TICK);
+    this.world.update(dt * this.rate);
+    this.controls = controls;
+    view.cams.forEach((c, i) => {
+      const r = c.r, k = controls[r.human ?? 0];
+      if (r.done) { c.doneT = (c.doneT ?? 0) + dt; c.orbit = smooth(0.2, 2.6, c.doneT) * 2.75 + Math.max(0, c.doneT - 2.6) * 0.12; }
+      c.update(dt * this.rate, r.view.p, { back: k?.back && !r.done, ground: (x, z) => this.groundAt(x, z) });
+      void i;
+    });
+  }
+
+  groundAt(x, z) { return this.world.theme.terrain ? this.world.height(x, z) : -1e9; }
+
+  /** Jump ahead without drawing, for tests. */
+  skip(sec) { const n = Math.round(sec / TICK); for (let i = 0; i < n; i++) this.race.step(TICK, []); this.view.cams.forEach((c) => { const p = c.r.view.p; p.x = c.r.x; p.y = c.r.y; p.z = c.r.z; p.dir = c.r.dir; p.yaw = c.r.yaw; c.snap(p); }); for (const b of this.view.birds) { const r = b.r; Object.assign(b.p, { x: r.x, y: r.y, z: r.z }); } }
+
+  /** Swoops round the circuit before the start. */
+  introCam(cam) {
+    const T = this.world.track.main, shots = this.shots ??= this.pickShots(), D = 2.7, k = Math.min(shots.length - 1, Math.floor(this.t / D)), u = clamp((this.t - k * D) / D, 0, 1), s = shots[k];
+    const e = u * u * (3 - 2 * u) * 0.5 + u * 0.5, q = T.pos(T.wrap(s.s + lerp(...s.ds, e)), s.d), a = T.pos(T.wrap(s.s + lerp(...s.ds, e) + s.ahead), 0);
+    let y = q.y + lerp(...s.h, e); if (this.world.theme.terrain) y = Math.max(y, this.world.height(q.x, q.z) + 1.5);
+    cam.position.set(q.x, y, q.z); cam.up.set(0, 1, 0); cam.lookAt(a.x, a.y + (s.ly ?? 2), a.z); cam.fov = 52;
+    return this.t >= D * shots.length;
+  }
+
+  pickShots() {
+    const T = this.world.track.main, L = T.len;
+    return [{ s: L * 0.3, ds: [-16, 22], d: 0, h: [11, 7], ahead: 34 }, { s: L * 0.62, ds: [-20, 26], d: 3, h: [5, 13], ahead: 34 }, { s: L - 46, ds: [70, 26], d: 5, h: [3.2, 3.6], ahead: -26, ly: 1.2 }];
+  }
+
+  startRace() { this.stage = 'race'; this.view.cams.forEach((c) => c.snap(c.r.view.p)); }
+
+  views(dt) {
+    const { world, view } = this, sun = world.sunDir;
+    if (this.free) return [{ scene: world.scene, camera: this.free, sun, fx: this.freeFx ?? {}, before: (v) => { world.focus(v.camera, this.freeAt ?? v.camera.position); view.lod(v.camera, 1); } }];
+    if (this.stage === 'intro') { const c = (this.icam ??= new THREE.PerspectiveCamera(52, 1, 0.2, 1500)); this.introDone = this.introCam(c); return [{ scene: world.scene, camera: c, sun, fx: { bars: 0.085 }, before: (v) => { world.focus(c, c.position); view.lod(c, 1); void v; } }]; }
+    const n = view.cams.length, rects = layout(n, this.game.settings?.split === 'side');
+    return view.cams.map((c, i) => {
+      const r = c.r;
+      return {
+        scene: world.scene, camera: c.cam, rect: rects[i], sun,
+        fx: { boost: clamp((c.boost ?? 0) + (r.golden > 0 ? 0.2 : 0), 0, 1.2) * (this.game.settings?.blur ?? 1), flash: r.golden > 0 ? 0.03 : 0, flashCol: [1, 0.7, 0.1], tilt: n > 1 ? 0.4 : 1 },
+        before: () => { world.focus(c.cam, r.view.root.position); view.lod(c.cam, n); },
+      };
+    });
+  }
+
+  dispose() { this.view.dispose(); this.world.dispose(); }
+}
+export { shared, wrapPi };

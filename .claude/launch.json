@@ -1,0 +1,7 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "go-chicken", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev"], "port": 5190 },
+    { "name": "go-chicken-build", "runtimeExecutable": "npm", "runtimeArgs": ["run", "preview"], "port": 5191 }
+  ]
+}
