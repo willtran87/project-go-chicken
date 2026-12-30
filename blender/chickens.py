@@ -80,9 +80,13 @@ def per_ring(x, V, ends):
 
 
 def config(name):
-    c = {**BASE, **CAST[name]}
-    c['col'] = {k: lin(v) for k, v in {**BASE['col'], **CAST[name].get('col', {})}.items()}
-    c['gait'] = {**BASE['gait'], **CAST[name].get('gait', {})}
+    return bird_config(CAST[name])
+
+
+def bird_config(spec):
+    c = {**BASE, **spec}
+    c['col'] = {k: lin(v) for k, v in {**BASE['col'], **spec.get('col', {})}.items()}
+    c['gait'] = {**BASE['gait'], **spec.get('gait', {})}
     c['edge'] = lin(c['edge'])
     h, n = c['hip'], c['neck']
     s = c['body'][2] / .335
@@ -1054,10 +1058,10 @@ def rig(name, B):
     return arm
 
 
-def animate(c, B, arm):
+def animate(c, B, arm, clips=CLIPS):
     rest = {b.name: b.matrix_local.to_quaternion() for b in arm.data.bones}
     arm.animation_data_create()
-    for clip, (fn, n) in CLIPS.items():
+    for clip, (fn, n) in clips.items():
         act = bpy.data.actions.new(clip)
         act.use_fake_user = True
         arm.animation_data.action = act

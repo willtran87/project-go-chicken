@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { makeProp, propParts, shared } from '../render/assets.js';
+import { makeProp, propParts, shared, shadowTexture } from '../render/assets.js';
 import { Character } from '../render/character.js';
 import { makeHoops, tourHazard } from '../render/tour-actors.js';
 import { alignToRoad, forkChef, hurdle, movingProp, pumpkin, rollingEgg, tractor, walkingHut } from '../render/classic-actors.js';
@@ -325,10 +325,9 @@ export class RaceView {
 }
 
 // ---------------------------------------------------------------- small builders
-let blobTex;
+
 function blob() {
-  blobTex ??= (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), x = g.createRadialGradient(32, 32, 4, 32, 32, 31); x.addColorStop(0, 'rgba(0,0,0,1)'); x.addColorStop(0.5, 'rgba(0,0,0,.55)'); x.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = x; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 1.5).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: blobTex, color: '#1a0f1c', transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -7, polygonOffsetUnits: -7 })); m.renderOrder = 5; return m;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 1.5).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: shadowTexture(), color: '#1a0f1c', transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -7, polygonOffsetUnits: -7 })); m.renderOrder = 5; return m;
 }
 
 let ringTex;

@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, lerp, rng, smooth } from '../race/path.js';
-import { loadProps, loadTexture, makeProp, propMaterial, propParts, Scatter, shared, release } from './assets.js';
+import { loadProps, loadTexture, makeProp, propMaterial, propParts, Scatter, release } from './assets.js';
 import { grassMaterial, groundMaterial, padMaterial, puddleMaterial, skyMaterial, waterMaterial } from './materials.js';
+import { spectators } from './crowd.js';
 import { THEMES } from './themes.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -12,7 +13,7 @@ export class World {
   static async create(track, renderer, quality = 'high') {
     const theme = THEMES[track.def.theme], w = new World(track, theme, quality);
     const tex = {};
-    await Promise.all([loadProps('items', ...theme.props), ...theme.textures.flatMap((n) => [loadTexture(n).then((t) => (tex[n] = t)), loadTexture(n + '_n', false).then((t) => (tex[n + '_n'] = t))])]);
+    await Promise.all([loadProps('items', ...theme.props), theme.spectators && loadTexture('crowd').then((t) => (w.crowdMap = t)), ...theme.textures.flatMap((n) => [loadTexture(n).then((t) => (tex[n] = t)), loadTexture(n + '_n', false).then((t) => (tex[n + '_n'] = t))])]);
     w.build(tex, renderer);
     return w;
   }
@@ -376,19 +377,7 @@ export class World {
     this.grassCells = this.statics.children.filter((m) => m.userData.far);
   }
 
-  /** Simple birds in the seats. Tinted, bobbing, 60 triangles each. */
-  crowd(spots) {
-    if (!spots.length) return;
-    const parts = [], paint = (g, c) => { const k = new THREE.Color(c), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([k.r, k.g, k.b], i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.deleteAttribute('uv'); return g.index ? g.toNonIndexed() : g; };
-    parts.push(paint(new THREE.SphereGeometry(0.5, 7, 5).scale(0.95, 1.05, 1).translate(0, 0.5, 0), '#ffffff'), paint(new THREE.SphereGeometry(0.34, 7, 5).translate(0, 1.12, 0.12), '#ffffff'), paint(new THREE.ConeGeometry(0.1, 0.3, 4).rotateX(Math.PI / 2).translate(0, 1.1, 0.52), '#ff9a1c'), paint(new THREE.BoxGeometry(0.08, 0.26, 0.34).translate(0, 1.5, 0.08), '#e0342b'));
-    for (const s of [-1, 1]) parts.push(paint(new THREE.BoxGeometry(0.06, 0.12, 0.05).translate(s * 0.14, 1.2, 0.42), '#1a1216'));
-    const g = mergeGeometries(parts), mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
-    this.cheer = { value: 0.25 };
-    mat.onBeforeCompile = (s) => { s.uniforms.uTime = shared.time; s.uniforms.uCheer = this.cheer; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime, uCheer;').replace('#include <begin_vertex>', '#include <begin_vertex>\n{ float a = instanceMatrix[3][0] * 3.1 + instanceMatrix[3][2] * 1.7, t = uTime * (3.0 + sin(a) * 0.8) + a; float j = max(sin(t), 0.0) * uCheer * (0.6 + 0.8 * fract(a)); transformed.y += j; transformed.x *= 1.0 - j * 0.18; float r = sin(t * 0.5) * 0.1; transformed.x += transformed.y * r; }'); };
-    const cells = new Map(), o = new THREE.Object3D(), tint = ['#fff6ec', '#fff6ec', '#e89a4a', '#b9683a', '#4a4250', '#f4cf5e', '#c9b6e6', '#f0ddc6'].map((c) => new THREE.Color(c));
-    for (const [x, y, z, yaw] of spots) { const c = `${Math.floor(x / 60)}|${Math.floor(z / 60)}`; if (!cells.has(c)) cells.set(c, []); o.position.set(x, y, z); o.rotation.y = yaw + (this.rnd() - 0.5) * 0.7; o.scale.setScalar(0.85 + this.rnd() * 0.5); o.updateMatrix(); cells.get(c).push(o.matrix.clone()); }
-    for (const l of cells.values()) { const I = new THREE.InstancedMesh(g, mat, l.length); l.forEach((m, i) => { I.setMatrixAt(i, m); I.setColorAt(i, tint[Math.floor(this.rnd() * tint.length)]); }); I.computeBoundingSphere(); I.receiveShadow = true; I.name = 'crowd'; this.scene.add(I); }
-  }
+  crowd(spots) { spectators(this, spots); }
 
   /** Soft pool of light on the ground, plus a halo: much cheaper than a real lamp. */
   glow(x, y, z, color, r = 7, ground = null, power = 1) {
