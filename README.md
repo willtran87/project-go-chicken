@@ -51,17 +51,17 @@ These are the usual controls. To change them, choose Settings, then Controls, fr
 
 ## Signature moves
 
-Every bird has a move of its own, paid for in corn. The corn counter glows when you have enough. Corn also makes you faster while you hold it, so spending it is a choice. Rivals use their moves too. Time trials have none, to keep the times fair.
+Every bird has a move of its own, paid for in corn. The corn counter glows when you have enough. Corn also makes you faster while you hold it, so spending it is a choice. Rivals use their moves too. Time trials have none, to keep the times fair. Scorch's top speed is also a touch lower in races than against the clock.
 
 | Bird | Move | What it does | Corn |
 |---|---|---|---|
 | Ace | Early Bird | A short burst of speed, a little weaker than a hot pepper | 3 |
-| Marigold | Hard Corner | Used in a slide, the sparks jump up one colour and the boost lasts longer | 2 |
+| Marigold | Hard Corner | Used in a slide, the sparks jump up one colour and the boost is longer and stronger | 2 |
 | Scorch | Dragon Breath | Roasts birds just ahead and burns up any eggs in the way | 5 |
-| Pip | Too Small to Hit | Birds, eggs and hazards all miss for 3 seconds | 3 |
+| Pip | Too Small to Hit | Birds, eggs and hazards all miss for 3 seconds | 2 |
 | Disco | Mirror Ball | Slows everyone close behind for a second and a half | 4 |
 | Big Bertha | Right of Way | For 2.5 seconds she shoves birds aside and cannot be knocked over | 4 |
-| Cotton | Fluff Up | A high leap and a long glide over whatever is in the way | 3 |
+| Cotton | Fluff Up | A high leap and a long, fast glide over whatever is in the way | 2 |
 | Mr. Squeaks | Boing | For 3 seconds, the next hit springs him forward instead of knocking him over | 4 |
 
 ## Run it yourself
@@ -105,6 +105,7 @@ npm run audio      # rebuild all sound (needs uv and ffmpeg)
 | To change | Look in |
 |---|---|
 | How long each slide colour takes, and how big its boost is | `DRIFT_LEVELS` and `DRIFT_BOOST` in `src/race/racer.js` |
+| Each bird's speed, turning and weight | `CAST` in `src/race/racer.js` (`raceTop` is a top speed for races only) |
 | What each signature move costs and does | `src/race/moves.js` |
 | When rivals use their moves | `move()` and `chance()` in `src/race/ai.js` |
 | The usual keys and buttons | `USUAL` and `PAD` in `src/core/controls.js` |

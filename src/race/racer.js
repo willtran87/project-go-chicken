@@ -4,7 +4,7 @@ import { clamp, lerp, wrapPi } from './path.js';
 export const CAST = [
   { id: 'ace', name: 'Ace', line: 'Up before the sun. Faster than it, too.', top: 3, acc: 3, turn: 3, drift: 3, mass: 3, scale: 1, voice: 1.0, color: '#12a5a0' },
   { id: 'marigold', name: 'Marigold', line: 'Never lost a corner. Never forgave one either.', top: 2.5, acc: 3, turn: 4.5, drift: 4, mass: 2.5, scale: 1, voice: 1.12, color: '#c51f3a' },
-  { id: 'scorch', name: 'Scorch', line: 'Technically a chicken. Nobody wants to check.', top: 5, acc: 1.5, turn: 2, drift: 2.5, mass: 4.5, scale: 1.08, voice: 0.68, color: '#1f8a4c' },
+  { id: 'scorch', name: 'Scorch', line: 'Technically a chicken. Nobody wants to check.', top: 5, raceTop: 4.5, acc: 1.5, turn: 2, drift: 2.5, mass: 4.5, scale: 1.08, voice: 0.68, color: '#1f8a4c' },
   { id: 'pip', name: 'Pip', line: 'Four days old. No fear. No plan.', top: 1.5, acc: 5, turn: 4.5, drift: 3, mass: 1, scale: 0.92, voice: 1.9, color: '#ffc93c' },
   { id: 'disco', name: 'Disco', line: 'Cannot see a thing. Has never let it show.', top: 3.5, acc: 2.5, turn: 2.5, drift: 5, mass: 2.5, scale: 1, voice: 1.05, color: '#8a56e8' },
   { id: 'bertha', name: 'Big Bertha', line: 'Right of way is a state of mind.', top: 4.5, acc: 1.5, turn: 1.5, drift: 2, mass: 5, scale: 1.1, voice: 0.6, color: '#e8543a' },
@@ -15,6 +15,7 @@ export const CAST = [
 export const GRAVITY = 34;
 export const DRIFT_LEVELS = [0.75, 1.45, 2.3];
 const DRIFT_BOOST = [0.55, 1.05, 1.75];
+const RUNUP = 40; // how far before a gap you hatch: from its very edge nobody could jump it
 const BANK = 2.6; // how far below the road the ground beside it can still be run on
 
 const statTop = (v) => 25.4 + v * 0.42;
@@ -25,7 +26,8 @@ const statDrift = (v) => 1.18 + v * 0.06;
 export class Racer {
   constructor(race, i, spec) {
     this.race = race; this.track = race.track; this.i = i; this.spec = spec;
-    this.top = statTop(spec.top); this.acc = statAcc(spec.acc); this.turn = statTurn(spec.turn); this.driftRate = statDrift(spec.drift);
+    this.top = statTop((race.useMoves && spec.raceTop) || spec.top); // a bird can be slower in races, and time trials stay as they were
+    this.acc = statAcc(spec.acc); this.turn = statTurn(spec.turn); this.driftRate = statDrift(spec.drift);
     this.mass = 0.7 + spec.mass * 0.2;
     this.rad = 0.72 * spec.scale;
     this.path = this.track.main;
@@ -61,7 +63,8 @@ export class Racer {
   emit(t, o) { this.race.emit(t, { r: this, ...o }); }
 
   boost(t, p = 0.34, kind = 'boost') {
-    this.boostT = Math.max(this.boostT, t); this.boostP = Math.max(this.boostT > 0 ? this.boostP : 0, p);
+    if (this.boostT <= 0 && this.race.useMoves) this.boostP = 0; // a boost's strength ends with it. Not in time trials: there the strongest so far has always lasted, and saved times count on it
+    this.boostT = Math.max(this.boostT, t); this.boostP = Math.max(this.boostP, p);
     this.v = Math.max(this.v, this.top * this.race.pace * 1.08);
     this.stat.boosts++;
     this.emit('boost', { kind, t });
@@ -103,9 +106,12 @@ export class Racer {
     this.endDrift(false);
     this.state = 'respawn'; this.stateT = 0; this.stateLen = 1.7; this.v = 0; this.vy = 0; this.kx = this.kz = 0; this.boostT = 0; this.flap = false; this.trick = 0; this.moveT = 0; this.hatchBoost = false;
     this.kernels = Math.max(0, this.kernels - 2);
-    this.path = this.track.main;
-    const p = this.track.main.pos(this.lastSafe, 0);
-    this.s = this.track.main.wrap(this.lastSafe); this.d = 0; this.x = p.x; this.z = p.z; this.dir = p.yaw; this.slip = 0;
+    const M = this.track.main; let s = this.lastSafe;
+    for (let k = 0; k < RUNUP; k++) if (M.metaAt(s + k).gap) { s += k - RUNUP; break; }
+    this.total += M.delta(M.wrap(s), this.track.toMain(this.path, this.s)); // ground covered while falling doesn't count
+    this.path = M;
+    const p = M.pos(s, 0);
+    this.s = M.wrap(s); this.d = 0; this.x = p.x; this.z = p.z; this.dir = p.yaw; this.slip = 0;
     this.y = this.track.ground(this.path, this.s, 0, this.g).y; this.grounded = true; this.squash = 0;
     this.save();
     this.emit('respawn');
@@ -113,10 +119,10 @@ export class Racer {
 
   endDrift(reward) {
     if (!this.drift) return;
-    const l = this.level, keen = this.keen; // Hard Corner: a longer boost out of the slide it was used in
+    const l = this.level, keen = this.keen; // Hard Corner: a longer, stronger boost out of the slide it was used in
     this.drift = 0; this.charge = 0; this.level = 0; this.keen = 1;
     this.emit('driftend', { level: reward ? l : 0 });
-    if (reward && l) { this.stat.drifts++; this.boost(DRIFT_BOOST[l - 1] * keen, 0.27 + 0.045 * l, 'drift'); }
+    if (reward && l) { this.stat.drifts++; this.boost(DRIFT_BOOST[l - 1] * keen, 0.27 + 0.045 * l + (keen > 1 ? 0.1 : 0), 'drift'); }
   }
 
   step(dt, inp) {
@@ -165,7 +171,7 @@ export class Racer {
     if (zone?.t === 'mud' && this.boostT <= 0 && this.golden <= 0) top *= 0.55;
     if (this.boostT > 0) { top *= 1 + this.boostP; acc = 75; }
     if (this.golden > 0) { top *= 1.14; acc *= 1.8; }
-    if (this.fluffy) top *= 1.2; // caught by the wind
+    if (this.fluffy && !this.grounded) top *= 1.3; // caught by the wind
     if (this.squash > 0) top *= 0.62;
     if (this.scare > 0) top *= 0.7;
     if (this.drift) top *= 0.975;

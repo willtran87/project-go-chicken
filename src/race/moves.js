@@ -5,13 +5,13 @@ export const MOVES = {
   ace: { name: 'Early Bird', tip: 'A short burst of speed', corn: 3 },
   marigold: { name: 'Hard Corner', tip: 'Mid-slide, the sparks jump up a colour', corn: 2 },
   scorch: { name: 'Dragon Breath', tip: 'Roasts birds just ahead, and any eggs', corn: 5, time: 0.7 },
-  pip: { name: 'Too Small to Hit', tip: 'Everything misses for a moment', corn: 3, time: 3 },
+  pip: { name: 'Too Small to Hit', tip: 'Everything misses for a moment', corn: 2, time: 3 },
   disco: { name: 'Mirror Ball', tip: 'Slows everyone close behind', corn: 4 },
   bertha: { name: 'Right of Way', tip: 'Shoves birds aside and cannot be knocked over', corn: 4, time: 2.5 },
-  cotton: { name: 'Fluff Up', tip: 'A high leap and a long glide', corn: 3, time: 2.4 },
+  cotton: { name: 'Fluff Up', tip: 'A high leap and a long glide', corn: 2, time: 2.4 },
   squeaks: { name: 'Boing', tip: 'The next hit springs you forward', corn: 4, time: 3 },
 };
-const BURST = [0.95, 0.35]; // Ace: seconds, and extra speed. A pepper is 1.35 and 0.42
+const BURST = [1.15, 0.38]; // Ace: seconds, and extra speed. A pepper is 1.35 and 0.42
 const DAZZLE = { reach: 15, time: 1.5 };
 const BREATH = { reach: 12, mouth: 1.3, spread: 0.24 };
 const LEAP = { up: 15, glide: 2.1 };
@@ -27,12 +27,12 @@ export function useMove(race, r) {
   r.kernels -= m.corn; r.moveT = m.time ?? 0; r.stat.moves++;
   race.emit('move', { r, id });
   if (id === 'ace') r.boost(...BURST, 'early');
-  else if (id === 'marigold') { r.charge = Math.max(r.charge, DRIFT_LEVELS[r.level]); r.keen = 1.3; }
+  else if (id === 'marigold') { r.charge = Math.max(r.charge, DRIFT_LEVELS[r.level]); r.keen = 1.8; }
   else if (id === 'cotton') { r.endDrift(true); r.grounded = false; r.hopped = false; r.trick = 0; r.airT = 0; r.vy = LEAP.up; r.wind = LEAP.glide; }
   else if (id === 'disco') for (const q of race.racers) {
     const back = r.total - q.total;
     if (q === r || back <= 0 || back > DAZZLE.reach || Math.hypot(q.x - r.x, q.z - r.z) > DAZZLE.reach || Math.abs(q.y - r.y) > 6) continue;
-    if (q.state !== 'run' || q.golden > 0 || q.safe > 0) continue;
+    if (q.state !== 'run' || q.golden > 0 || q.safe > 0 || q.tiny) continue;
     q.scare = Math.max(q.scare, DAZZLE.time); race.emit('dazzled', { r: q, by: r });
   }
 }
