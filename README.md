@@ -42,9 +42,9 @@ Each race takes three full laps. The moons, reef and pinball speedway loop throu
 | | |
 |---|---|
 | ![Two chickens in spacesuits soaring past a ringed planet](public/shots/orbit.webp) | ![Chickens in wingsuits banking past a mountain waterfall](public/shots/fall.webp) |
-| **One Small Flap.** Hop on the stripes for the upper route through the pink ring. Miss the launch and you can take the lower gold ring. Tap Hop in space for a jet burst. Thread the high pink ring to recharge the jets before the next moon. | **Free-Range Fall.** Bank around the mountain. Hold Hop to spread the suit and gain height, then release to dive for speed. On lap three, tap Hop below 115 m and steer the chute into the moving nest. |
+| **One Small Flap.** Hop on the stripes for the upper route. Tap Hop again in space, then fly through the pink ring to recharge the jets for a second burst. Miss the launch and you can take the lower gold ring. | **Free-Range Fall.** Bank around the mountain. Hold Hop to spread the suit and gain height, then release to dive for speed. On lap three, tap Hop between 115 m and 18 m and steer the chute into the moving nest. Opening early gives you more time to line up. |
 | ![A chicken diving with a mask and air tanks](public/shots/reef.webp) | ![Pinball racers on the neon speedway](public/shots/multibawk.webp) |
-| **Clucklantis.** Follow the turquoise current for speed. Hold Hop to dive and release it to float up. The fish turn first. Change depth as the tide reverses to earn a burst of speed. | **Multibawk!** Run inside a clear ball for three laps of a banked circuit. Cut inside the hairpin or aim for one of sixteen bumpers to ricochet across the track. Five pairs of paddles fling you forward on contact. Tap Hop on the stripes to charge the next pair, then steer to aim your launch. First to the yolk wins. |
+| **Clucklantis.** Follow the turquoise current for speed. Hold Hop to dive and release it to float up. The fish turn first. Change depth as the tide reverses for a speed burst and steer through the rings for item eggs in races. | **Multibawk!** Run inside a clear ball for three laps of a banked circuit. Cut inside the hairpin or aim for one of sixteen bumpers to ricochet across the track. Five pairs of paddles fling you forward on contact. Tap Hop on the stripes to charge the next pair, then steer to aim your launch. First to the yolk wins. |
 
 On Platinum courses the item eggs give peppers, shells, crows or golden eggs. Rings give corn and chain together for stronger boosts. Marigold can use Hard Corner for an immediate boost and Cotton gets a protected glide. Both work on the pinball speedway too.
 
@@ -156,6 +156,7 @@ npm run audio      # rebuild all sound (needs uv and ffmpeg)
 
 ```
 npm test                         # signature moves, course rewards and full AI races on every course in every class
+node tools/balance-platinum.mjs   # compare three scripted driving strategies in each class, optionally pass course IDs
 npx playwright install chromium  # once, for the two below
 npm run dev                      # leave running, then in a second terminal:
 npm run test:play                # plays the real game with real key presses, pads and touch

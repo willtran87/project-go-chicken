@@ -175,7 +175,7 @@ export class World {
 
   // ------------------------------------------------------------ roads
   road(p) {
-    const T = this.theme, ROW = 2, batch = T.roadBatch ?? 24, rows = [];
+    const T = this.theme, ROW = 2, batch = 48, rows = [];
     for (let s = 0; s < p.len + (p.closed ? 0 : 0.01); s += ROW) rows.push(Math.min(s, p.len));
     if (p.closed) rows.push(p.len); else if (rows.at(-1) < p.len) rows.push(p.len);
     let run = [];
@@ -310,8 +310,8 @@ export class World {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
       parts.push(g);
     }
-    // batch neighbours together
-    for (let i = 0; i < parts.length; i += 2) { const g = mergeGeometries(parts.slice(i, i + 2)); const m = new THREE.Mesh(g, mat); m.name = 'wall:' + p.id; m.castShadow = m.receiveShadow = true; this.statics.add(m); }
+    // Share a draw across three neighbouring wall sections, retaining their UVs and normals.
+    for (let i = 0; i < parts.length; i += 3) { const g = mergeGeometries(parts.slice(i, i + 3)); const m = new THREE.Mesh(g, mat); m.name = 'wall:' + p.id; m.castShadow = m.receiveShadow = true; this.statics.add(m); }
     return runs;
   }
 

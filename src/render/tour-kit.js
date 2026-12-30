@@ -62,10 +62,25 @@ export function kit(actors = false) {
     ring: new T.TorusGeometry(1, 0.09, 7, 36),
     tire: new T.TorusGeometry(1, 0.23, 9, 28),
     bulb: new T.IcosahedronGeometry(1, 1),
-    bead: new T.SphereGeometry(1, 10, 7),
+    bead: new T.SphereGeometry(1, 8, 6),
+    collar: new T.TorusGeometry(1, 0.23, 5, 14),
     rod: new T.CylinderGeometry(1, 1, 1, 8),
   };
-  const solid = new T.MeshStandardMaterial({ roughness: 0.67 });
+  // Paint a cool shadow into the lower edges of the scenery once, without
+  // affecting cut-outs, bulbs, animated obstacles or the riders.
+  if (!actors) {
+    for (const [name, shape] of Object.entries(shapes)) {
+      if (name === 'panel') continue;
+      const p = shape.attributes.position, colors = new Float32Array(p.count * 3);
+      const height = ['box', 'tube', 'rod', 'cone'].includes(name) ? 1 : 2;
+      for (let i = 0; i < p.count; i++) {
+        const t = Math.max(0, 0.5 - p.getY(i) / height);
+        colors.set([1 - 0.27 * t, 1 - 0.3 * t, 1 - 0.16 * t], i * 3);
+      }
+      shape.setAttribute('color', new T.BufferAttribute(colors, 3));
+    }
+  }
+  const solid = new T.MeshStandardMaterial({ roughness: 0.67, vertexColors: !actors });
   const lit = new T.MeshBasicMaterial({ toneMapped: false });
   if (actors) {
     softenCloseup(solid);
@@ -84,6 +99,7 @@ export function kit(actors = false) {
     };
   const panel = part('panel'),
     bulb = part('bulb'),
+    bead = part('bead'),
     box = part('box'),
     ball = part('ball'),
     tube = part('tube'),
@@ -115,8 +131,9 @@ export function kit(actors = false) {
       const material = c.isMaterial ? c : light ? lit : solid;
       // Reserve the full silhouette for big props. Small round fittings and
       // bulbs dominate the instance count, especially at the fairground.
-      if (cells && !actors) {
-        if (key === 'ball' && m.getMaxScaleOnAxis() < 3) key = light ? 'bulb' : 'bead';
+      if (!actors && (cells || !buffers)) {
+        if (key === 'ball' && m.getMaxScaleOnAxis() < (cells ? 3 : 1.3)) key = light ? 'bulb' : 'bead';
+        if (key === 'tire' && m.getMaxScaleOnAxis() < 2) key = 'collar';
         if (key === 'tube') {
           const e = m.elements;
           if (Math.hypot(e[0], e[1], e[2]) < 0.8 && Math.hypot(e[8], e[9], e[10]) < 0.8) key = 'rod';
@@ -174,7 +191,7 @@ export function kit(actors = false) {
       }
     };
   };
-  return { panel, bulb, box, ball, tube, cone, ring, tire, rock, pole, batch, rig };
+  return { panel, bulb, bead, box, ball, tube, cone, ring, tire, rock, pole, batch, rig };
 }
 
 // A local stage looking back up the track. +x is screen right.
@@ -195,11 +212,32 @@ export function board(g, text, color, width, y, x = 0, z = 0) {
   ctx.strokeStyle = cream;
   ctx.lineWidth = 4;
   ctx.strokeRect(15, 15, 738, 130);
+  const enamel = ctx.createLinearGradient(0, 14, 0, 145);
+  enamel.addColorStop(0, '#ffffff45');
+  enamel.addColorStop(0.48, '#ffffff0d');
+  enamel.addColorStop(0.51, '#240d330b');
+  enamel.addColorStop(1, '#190e3466');
+  ctx.fillStyle = enamel;
+  ctx.fillRect(17, 17, 734, 126);
+  for (const x of [32, 736]) for (const y of [32, 128]) {
+    ctx.fillStyle = ink;
+    ctx.beginPath();
+    ctx.arc(x, y + 2, 7, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = gold;
+    ctx.beginPath();
+    ctx.arc(x, y, 6, 0, TAU);
+    ctx.fill();
+  }
   ctx.fillStyle = cream;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.font = '88px "Bowlby One"';
-  ctx.fillText(text, 384, 84, 691);
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = '#25172be0';
+  ctx.lineWidth = 10;
+  ctx.strokeText(text, 384, 85, 662);
+  ctx.fillText(text, 384, 81, 662);
   const tex = new T.CanvasTexture(canvas);
   tex.colorSpace = T.SRGBColorSpace;
   tex.anisotropy = 4;

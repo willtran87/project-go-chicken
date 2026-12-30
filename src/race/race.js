@@ -166,7 +166,9 @@ export class Race {
     for (const r of this.racers) {
       if (r.human !== null && !r.done) { r.speedMul = 1; continue; }
       const gap = r.total - lead, sk = this.cls.skill;
-      const base = 0.89 + (r.i % 4) * 0.006; // they win time back by sliding, more so in the faster classes
+      // Platinum has no drift boosts. Give learners room to recover and
+      // keep experienced pilots competitive on the shortest racing line.
+      const base = (this.platinum ? 0.85 + 0.06 * sk : 0.89) + (r.i % 4) * 0.006;
       r.speedMul = base - clamp(gap / 260, 0, 0.085 * (1.2 - sk * 0.6)) + clamp(-gap / 420, 0, 0.075);
     }
   }

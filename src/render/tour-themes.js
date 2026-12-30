@@ -137,9 +137,6 @@ function theme(id, gantry) {
   const alt = id === 'snow' ? '#63bdf4' : id === 'ufo' ? '#964fe7' : '#df9856';
   return {
     spectators: true,
-    // Batch longer stretches of the same surface to cover the crowd draws
-    // in each viewport. Keep the same road samples, edges and bridge cuts.
-    roadBatch: 48,
     props: ['farm', 'stadium'],
     textures: [...new Set([tex, 'stone', 'wood'])],
     sun: { dir: [-0.55, dark ? 0.62 : 0.82, 0.45], color: id === 'ufo' ? '#d2bfff' : dark ? '#ffcca5' : '#fff2d8', power: dark ? 3 : 3.8 },

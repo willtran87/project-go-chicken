@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { makeProp, propParts, shared, shadowTexture } from '../render/assets.js';
+import { millDetails } from '../render/classic-sets.js';
 import { Character } from '../render/character.js';
 import { makeHoops, tourHazard } from '../render/tour-actors.js';
 import { alignToRoad, forkChef, hurdle, movingProp, pumpkin, rollingEgg, tractor, walkingHut } from '../render/classic-actors.js';
@@ -103,6 +104,7 @@ export class RaceView {
       if (h.t === 'sails') { // the mill stands over the road with its sails turning in front of the arch
         const k = h.reach / 25, base = makeProp('windmill'), rotor = movingProp('sails'), yaw = h.yaw + Math.PI, hub = h.y + h.hub; g = new THREE.Group();
         base.position.set(h.x + Math.sin(h.yaw) * 9.6, hub - 21.4, h.z + Math.cos(h.yaw) * 9.6); base.rotation.y = yaw;
+        millDetails(base);
         rotor.scale.setScalar(k); rotor.position.set(h.x, hub, h.z); rotor.rotation.order = 'YXZ'; rotor.rotation.y = yaw; g.add(base, rotor);
         up = () => { rotor.rotation.z = h.ang + Math.PI / 4; };
       } else if (h.t === 'roll') {

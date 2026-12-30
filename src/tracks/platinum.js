@@ -31,7 +31,7 @@ export const BUMPERS = [
 ];
 export const KICKERS = [208, 393, 627, 853, 1100];
 // Ball centres cross the paddle at the same angle as its resting face.
-export const FLIP_ANGLE = 0.21, PIVOT = 11.7, ARM_ZONE = 22;
+export const FLIP_ANGLE = 0.21, PIVOT = 11.7, ARM_ZONE = 30;
 export const paddleLine = (s, d) => s - (PIVOT - Math.abs(d)) * Math.tan(FLIP_ANGLE);
 // A real closed road. Normalise the centreline once so all five paddle
 // approaches, the finish stripe and the lap clock use the same distances.
@@ -68,7 +68,8 @@ export function mountainAngle(s) {
   return 2 * Math.PI * (forward(s) - correction * (1 - t * t * (3 - 2 * t))) / circumference;
 }
 export const nest = (time) => 7 * Math.sin(time * 0.74);
-export const gust = (s) => (s < 305 || s > 1000 ? 0 : Math.sin(((s - 305) * Math.PI) / 139) * 4.4);
+// Three complete gust cycles keep one side from getting a free ride each lap.
+export const gust = (s) => (s < 305 || s > 1000 ? 0 : Math.sin(((s - 305) * 6 * Math.PI) / 695) * 4.4);
 const tideRate = Math.PI / 5;
 export const tide = (time) => Math.cos(time * tideRate);
 // Integral of the tide, so drifting foam slows to a stop before it reverses.
@@ -140,9 +141,9 @@ export function layoutFor(id) {
     loot = [];
   const gate = (s, d, h, size) => gates.push({ s, d, h, size });
   const hazard = (kind, s, d, h, size, sway = 0) => obstacles.push({ kind, s, d, h, size, sway });
-  const row = (s, d, h = 0) => {
+  const row = (s, d, h = 0, boxAt = s + 21, lanes = [-5, 5]) => {
     for (let i = 0; i < 4; i++) loot.push({ kind: 'corn', s: s + i * 4, d, h });
-    for (const side of [-1, 1]) loot.push({ kind: 'box', s: s + 21, d: side * 5, h });
+    for (const lane of lanes) loot.push({ kind: 'box', s: boxAt, d: lane, h });
   };
   if (id === 'orbit')
     for (let i = 0; i < 3; i++) {
@@ -162,8 +163,12 @@ export function layoutFor(id) {
         sign = i % 2 ? 1 : -1;
       const lift = i < 19 ? 4.2 : 0;
       gate(a + 23, sign * 6, lift, 5.1);
-      row(a + 40, sign * 6, lift);
-      hazard(i % 7 === 2 || i % 7 === 3 ? 'storm' : 'balloon', a + 84, sign * 2.5, 1, 3.6, 2);
+      // Catch the boxes on the way in, before banking away from the ring.
+      row(a + 40, sign * 6, lift, a + 9);
+      // Occasionally guard the low line, leaving the bank toward the exit ring clear.
+      const section = i % 7;
+      const low = section === 1 || section === 3 || section === 4;
+      hazard(section === 2 || section === 3 ? 'storm' : 'balloon', a + 84, sign * (low ? 5 : 2.5), low ? -4 : 1, 3.6, 2);
       gate(a + 128, -sign * 7, -lift, 5);
     }
   }
@@ -171,9 +176,11 @@ export function layoutFor(id) {
     for (let i = 0; i < 9; i++) {
       const a = i * 132,
         sign = i % 2 ? -1 : 1;
-      row(a + 16, -sign * 4, 3.5 * sign);
-      gate(a + 63, sign * 4, sign * 4, 3.6);
-      hazard(i % 3 === 1 ? 'clam' : 'jelly', a + 100, sign * 3, sign * 2.6, 2.25, 3);
+      // Follow the current through the ring to collect the item on its exit.
+      row(a + 16, -sign * 4, 4.8 * sign, a + 73, [sign * 4]);
+      gate(a + 63, sign * 4, sign * 4.5, 3.6);
+      if (i % 3 === 0) hazard('jelly', a + 100, -sign * 4, sign * 4.5, 2.25, 1.5);
+      else hazard(i % 3 === 1 ? 'clam' : 'jelly', a + 100, sign * 3, sign * 2.6, 2.25, 3);
       hazard('jelly', a + 103, -sign * 5, -sign * 3.6, 1.7, 2);
     }
   if (id === 'multibawk') {

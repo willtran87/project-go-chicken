@@ -3,11 +3,12 @@ import { group, stage, sides, PI, TAU, gold, ink, red, cream } from './tour-kit.
 import { dinosaur, saucer } from './tour-actors.js';
 import { makeProp } from './assets.js';
 import { planks } from './detail-art.js';
+import { galleryGlass, hull, carriage, sandstone, airlock } from './landmark-finishes.js';
 import { fossils, nightMail, planet, sail, spaceport } from './set-finishes.js';
 
 function museum(k) {
   const { w, M, rig, root, spot, sign, every, lots, reserve, junction, box, ball, cone, tube, pole, panel } = k;
-  const banner = fossils(), fluting = planks('#a84450', '#682032', 24, true);
+  const glass = galleryGlass(), banner = fossils(), fluting = planks('#a84450', '#682032', 24, true);
   // A fossil spine, tail and pairs of ribs. Each rib follows the curve of the gallery.
   for (const [at, n] of [
     [1, 10],
@@ -18,6 +19,14 @@ function museum(k) {
       const g = spot(at, i * 5 - 24),
         arch = 16 + Math.sin((i / n) * PI) * 4;
       ball(g, cream, 0, arch, 0, 2.5, 1.6, 3);
+      for (const s of sides) {
+        box(g, gold, s*10.7, 2.1, 0, 2.12, 0.26, 2.32);
+        if (i % 3 === 1) {
+          pole(g, ink, [s*7.7, arch-1, 0], [s*7.7, arch-4.8, 0], 0.11);
+          box(g, ink, s*7.7, arch-5, 0, 1.57, 1.57, 0.67, 0, 0, PI/4);
+          box(g, '+#ffad44', s*7.7, arch-5, 0, 1.15, 1.15, 0.74, 0, 0, PI/4);
+        }
+      }
       cone(g, '#e0b387', 0, arch + 2.7, 0, 1.2, 4, 1.2);
       for (const s of sides) {
         // Brass feet and collars on the individual fossil mounts.
@@ -75,16 +84,21 @@ function museum(k) {
       for (const d of sides) panel(g, banner, -s * 6.2, 20, d * 0.11, 5.7, 13.7, 1, 0, d > 0 ? 0 : PI);
     }
   });
+  // Rows of stained glass enclose both ends of the fossil gallery.
   for (const s of sides) {
+    for (let i = 0; i < 15; i++) {
+      const a = group(root, s === 1 ? -78 : 380, 23, -161 + 26.35*i, s*PI/2);
+      panel(a, glass, 0, 0, 0, 26.4, 51, 1);
+      box(a, '#582542', -13, 0, 0, 1.2, 51, 3.8);
+      for (const y of [-19, 21]) box(a, '#c78044', 0, y, 1, 26.35, 0.84, 2.25);
+    }
     for (let i = 0; i < 17; i++) {
       const a = group(root, -65 + 27 * i, 0, s === 1 ? 221 : -174);
       box(a, '#713d65', 0, 23, 0, 27, 51, 3);
-      box(a, '+#ffa974', 0, 23, -s * 2, 17, 30, 1);
-      box(a, ink, 0, 23, -s * 3, 1.6, 30, 1);
-      box(a, ink, 0, 23, -s * 3, 17, 1.6, 1);
+      panel(a, glass, 0, 23, -s * 1.62, 25, 50, 1, 0, s>0 ? PI : 0);
       for (const y of [6.7, 39.3, 47.5]) box(a, '#da8852', 0, y, -s * 2, 27, 1.5, 2);
       for (const x of [-10, 10]) box(a, '#472245', x, 23, -s * 2, 1.45, 32, 2);
-      for (const x of [-5, 5]) box(a, ink, x, 23, -s * 2.86, 0.5, 30, 1);
+      box(a, gold, 0, 43.7, -s * 2, 2.9, 2.9, 0.68, 0, 0, PI/4);
     }
   }
   every(31, (g, i, s0) => {
@@ -121,15 +135,29 @@ function museum(k) {
 
 function pirate({ w, M, reserve, junction, spot, sign, every, lots, batch, box, tube, ball, pole }) {
   sign(1, 'BLACK BEAK BAY', '#702a27', -22);
-  const canvas = sail(), boards = planks('#a85a32', '#50242c', 9);
+  const shipwood = hull(), canvas = sail(), boards = planks('#a85a32', '#50242c', 9);
   const sea = '#3e1f29';
   function ship(g, scale) {
     g.scale.setScalar(scale);
-    ball(g, '#92462a', 0, 1, 0, 10, 7, 26);
+    ball(g, shipwood, 0, 1, 0, 10, 7, 26);
+    // A raised stern with glazed cabin windows and a railed quarterdeck.
+    box(g, boards, 0, 8.6, -16, 13.6, 5.6, 8.3);
+    for (const y of [7.7, 10.8, 12.3]) box(g, gold, 0, y, -16, 14.4, 0.43, 9.3);
+    for (let i = -2; i <= 2; i++) {
+      box(g, ink, i * 2.46, 9.26, -20.25, 2.24, 2.6, 0.42);
+      box(g, '+#ffb04c', i * 2.46, 9.26, -20.51, 1.83, 2.15, 0.22);
+      box(g, sea, i * 2.46, 9.26, -20.66, 0.19, 2.35, 0.15);
+    }
+    pole(g, sea, [0, 5, 16], [0, 11.5, 30], 0.45);
+    pole(g, '#784331', [0, 11.5, 30], [0, 30, 9], 0.13);
     box(g, boards, 0, 5, 0, 16, 3, 36);
     box(g, gold, 0, 6, 0, 16.4, 0.44, 36.5);
     box(g, sea, 0, 6.55, 0, 16.2, 0.29, 36.4);
     for (const s of sides) {
+      for (let j = -1; j <= 1; j++) {
+        box(g, '+#ffb04c', s*6.93, 9.25, -16 + j*2.53, 0.33, 2, 1.92);
+        box(g, sea, s*7.11, 9.25, -16 + j*2.53, 0.21, 2.1, 0.17);
+      }
       box(g, sea, 7.86 * s, 8.32, 0, 0.44, 0.52, 36);
       for (const z of [-17.8, -12, -6, 0, 6, 12, 17.8]) box(g, sea, 7.86 * s, 7.4, z, 0.45, 2.28, 0.45);
       for (const j of sides) {
@@ -141,6 +169,7 @@ function pirate({ w, M, reserve, junction, spot, sign, every, lots, batch, box, 
       for (let i = -2; i <= 2; i++) {
         tube(g, ink, 8 * s, 4, 6 * i, 1.1, 3.7, 1.1, 0, 0, PI / 2);
         tube(g, gold, s * 9.52, 4, 6 * i, 1.21, 0.32, 1.21, 0, 0, PI / 2);
+        tube(g, ink, s * 9.88, 4, 6*i, 0.86, 0.44, 0.86, 0, 0, PI/2);
         ball(g, gold, s * 7.86, 8.72, 6 * i, 0.47);
       }
     for (const j of [-1, 1]) {
@@ -159,6 +188,12 @@ function pirate({ w, M, reserve, junction, spot, sign, every, lots, batch, box, 
         for (const n of sides) ball(a, ink, 2.18 * s, 9, n * 1.2, 0.28, 0.9, 0.8);
       }
       box(a, red, 0, 30, 3, 0.34, 4, 6);
+      box(a, gold, 0, 30, 2.71, 0.48, 2.11, 2.11, PI/4);
+      for (const s of sides) for (let j = 1; j <= 5; j++) {
+        const t = j/7;
+        const x = s * 7.8 * (1 - t);
+        pole(g, '#995236', [x, 8+27*t, j*(17.8-8.8*t)], [x, 8+23*t, j*9*t], 0.098);
+      }
     }
   }
   reserve(group(w.statics, 64, 1, 84), 41);
@@ -209,6 +244,8 @@ function pirate({ w, M, reserve, junction, spot, sign, every, lots, batch, box, 
       tube(g, cream, d * 9.8, 1.6, 0, 0.73, 0.5, 0.73);
       if (i % 4 === 0 && !w.track.def.hazards.some((h) => h.kind === 'tentacle' && Math.abs(M.delta(s, M.sAt(h.at))) < 24)) {
         tube(g, sea, d * 9.8, 6, 0, 0.17, 10, 0.17);
+        box(g, sea, d * 10.15, 3.72, 0, 1.23, 2.5, 1.27);
+        box(g, '+#ffad43', d * 10.15, 3.72, 0, 1.29, 1.7, 1.33);
         box(g, red, d * 11.55, 10, 0, 3.5, 2.5, 0.12);
       }
     }
@@ -224,7 +261,7 @@ function pirate({ w, M, reserve, junction, spot, sign, every, lots, batch, box, 
 
 function ufo(k) {
   const { root, w, spot, M, junction, every, lots, reserve, sign, ring, box, tube, ball } = k;
-  const facade = spaceport(), clouds = planet();
+  const facade = spaceport(), clouds = planet(), dome = airlock();
   // Bake the window lighting into the facade for one texture lookup.
   facade.color.set('#9da6ff');
   sign(5, 'LOW GRAVITY', '#5e2c9c', -12);
@@ -241,7 +278,17 @@ function ufo(k) {
       saucer(group(g, 0, 20, 0), k, 7.4);
       beam(g, 3.5, 20);
     }
-  for (let j = 0; j < 7; j++) ring(spot(5, 25 + j * 15), j % 2 ? '#6d42a9' : '+#5fcefa', 0, 8, 0, 17, 16, 6);
+  for (let j = 0; j < 7; j++) {
+    const frame = spot(5, 25 + j * 15);
+    ring(frame, j % 2 ? '#6d42a9' : '+#5fcefa', 0, 8, 0, 17, 16, 6);
+    for (let i = -6; i <= 6; i++) {
+      const a = i*PI/10;
+      const segment = group(frame, 17*Math.sin(a), 8+16*Math.cos(a), 0);
+      segment.rotation.z = -a;
+      box(segment, ink, 0, 0, 0, 2.5, 3.52, 1.78);
+      box(segment, j%2 ? '+#52fee7' : '+#ff84aa', 0, 0, 0.94, 1.72, 0.54, 0.13);
+    }
+  }
   function towers() {
     lots(38, 25, 12, (g, s, i) => {
       tube(g, facade, 0, 11, 0, 7.5, 27, 7.5);
@@ -250,7 +297,13 @@ function ufo(k) {
       tube(g, '+#5deeff', 0, 25, 0, 7.6, 0.35, 7.6);
       if (i % 3 === 0) saucer(group(g, 0, 39, 0), k, 12);
       else {
-        ball(g, '#b084e0', 0, 25, 0, 6.6, 6, 6.6);
+        ball(g, dome, 0, 25, 0, 6.6, 6, 6.6);
+        for (let j = 0; j < 3; j++) {
+          const deck = group(g, 0, j*7+4, 0, i + j*2.09);
+          box(deck, '#605997', 0, 0, 7.7, 5.4, 2.21, 1.9);
+          box(deck, ink, 0, 0, 8.69, 4.9, 1.73, 0.14);
+          for (const s of sides) box(deck, j%2 ? '+#ffa53b' : '+#65ffeb', s*1.15, 0, 8.82, 1.8, 0.94, 0.1);
+        }
         tube(g, ink, 0, 32, 0, 0.34, 5, 0.34);
         ball(g, '+#f55ca7', 0, 34.5, 0, 0.83);
       }
@@ -314,10 +367,10 @@ function ufo(k) {
   }
 }
 
-function express({ w, M, root, spot, every, lots, sign, batch, panel, box, ball, tube, rock, pole }) {
+function express({ w, M, root, spot, every, lots, sign, batch, rig, panel, box, ball, tube, rock, pole }) {
   const rust = '#b33935',
     dark = '#312439';
-  const mail = nightMail(), coaches = planks('#184356', '#0c2b43', 12);
+  const rockFace = sandstone(), glass = carriage(), mail = nightMail(), coaches = planks('#184356', '#0c2b43', 12);
   mail.emissiveMap = mail.map;
   mail.emissive.set('#b29b89');
   sign(20, 'BRIDGE OUT', '#b83321', -22);
@@ -333,6 +386,11 @@ function express({ w, M, root, spot, every, lots, sign, batch, panel, box, ball,
   ball(engine, gold, 0, 14.5, 0, 1.76, 1.34, 1.76);
   for (const d of sides) {
     box(engine, gold, d * 5.55, 7.5, 5, 0.47, 0.38, 25);
+    for (const z of [-1, 7, 13]) {
+      tube(engine, gold, d * 5.53, 7.6, z, 1.55, 0.4, 1.55, 0, 0, PI/2);
+      tube(engine, ink, d * 5.75, 7.6, z, 1.21, 0.32, 1.21, 0, 0, PI/2);
+      box(engine, gold, d * 5.94, 7.6, z, 0.22, 1.22, 1.22, PI/4);
+    }
     box(engine, ink, d * 6.2, 4, 3, 1.58, 0.78, 30);
   }
   for (let i = -5; i <= 5; i++) box(engine, rust, i * 1.18, 0.77, 19.2 - Math.abs(i) * 0.28, 0.53, 3.2, 0.62, -0.8);
@@ -349,7 +407,7 @@ function express({ w, M, root, spot, every, lots, sign, batch, panel, box, ball,
     for (const s of sides)
       for (const u of j === 0 ? [0] : [-10, -5, 0, 5, 10]) {
         box(g, '#7f4732', 7 * s, 9, u, 0.4, 5.5, 3.96);
-        box(g, '+#ffb042', 7 * s, 9, u, 0.5, 5, 3.4);
+        panel(g, glass, 7.24 * s, 9, u, 3.4, 5, 1, 0, s*PI/2);
         box(g, dark, 7.3 * s, 10.3, u, 0.17, 0.28, 3.4);
         box(g, dark, 7.3 * s, 9, u, 0.17, 5, 0.23);
         box(g, gold, 7.21 * s, 6.45, u, 0.52, 0.26, 4.2);
@@ -367,19 +425,20 @@ function express({ w, M, root, spot, every, lots, sign, batch, panel, box, ball,
   }
   batch(engine, 'engine');
   let t = 0;
-  const steam = Array.from({ length: 10 }, () => {
-    const g = group(w.scene);
-    ball(g, '#fff3df', 0, 0, 0, 1);
-    return batch(g, 'steam');
-  });
+  // Share one draw across the plume. Keep all offsets local to its centre.
+  const plume = group(w.scene);
+  const steam = Array.from({ length: 10 }, () => ball(plume, '#fff3df', 0, 0, 0, 5));
+  const puff = rig(plume, 'steam');
   w.tick.push((dt) => {
     t += dt;
     engine.position.z = (((w.race?.time ?? 0) * 34 + 191) % 530) - 190;
+    plume.position.set(-26, 40.1, engine.position.z - 9);
     steam.forEach((g, i) => {
       const u = (t * 0.58 + i / 10) % 1;
-      g.position.set(-26 + u * 2, 29.6 + u * 21, engine.position.z + 10 - u * 38);
+      g.position.set(u * 2, u * 21 - 10.5, 19 - u * 38);
       g.scale.setScalar(1 + u * 5);
     });
+    puff();
   });
   for (const s of sides) box(root, ink, -26 + s * 7, 9, -10, 1, 2, 710);
   for (let z = -360; z <= 340; z += 10) {
@@ -428,7 +487,7 @@ function express({ w, M, root, spot, every, lots, sign, batch, panel, box, ball,
     }
     for (const f of [0.34,0.71,0.98]) tube(g, '#ffae68', 0, h * f, 0, 16 - f * 5, 0.84, 16 - f * 5);
     for (let j = 0; j < 4; j++)
-      tube(g, ['#7b283b', '#943d34', '#c35a46', '#ef985b'][j], 0, (h * (j + 0.5)) / 4, 0, 15 - j * 1.4, h / 4 + 0.2, 15 - j * 1.4);
+      tube(g, rockFace, 0, (h * (j + 0.5)) / 4, 0, 15 - j * 1.4, h / 4 + 0.2, 15 - j * 1.4);
   });
 }
 

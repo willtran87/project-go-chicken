@@ -1,5 +1,7 @@
 import * as T from 'three';
-import { group, kit, sides, ink, cream, gold, TAU, PI, paint } from './tour-kit.js';
+import { group, kit, sides, ink, cream, gold, TAU, PI, paint, softenCloseup } from './tour-kit.js';
+import { airlock, balloon, city, lunarDeck, reefStone } from './landmark-finishes.js';
+import { badge, rivets, star } from './detail-art.js';
 import { release } from './assets.js';
 import { clamp, rng, smooth } from '../race/path.js';
 import {
@@ -8,6 +10,7 @@ import {
   LEG,
   BUMPERS,
   KICKERS,
+  ARM_ZONE,
   FLIP_ANGLE,
   PIVOT,
   CIRCUIT,
@@ -134,13 +137,16 @@ export class PlatinumWorld {
       K.batch(a, o.kind);
       return { g, a, o };
     });
-    for (const o of P.obstacles) this.hazard(o);
+    // Share geometry, camera fade and shaders across all moving hazards on this course.
+    if (P.obstacles.length) {
+      const hazards = kit(true);
+      for (const o of P.obstacles) this.hazard(o, hazards);
+    }
     K.batch(this.decor, this.id, this.id === 'reef' ? 'volume' : true);
   }
 
-  hazard(o) {
-    const K = kit(true),
-      g = group(this.scene),
+  hazard(o, K) {
+    const g = group(this.scene),
       a = group(g),
       r = this.rand;
     a.scale.setScalar(o.size);
@@ -149,8 +155,9 @@ export class PlatinumWorld {
       for (let i = 0; i < 10; i++) K.rock(a, i % 3 ? '#673f66' : '#d5a7aa', r() - 0.5, r() - 0.5, -0.78, 0.27);
     } else if (o.kind === 'balloon') {
       a.rotation.x = -incline(o.s);
-      K.ball(a, '#ff3855', 0, 0, 0, 1, 1.25, 1);
-      for (let i = 0; i < 6; i++) K.ball(a, cream, 0, 0, 0, 0.14, 1.3, 1.03, 0, (i * PI) / 6);
+      // All the gores and embroidered bands share one envelope.
+      K.ball(a, this.envelope, 0, 0, 0, 1.02, 1.28, 1.02);
+      K.box(a, gold, 0, -1.47, 0, 0.69, 0.13, 0.69);
       K.box(a, '#c37840', 0, -1.69, 0, 0.62, 0.55, 0.62);
       for (const k of sides) K.pole(a, ink, [k * 0.28, -1.68, 0], [k * 0.56, -0.75, 0], 0.036);
     } else if (o.kind === 'storm') {
@@ -160,10 +167,15 @@ export class PlatinumWorld {
           K.box(a, yellow, k * (0.3 + 0.11 * (j % 2)), 0.4 - j * 0.35, -0.61, 0.12, 0.56, 0.12, 0, 0, j % 2 ? -0.9 : 0.54);
     } else if (o.kind === 'jelly') {
       K.ball(a, '#ff5196', 0, 0.31, 0, 1, 0.76, 1);
+      for (let i = 0; i < 10; i++) {
+        const angle = TAU * i / 10;
+        K.bead(a, i % 2 ? '#ffb3d4' : '#ffe698', 0.74 * Math.cos(angle), 0.8, 0.74 * Math.sin(angle), 0.085);
+      }
+      for (const k of sides) K.bead(a, '#ffad9d', 0.5 * k, 0.24, -0.84, 0.116, 0.056, 0.072);
       K.tire(a, pink, 0, 0.11, 0, 0.83, 0.83, 0.44, PI / 2);
       for (let i = 0; i < 8; i++)
-        K.ball(a, '#f388f8', 0.6 * Math.sin((i * PI) / 4), -0.56, 0.6 * Math.cos((i * PI) / 4), 0.092, 0.54 + r() * 0.36, 0.092);
-      for (const k of sides) K.ball(a, ink, k * 0.29, 0.35, -0.92, 0.096, 0.14, 0.092);
+        K.bead(a, '#f388f8', 0.6 * Math.sin((i * PI) / 4), -0.56, 0.6 * Math.cos((i * PI) / 4), 0.092, 0.54 + r() * 0.36, 0.092);
+      for (const k of sides) K.bead(a, ink, k * 0.29, 0.35, -0.92, 0.096, 0.14, 0.092);
     } else {
       K.ball(a, cream, 0, 0, 0, 0.5);
       for (const k of sides)
@@ -210,14 +222,14 @@ export class PlatinumWorld {
       const a = (moonTurn / 2 + 0.015) * i / 24;
       profile.push(new T.Vector2((R - 0.42) * Math.sin(a), (R - 0.42) * Math.cos(a)));
     }
-    const crust = new T.LatheGeometry(profile, 96);
+    const crust = new T.LatheGeometry(profile, 96), observatory = airlock();
     const palette = [
       ['#766c9d', '#413c69', cyan],
       ['#e8966e', '#9f5254', yellow],
       ['#47abbf', '#335692', pink],
     ];
     for (let i = 0; i < 3; i++) {
-      const [dust, crater, beacon] = palette[i];
+      const [dust, crater, beacon] = palette[i], deck = lunarDeck(crater);
       const moon = group(g, 0, moonCentre * Math.cos(i * sector), moonCentre * Math.sin(i * sector));
       moon.rotation.x = i * sector;
       const sphere = new T.Mesh(crust, new T.MeshStandardMaterial({ color: dust, flatShading: true }));
@@ -245,7 +257,7 @@ export class PlatinumWorld {
             K.tube(seat, ink, 0, 0, 0, 4.7, 2.5);
             K.tire(seat, cyan, 0, 1, 0, 4.1, 4.1, 1.3, PI / 2);
             if ((n + k + 1) % 3) {
-              K.ball(seat, '#e1e6ff', 0, 1, 0, 4.2, 4.6, 4.2);
+              K.ball(seat, observatory, 0, 1, 0, 4.2, 4.6, 4.2);
               K.tube(seat, '#2e428a', 0, 2.2, 0, 4.18, 1.35);
               for (let j = 0; j < 14; j++) K.ball(seat, cyan, 4.15 * Math.sin((j * TAU) / 14), 2.2, 4.15 * Math.cos((j * TAU) / 14), 0.31);
               K.tube(seat, gold, 0, 6, 0, 0.16, 4);
@@ -257,6 +269,11 @@ export class PlatinumWorld {
               dish.translateY(8);
               const base = dish.quaternion.clone();
               K.ball(dish, '#deebff', 0, 0, 0, 5.2, 1.06, 5.2);
+              for (let j = 0; j < 6; j++) {
+                const a = j*PI/3;
+                K.pole(dish, '#634a99', [0,-1.17,0], [4.96*Math.cos(a),-0.29,4.96*Math.sin(a)], 0.13);
+              }
+              K.ball(dish, '#374287', 0, -0.94, 0, 2.5, 0.64, 2.5);
               K.tire(dish, cyan, 0, 0.14, 0, 5, 5, 1.2, PI / 2);
               for (const l of sides) K.pole(dish, ink, [l * 3, 0.65, 0], [0, 4.1, 0], 0.11);
               K.ball(dish, gold, 0, 4.1, 0, 0.56);
@@ -321,7 +338,7 @@ export class PlatinumWorld {
       }
       for (let s = 0; s < ARC; s += 2) {
         const a = place(g, this.id, i * LEG + s + 1);
-        K.box(a, s >= 144 ? (s % 4 ? '#f88c30' : '#ffcb45') : s % 8 ? crater : '#545687', 0, -0.19, 0, 23, 0.38, 2.02);
+        K.box(a, s >= 144 ? (s % 4 ? '#f88c30' : '#ffcb45') : s % 8 ? deck : '#545687', 0, -0.19, 0, 23, 0.38, 2.02);
         if (s < 144) {
           for (const k of sides) {
             K.box(a, i === 1 ? '+#ff5c29' : beacon, k * 8.6, 0.045, 0, 0.16, 0.05, 2.07);
@@ -455,6 +472,7 @@ export class PlatinumWorld {
       r = this.rand,
       L = this.track.len,
       g = this.decor;
+    this.envelope = softenCloseup(balloon());
     const sea = group(g, 0, -L - 2.3, 0);
     K.box(sea, '#13afcb', 0, -5, 0, 5500, 10, 5500);
     for (let i = 0; i < 1200; i++)
@@ -473,7 +491,7 @@ export class PlatinumWorld {
         K.tube(tree, '#ac703a', 0, 5, 0, 0.54, 11);
         for (let j = 0; j < 5; j++) {
           const leaf = group(tree, 0, 10, 0, (j * TAU) / 5);
-          K.ball(leaf, j % 2 ? '#16af64' : '#6fd558', 0, 0, 3, 1.5, 0.5, 4.3, 0.21);
+          K.bead(leaf, j % 2 ? '#16af64' : '#6fd558', 0, 0, 3, 1.5, 0.5, 4.3, 0.21);
         }
       }
     }
@@ -572,6 +590,14 @@ export class PlatinumWorld {
       K.rock(pass, '#819296', -240, height - 3, 0, 21, 21, 24);
       K.ball(pass, height > 530 ? cream : '#46a964', -240, height + 10, 0, 22, 8, 26);
       K.box(pass, '#557083', -173, height, 0, 154, 8, 15);
+      for (const k of sides) {
+        K.box(pass, '#db6941', -173, height+9, 8.7*k, 154, 1.6, 1.5);
+        for (let i = 0; i <= 14; i++) {
+          const x = -249 + i*10.86;
+          K.box(pass, '#913f39', x, height+3, 8.7*k, 1.34, 13, 1.48);
+          if (i%2 === 0) K.ball(pass, yellow, x, height+10.2, 8.7*k, 1.42);
+        }
+      }
       for (const x of [-129, -237]) K.rock(pass, '#7f949c', x, height - 13, 0, 24, 36, 18);
       for (let j = 0; j < 15; j++) {
         const x = -119 - j * 9;
@@ -654,6 +680,7 @@ export class PlatinumWorld {
     const K = this.k,
       r = this.rand,
       g = this.decor;
+    const columns = reefStone();
     const reef = ['#ff5d61', '#ffa82e', '#eb55ba', '#b666ed', '#56d5cd'];
     const deep = new T.Color('#130e45'),
       shallows = this.scene.background.clone();
@@ -695,11 +722,16 @@ export class PlatinumWorld {
             }
         }
         if (s > 410 && s < 890 && (s - 4) % 32 === 0) {
-          K.tube(a, '#85b8af', k * 13, 0, 0, 1.5, 26);
+          K.tube(a, columns, k * 13, 0, 0, 1.5, 26);
+          for (const y of [-6, 6]) K.box(a, gold, k*13, y, 0, 3.36, 0.35, 3.36);
+          K.box(a, '#344576', k*13, 2.3, -1.6, 2.7, 2.7, 0.5, 0, 0, PI/4);
+          K.box(a, gold, k*13, 2.3, -1.89, 2.24, 2.24, 0.16, 0, 0, PI/4);
+          K.box(a, cyan, k*13, 2.3, -2.03, 1.4, 1.4, 0.18, 0, 0, PI/4);
           for (const y of [-8, 8, 11]) K.box(a, '#d2ce9a', k * 13, y, 0, 4.4, 1.45, 4.4);
           if (k === 1) {
             K.box(a, '#76a29d', 0, 12.3, 0, 30, 2.4, 4.4);
             K.box(a, gold, 0, 11.5, 0, 30, 0.33, 4.56);
+            for (let j = -5; j <= 5; j++) K.box(a, j%2 ? gold : '#256f7f', j*2.47, 12.52, -2.28, 1.14, 1.14, 0.38, 0, 0, PI/4);
           }
         }
       }
@@ -833,6 +865,7 @@ export class PlatinumWorld {
     const tunnels = [[284, 384, cyan], [751, 844, yellow]];
     const inTunnel = (s) => tunnels.some(([start, end]) => s > start - 5 && s < end + 5);
     // Extrude the enamel playfield and both guide rails on the same banked curve.
+    const windows = city();
     const enamel = paint(768, 1024, (c) => {
       const shade = c.createLinearGradient(0, 0, 768, 0);
       shade.addColorStop(0, '#321544');
@@ -870,6 +903,11 @@ export class PlatinumWorld {
         }
         c.restore();
       }
+      for (const x of [55,713]) for (let y = 0; y < 1024; y += 32) rivets(c,x,y+16,1,0,5);
+      for (const x of [144,624]) for (let y = 0; y < 1024; y += 256) {
+        star(c,x,y+178,22,'#f67da1');
+        star(c,x,y+178,13,'#713964');
+      }
       c.strokeStyle = '#cc689a';
       c.lineWidth = 4;
       c.beginPath();
@@ -883,6 +921,8 @@ export class PlatinumWorld {
         c.lineTo(384 + l * Math.sin(a), 512 - l * Math.cos(a));
       }
       c.fill();
+      c.globalAlpha = 0.52;
+      badge(c,384,525,100,'#702855');
     });
     enamel.map.wrapT = T.RepeatWrapping;
     const positions = [],
@@ -940,7 +980,9 @@ export class PlatinumWorld {
         const tower = circuit.pos(s, -x);
         if (circuit.find(tower.x, tower.z).dist > 29) {
           const building = group(g, tower.x, tower.y, tower.z, tower.yaw);
-          K.box(building, s < 390 ? '#26164c' : s < 790 ? '#183665' : '#451e53', 0, -22, 0, 13, h * 2, 15);
+          K.box(building, windows, 0, -22, 0, 13, h * 2, 15);
+          K.box(building, ink, 0, h - 21, 0, 8, 3, 8);
+          K.box(building, s%3 ? cyan : pink, 0, h - 19.2, 0, 7, 0.72, 7);
           for (let i = 0; i < 6; i++)
             K.box(building, i % 3 ? (s < 390 ? pink : s < 790 ? cyan : yellow) : cream, 0, h - 24 - 3 * i, 0, 13.35, 0.48, 15.33);
         }
@@ -965,8 +1007,8 @@ export class PlatinumWorld {
     }
     // Both arms sweep forward from fixed pivots. Each view shows its own charge and release.
     this.paddles = KICKERS.map((s, i) => {
-      for (let j = 0; j < 6; j++) {
-        const a = track(s - j * 3.6 - 1);
+      for (let j = 0; j < 8; j++) {
+        const a = track(s - (j + 0.5) * ARM_ZONE / 8);
         for (const k of sides) K.box(a, j % 2 ? yellow : cyan, k * 4.8, 0.054, 0, 10.3, 0.055, 1.05, 0, k * 0.35);
       }
       const pair = place(this.scene, this.id, s);
