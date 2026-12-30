@@ -56,7 +56,7 @@ export class AI {
       if (b.off > 0 || b.path !== p) continue;
       const e = p.delta(b.s, r.s);
       if (e < 4 || e > 34) continue;
-      if (b.kind === 'box' && r.item) continue;
+      if (b.kind === 'box' && (r.item || r.roll > 0)) continue;
       const c = Math.abs(b.d - r.d) * 2.2 + e * 0.25 + (b.kind === 'corn' ? 7 : 0);
       if (c < best && Math.abs(b.d - r.d) < e * 0.45) { best = c; if (c < 16) d = b.d; }
     }
@@ -65,7 +65,7 @@ export class AI {
       if (e > 3 && e < 30 && Math.abs(z.d - r.d) < e * 0.4) d = z.d;
     }
     for (const h of race.dangers(r, 30)) {
-      if (h.hop) { if (h.ahead < v * 0.17 + 0.6 && h.ahead > 0 && r.grounded && Math.abs(h.d - r.d) < h.r + 1) o.hopP = this.rnd() < 0.5 + this.skill * 0.5; continue; }
+      if (h.hop) { if (h.ahead < v * 0.30 + 0.6 && h.ahead > 0 && r.grounded && Math.abs(h.d - r.d) < h.r + 1) o.hopP = this.rnd() < 0.5 + this.skill * 0.5; continue; }
       if (h.ahead < 2 || h.ahead > 11 + v * 0.5) continue;
       const gap = h.r + 1.5;
       if (Math.abs(d - h.d) < gap) {

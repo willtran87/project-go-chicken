@@ -1,6 +1,7 @@
 import { boost, course, jump, pad, patrol, slam, slick } from './tour.js';
 
 const museum = course('museum', 'Jurassic Peck', 'After hours at the museum', 2, 'forest', {
+  padTime: 1.2,
   tip: 'Watch for the footprints. On the final lap the tyrannosaur escapes and charges down the fossil hall.',
   points: [
     [0, 1, 0],
@@ -38,7 +39,7 @@ const museum = course('museum', 'Jurassic Peck', 'After hours at the museum', 2,
   zones: [
     boost(0, 4, 29),
     boost(0, -4, 29),
-    boost(3, -4),
+    boost(3, 4, 14), // follow the hoop, opposite the descending foot
     boost(5, 1),
     jump(8, 5),
     boost(11, -3),
@@ -75,6 +76,7 @@ const museum = course('museum', 'Jurassic Peck', 'After hours at the museum', 2,
 });
 
 const pirate = course('pirate', 'Pirates of the Caribhen', 'Run the kraken’s gauntlet', 3, 'farm', {
+  padTime: 1.3,
   tip: 'Take the narrow treasure pier to fill up on corn, then dodge the kraken’s slamming tentacles.',
   points: [
     [0, 5, 0],
@@ -153,6 +155,7 @@ const pirate = course('pirate', 'Pirates of the Caribhen', 'Run the kraken’s g
 });
 
 const ufo = course('ufo', 'Unidentified Frying Objects', 'Mind the floating cows', 3, 'forest', {
+  padTime: 1.55,
   tip: 'Ride a tractor beam and flap through the yellow hoops. Gravity is weaker inside the hangar.',
   points: [
     [0, 7, 0],
@@ -204,12 +207,12 @@ const ufo = course('ufo', 'Unidentified Frying Objects', 'Mind the floating cows
     boost(20, -4),
   ],
   hazards: [
-    patrol('drone', 3, 6, 5, 2.7),
-    patrol('drone', 7, 6, 4.4, 2.3, { along: 10 }),
-    patrol('drone', 9, 6, 4.9, 2.6),
-    patrol('drone', 13, 5.5, 4.5, 2.4),
-    patrol('drone', 17, 6, 5, 2.5),
-    patrol('drone', 19, 6, 5, 2.7, { along: 8 }),
+    patrol('drone', 3, 6, 5, 2.7, { effect: 'bump' }),
+    patrol('drone', 7, 6, 4.4, 2.3, { along: 10, effect: 'bump' }),
+    patrol('drone', 9, 6, 4.9, 2.6, { effect: 'bump' }),
+    patrol('drone', 13, 5.5, 4.5, 2.4, { effect: 'bump' }),
+    patrol('drone', 17, 6, 5, 2.5, { effect: 'bump' }),
+    patrol('drone', 19, 6, 5, 2.7, { along: 8, effect: 'bump' }),
   ],
   boxes: [1, 4, 7, 10, 13, 16, 19],
   trails: [
@@ -232,6 +235,7 @@ const ufo = course('ufo', 'Unidentified Frying Objects', 'Mind the floating cows
 });
 
 const express = course('express', 'The Midnight Eggspress', 'Race the canyon mail train', 4, 'stadium', {
+  padTime: 2,
   tip: 'Collect the flying letter on the left roof. Deliver it at the broken bridge for a double boost.',
   points: [
     [0, 15, 0],
@@ -275,29 +279,32 @@ const express = course('express', 'The Midnight Eggspress', 'Race the canyon mai
   zones: [
     boost(0, -4, 28),
     boost(0, 4, 28),
+    boost(1, -3, 22, 3.4),
     { ...boost(2, 0), path: 1 },
     boost(4, 3),
-    boost(6, -4),
-    boost(8, 4),
+    // Weave between the cases. The second burst follows the left hoop.
+    boost(6, 4, 12, 3.4),
+    boost(8, -4, 14, 3.4),
     boost(10, -3),
-    boost(12, 3),
+    boost(12, 3, 6, 3.4),
     boost(14, 0),
-    boost(17, -4),
-    boost(19, 4),
+    boost(16, -3, 6, 3.4),
+    boost(17, 4, 10, 3.4),
+    boost(19, 4, 6, 3.4),
     { ...jump(20, 35, 0, 8.2, 3.1), delivery: true },
-    boost(23, -3),
+    boost(23, -3, 6, 3.4),
     boost(25, 4),
   ],
   hazards: [
     { t: 'prize', kind: 'letter', path: 1, at: 3, r: 3, prize: true },
-    patrol('mail', 2, 5.5, 5, 2.4),
-    patrol('mail', 5, 6, 5.2, 2.3),
+    patrol('mail', 2, 5.5, 5, 2.4, { effect: 'bump' }),
+    patrol('mail', 5, 6, 5.2, 2.3, { effect: 'bump' }),
     slam('case', 7, -4, 4.2),
     slam('case', 8, 4, 4, 0.25),
-    patrol('mail', 11, 6, 4.3, 2.4),
-    patrol('mail', 15, 6, 5, 2.4),
+    patrol('mail', 11, 6, 4.3, 2.4, { effect: 'bump' }),
+    patrol('mail', 15, 6, 5, 2.4, { effect: 'bump' }),
     slam('case', 18, -4, 3.8),
-    patrol('mail', 24, 6, 5, 2.4),
+    patrol('mail', 24, 6, 5, 2.4, { effect: 'bump' }),
   ],
   boxes: [1, 4, 7, 10, 13, 16, 19, 23],
   trails: [
@@ -308,7 +315,7 @@ const express = course('express', 'The Midnight Eggspress', 'Race the canyon mai
     [9, -4, 7],
     [12, 3],
     [15, -4, 7, 8],
-    [17, -4],
+    [17, 4],
     [19, 4],
     [21, 0, 0, 0, 6, 5],
     [23, -3],

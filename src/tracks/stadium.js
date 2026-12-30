@@ -22,7 +22,7 @@ export default {
   boxes: [{ at: 1, ds: 4 }, { at: 4, ds: 14 }, { at: 7, ds: 14 }, { at: 11, ds: 6 }, { at: 14, ds: 4 }, { at: 18, ds: 26 }, { path: 1, at: 2, ds: -4, n: 1 }],
   corn: [{ at: 0, ds: 12, d: 0, n: 7 }, { at: 2, ds: 8, d: 5, n: 9 }, { at: 8, ds: 4, d: -4, n: 8 }, { at: 9, ds: 20, d: 3, sweep: -6, n: 8 }, { at: 12, ds: 6, d: -4.5, n: 8 }, { path: 1, at: 2, ds: 2, d: 0, n: 12, gap: 4 }, { at: 17, ds: 4, d: 0, n: 7, gap: 4, lift: 5 }, { at: 19, ds: -9, d: -5, sweep: 2, n: 8 }],
   hazards: [
-    ...[0, 1, 2].flatMap((i) => [-5.4, 0, 5.4].filter((d, j) => j !== i).map((d) => ({ t: 'hurdle', kind: 'hurdle', at: 5, ds: -34 + i * 15, d, r: 2.6 }))),
+    ...[0, 1, 2].flatMap((i) => [-5.4, 0, 5.4].filter((d, j) => j !== i).map((d) => ({ t: 'hurdle', kind: 'hurdle', at: 5, ds: -34 + i * 15, d, r: 2.6, height: 1.05 }))),
     { t: 'jet', kind: 'brazier', at: 10, ds: 34, d: 4, r: 3, period: 4, duty: 0.42 }, { t: 'jet', kind: 'brazier', at: 10, ds: 46, d: -4, r: 3, period: 4, phase: 0.5, duty: 0.42 }, { t: 'jet', kind: 'brazier', at: 13, ds: 34, d: 0, r: 3, period: 3.4, duty: 0.45 },
     { t: 'patrol', kind: 'bowl', at: 19, ds: 20, dc: 0, span: 6.4, period: 5, r: 2.2 }, { t: 'patrol', kind: 'bowl', at: 20, ds: 16, dc: 0, span: 6.4, period: 4.4, phase: 0.4, r: 2.2 },
   ],

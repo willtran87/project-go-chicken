@@ -279,6 +279,8 @@ export function hurdle(h, view) {
   alignToRoad(g, h);
   g.scale.x = 0.83;
   const pivot = group(g, 0, 0.19);
+  // The original bar peaks at 2.1 m. Keep its feet and hinge on the ground.
+  pivot.scale.y = (h.height - pivot.position.y) / (2.1 - pivot.position.y);
   splitProp('hurdle', [g, group(pivot, 0, -0.19)], (x, y, z) => y < 0.32 && Math.abs(z) > 0.18 ? 0 : 1);
   let angle = 0;
   const up = (dt) => {

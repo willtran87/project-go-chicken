@@ -46,6 +46,12 @@ export class RaceView {
   constructor(race, world, audio, opts = {}) {
     this.race = race; this.world = world; this.scene = world.scene; this.audio = audio; this.opts = opts;
     this.fx = new Particles(this.scene, opts.quality === 'low' ? 1100 : 2600);
+    // The long waterfront and canyon courses have both large moving sets
+    // and long strings of pickups outside any single camera's view.
+    if (race.track.def.id === 'pirate' || race.track.def.id === 'express') {
+      this.sight = new THREE.Frustum();
+      this.clip = new THREE.Matrix4();
+    }
     this.birds = []; this.cams = []; this.items = new Map(); this.hz = []; this.temps = []; this.hud = opts.hud ?? null; this.t = 0; this.slow = 1;
   }
 
@@ -53,6 +59,16 @@ export class RaceView {
     const { race, scene, world } = this, rim = { farm: ['#ffd9b0', 0.7], kitchen: ['#fff0d8', 0.45], forest: ['#9fb8ff', 1.0], stadium: ['#ffb8e0', 0.9], yard: ['#ffd9b0', 0.8] }[race.track.def.theme] ?? [world.theme.rim.color, 0.76];
     this.birds = await Promise.all(race.racers.map((r) => Character.create(r.spec, { rich: this.opts.quality === 'high', rim: rim[0], rimPower: rim[1] })));
     race.racers.forEach((r, i) => { const c = this.birds[i]; r.view = c; c.r = r; c.p = { r, x: r.x, y: r.y, z: r.z, dir: r.dir, yaw: r.yaw }; c.lastV = 0; c.step = 0; c.dust = 0; scene.add(c.root); c.shadow = blob(); scene.add(c.shadow); });
+    // A skinned mesh's bind pose doesn't cover running, tricks or knockback.
+    // Share a conservative world-space bound across all parts and both LODs.
+    if (this.sight) for (const c of this.birds) {
+      const bounds = new THREE.Sphere(c.root.position, 7);
+      const visible = frustum => frustum.intersectsSphere(bounds);
+      for (const mesh of [...c.lods.hi, ...c.lods.lo]) {
+        mesh.frustumCulled = true;
+        mesh.intersectsFrustum = visible;
+      }
+    }
     this.humans = race.racers.filter((r) => r.human !== null).sort((a, b) => a.human - b.human);
     this.cams = (this.humans.length ? this.humans : [race.racers[0]]).map((r) => { const c = new ChaseCam(); c.r = r; return c; });
     this.pickupMeshes(); this.hazardMeshes(); this.hoops = makeHoops(this); this.prints();
@@ -63,8 +79,35 @@ export class RaceView {
   pickupMeshes() {
     const mk = (kind, name, scale, mat) => {
       const list = this.race.targets.filter((b) => b.kind === kind); if (!list.length) return null;
-      const ms = propParts(name).map((p) => { const m = new THREE.InstancedMesh(p.geometry, mat ?? p.material, list.length); m.castShadow = true; m.frustumCulled = false; this.scene.add(m); return m; });
-      return { list, ms, scale, pop: new Float32Array(list.length).fill(1) };
+      const parts = propParts(name), batch = { list, scale, pop: new Float32Array(list.length).fill(1) };
+      const makeMeshes = (visible = true) => parts.map(p => {
+        const m = new THREE.InstancedMesh(p.geometry, mat ?? p.material, list.length);
+        m.castShadow = true;
+        m.frustumCulled = false;
+        m.visible = visible;
+        m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        if (this.sight) {
+          m.onBeforeShadow = () => { m.count = batch.casters; };
+          m.onAfterShadow = () => { m.count = batch.count; };
+        }
+        this.scene.add(m);
+        return m;
+      });
+      batch.ms = makeMeshes();
+      if (this.sight) {
+        // Cover a full spin and bob, including the model's offset from its origin.
+        let radius = 0;
+        for (const { geometry } of parts) {
+          if (!geometry.boundingSphere) geometry.computeBoundingSphere();
+          const sphere = geometry.boundingSphere;
+          radius = Math.max(radius, sphere.center.length() + sphere.radius);
+        }
+        batch.bounds = list.map(b => new THREE.Sphere(new THREE.Vector3(b.x, b.y + (kind === 'box' ? 0.55 : 0.35), b.z), radius * scale + 0.14));
+        batch.order = new Uint32Array(list.length);
+        // Each viewport can upload without overwriting matrices still in use by the GPU.
+        batch.views = this.cams.map((_, index) => index === 0 ? batch.ms : makeMeshes(false));
+      }
+      return batch;
     };
     const egg = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.08, emissive: '#ffffff', emissiveIntensity: 0.22, envMapIntensity: 1.5 });
     egg.onBeforeCompile = (s) => { s.uniforms.uTime = shared.time; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uTime;').replace('#include <emissivemap_fragment>', 'float rr = pow(1.0 - abs(dot(normalize(vViewPosition), normalize(vNormal))), 2.0); totalEmissiveRadiance *= vColor.rgb * (1.0 + 0.5 * sin(uTime * 4.0)); totalEmissiveRadiance += vec3(1.0, 0.9, 0.7) * rr * 1.3;'); };
@@ -73,17 +116,46 @@ export class RaceView {
   }
 
   updatePickups(dt) {
-    const o = this.o3;
+    const hide = 1 - Math.exp(-dt * 40), show = 1 - Math.exp(-dt * 7);
     for (const g of [this.boxes, this.corn]) {
       if (!g) continue;
-      const box = g === this.boxes;
       g.list.forEach((b, i) => {
-        g.pop[i] += ((b.off > 0 ? 0 : 1) - g.pop[i]) * (1 - Math.exp(-dt * (b.off > 0 ? 40 : 7)));
-        const s = g.scale * g.pop[i];
-        o.position.set(b.x, b.y + (box ? 0.55 : 0.35) + Math.sin(this.t * 2.6 + b.id) * 0.13, b.z); o.rotation.set(box ? 0.12 * Math.sin(this.t * 1.7 + b.id) : 0, this.t * (box ? 1.5 : 2.8) + b.id * 0.5, box ? 0.1 : 0); o.scale.setScalar(Math.max(0.0001, s)); o.updateMatrix();
-        for (const m of g.ms) m.setMatrixAt(i, o.matrix);
+        g.pop[i] += ((b.off > 0 ? 0 : 1) - g.pop[i]) * (b.off > 0 ? hide : show);
       });
-      for (const m of g.ms) m.instanceMatrix.needsUpdate = true;
+      if (!this.sight) this.drawPickups(g);
+    }
+  }
+
+  drawPickups(g, shadow, player) {
+    const o = this.o3, box = g === this.boxes;
+    let count = g.list.length;
+    if (g.bounds) {
+      if (g.ms !== g.views[player]) {
+        for (const m of g.ms) m.visible = false;
+        g.ms = g.views[player];
+        for (const m of g.ms) m.visible = true;
+      }
+      // One contiguous upload per view. The sun draws just the prefix.
+      let front = 0, back = count;
+      for (let i = 0; i < g.bounds.length; i++) {
+        if (shadow.intersectsSphere(g.bounds[i])) g.order[front++] = i;
+        else if (this.sight.intersectsSphere(g.bounds[i])) g.order[--back] = i;
+      }
+      g.casters = front;
+      g.count = count = front + g.list.length - back;
+      g.order.copyWithin(front, back);
+    }
+    for (let j = 0; j < count; j++) {
+      const i = g.order ? g.order[j] : j, b = g.list[i];
+      o.position.set(b.x, b.y + (box ? 0.55 : 0.35) + Math.sin(this.t * 2.6 + b.id) * 0.13, b.z);
+      o.rotation.set(box ? 0.12 * Math.sin(this.t * 1.7 + b.id) : 0, this.t * (box ? 1.5 : 2.8) + b.id * 0.5, box ? 0.1 : 0);
+      o.scale.setScalar(Math.max(0.0001, g.scale * g.pop[i]));
+      o.updateMatrix();
+      for (const m of g.ms) m.setMatrixAt(j, o.matrix);
+    }
+    for (const m of g.ms) {
+      m.count = count;
+      m.instanceMatrix.needsUpdate = true;
     }
   }
 
@@ -265,7 +337,14 @@ export class RaceView {
     for (const c of this.birds) this.bird(c, dt, alpha);
     this.updatePickups(dt);
     for (const h of this.hoops) h.mesh.rotation.z = this.t * 0.78 + h.bit;
-    for (const h of this.hz) h.up?.(dt);
+    for (const h of this.hz) {
+      // Build every rig and its warning disc during the initial shader warmup.
+      if (this.sight && h.bounds && h.pending !== undefined) h.pending = true;
+      else {
+        h.up?.(dt);
+        if (h.bounds) h.pending = false;
+      }
+    }
     for (const v of this.items.values()) {
       const { x, g } = v; v.t += dt; g.position.set(x.x, x.y, x.z);
       if (x.t === 'fried') { const k = 1 + 0.5 * Math.exp(-v.t * 7) * Math.cos(v.t * 24), y = Math.max(0, 1 - v.t * 5); g.scale.set(k * (1 - y), 1 + y, k * (1 - y)); g.position.y += 0.06 + y; }
@@ -321,7 +400,36 @@ export class RaceView {
   }
 
   /** Swap detail levels for the camera that is about to draw. */
-  lod(cam, n = 1) { const far = (n > 1 ? 9 : 17) ** 2 * (this.opts.quality === 'low' ? 0.3 : 1); for (const c of this.birds) { const d = c.root.position.distanceToSquared(cam.position); c.setLod(d < far); } }
+  lod(cam, n = 1, player = 0) {
+    const far = (n > 1 ? 9 : 17) ** 2 * (this.opts.quality === 'low' ? 0.3 : 1);
+    for (const c of this.birds) c.setLod(c.root.position.distanceToSquared(cam.position) < far);
+    if (!this.sight) return;
+    // World.focus has positioned the sun for this particular split-screen view.
+    cam.updateMatrixWorld();
+    this.sight.setFromProjectionMatrix(this.clip.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    const sun = this.world.sun;
+    sun.shadow.updateMatrices(sun);
+    const shadow = sun.shadow.getFrustum();
+    // The first viewport updates the scene graph. Only the sky, sunlight
+    // (in World.focus) and newly visible hazards change between cameras.
+    this.scene.matrixWorldAutoUpdate = player === 0;
+    if (player) this.world.sky.updateMatrixWorld();
+    if (this.boxes) this.drawPickups(this.boxes, shadow, player);
+    if (this.corn) this.drawPickups(this.corn, shadow, player);
+    // These rigs read absolute race time, so re-entry needs no catch-up.
+    // Pose at most once, even if several players see the same hazard.
+    for (const actor of this.hz) if (actor.bounds) {
+      actor.g.visible = this.sight.intersectsSphere(actor.bounds) || shadow.intersectsSphere(actor.bounds);
+      if (actor.g.visible && actor.pending) {
+        actor.up();
+        if (player) {
+          actor.g.updateMatrixWorld();
+          actor.h.disc?.updateMatrixWorld();
+        }
+        actor.pending = false;
+      }
+    }
+  }
 
   dispose() { this.off?.(); for (const c of this.birds) c.dispose(); }
 }

@@ -23,7 +23,7 @@ export default {
     { t: 'mud', path: 2, at: 1, ds: -4, len: 62, w: 3.6 },
     { t: 'mud', at: 9, ds: 8, len: 11, d: 3.4, w: 3, round: true }, { t: 'mud', at: 11, ds: 6, len: 12, d: -3, w: 3.2, round: true },
     { t: 'boost', at: 7, ds: 14, d: 0, w: 3 },
-    { t: 'ramp', at: 12, ds: 9, len: 12, w: 7.6, h: 2.4 },
+    { t: 'ramp', at: 12, ds: 9, len: 12, w: 7.6, h: 2.4, boost: true },
     { t: 'boost', at: 15, ds: 6, d: 3.6 }, { t: 'boost', at: 20, ds: 14, d: -2 },
   ],
   boxes: [{ at: 1, ds: 18 }, { at: 5, ds: 14, n: 4 }, { at: 8, ds: 6 }, { at: 14, ds: 18, n: 4 }, { at: 19, ds: 8 }, { path: 1, at: 4, ds: 4, n: 2 }, { path: 2, at: 3, ds: 0, n: 2 }],

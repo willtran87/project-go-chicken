@@ -166,9 +166,8 @@ export class Race {
     for (const r of this.racers) {
       if (r.human !== null && !r.done) { r.speedMul = 1; continue; }
       const gap = r.total - lead, sk = this.cls.skill;
-      // Platinum has no drift boosts. Give learners room to recover and
-      // keep experienced pilots competitive on the shortest racing line.
-      const base = (this.platinum ? 0.85 + 0.06 * sk : 0.89) + (r.i % 4) * 0.006;
+      // Leave recovery room on Chick and keep the pack close on Rooster.
+      const base = (this.platinum ? 0.85 + 0.06 * sk : 0.86 + 0.05 * sk) + (r.i % 4) * 0.006;
       r.speedMul = base - clamp(gap / 260, 0, 0.085 * (1.2 - sk * 0.6)) + clamp(-gap / 420, 0, 0.075);
     }
   }
@@ -208,8 +207,16 @@ export class Race {
       if (b.off > 0 || b.path !== r.path || Math.abs(b.x - r.x) > 2 || Math.abs(b.z - r.z) > 2) continue;
       const box = b.kind === 'box', R = box ? 1.75 : 1.45;
       if ((b.x - r.x) ** 2 + (b.z - r.z) ** 2 > R * R || Math.abs(b.y - r.y) > (box ? 2.6 : 2.2)) continue;
-      if (box) { b.off = 4; this.emit('box', { r, b }); if (!r.item && r.roll <= 0) { r.nextItem = this.draw(r); r.roll = 1.5; } }
-      else { b.off = 14; r.kernels = Math.min(10, r.kernels + 1); r.v = Math.min(r.v + 0.8, r.top * this.pace * 1.35); this.emit('corn', { r, b }); }
+      if (box) {
+        if (r.item || r.roll > 0) continue;
+        b.off = 4; r.nextItem = this.draw(r); r.roll = 1.5;
+        this.emit('box', { r, b });
+      } else {
+        b.off = 14; r.kernels = Math.min(10, r.kernels + 1);
+        const cap = r.top * this.pace * 1.35;
+        if (r.v < cap) r.v = Math.min(r.v + 0.8, cap);
+        this.emit('corn', { r, b });
+      }
     }
   }
 
@@ -394,7 +401,13 @@ export class Race {
         }
         const R = h.r + r.rad * 0.8;
         if (dx * dx + dz * dz > R * R || r.y > h.y + (h.tall ?? 3)) continue;
-        if (h.t === 'hurdle') { if (r.y < h.y + 1.05 && !(h.down > this.time)) { h.down = this.time + 6; if (r.golden <= 0 && r.boostT <= 0) r.stumble(0.5); this.emit('hurdle', { r, h }); } }
+        if (h.t === 'hurdle') {
+          // Test at the bar itself. Its width across the lane isn't its depth.
+          if (h.down > this.time || r.path !== h.path || Math.abs(r.s - h.s) > 0.9 || r.y >= h.y + h.height) continue;
+          h.down = this.time + 6;
+          if (r.golden <= 0 && r.boostT <= 0) r.stumble(0.5);
+          this.emit('hurdle', { r, h });
+        }
         else if (h.t === 'stomp') r.hit('squash', h);
         else if (h.t === 'jet') r.hit('roast', h, 0.8);
         else if (h.t === 'post') { const q = Math.hypot(dx, dz) || 1, into = -(Math.sin(r.dir) * dx + Math.cos(r.dir) * dz) / q * r.v; r.x = h.x + (dx / q) * R; r.z = h.z + (dz / q) * R; if (into > 2) { r.kx += (dx / q) * into * 0.8; r.kz += (dz / q) * into * 0.8; r.v *= 0.72; if (r.wallT <= 0) { r.wallT = 0.3; r.emit('wall', { into }); } } }
@@ -410,7 +423,8 @@ export class Race {
       if (h.prize || (h.t === 'chase' && !h.on) || h.path !== p || h.t === 'sails' || h.t === 'roll') continue;
       const ahead = p.delta(h.s, r.s);
       if (ahead < 0 || ahead > far) continue;
-      out.push({ ahead, d: h.d, r: h.t === 'hurdle' ? 3 : h.r, hop: h.t === 'hurdle' && !(h.down > this.time), block: h.t === 'cross' });
+      if (h.t === 'hurdle' && h.down > this.time) continue;
+      out.push({ ahead, d: h.d, r: h.t === 'hurdle' ? 3 : h.r, hop: h.t === 'hurdle', block: h.t === 'cross' });
     }
     for (const x of this.things) if (x.path === p && x.t === 'fried') { const ahead = p.delta(x.s, r.s); if (ahead > 0 && ahead < far) out.push({ ahead, d: x.d, r: x.r }); }
     return out;

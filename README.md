@@ -85,6 +85,7 @@ These are the usual controls. To change them, choose Settings, then Controls, fr
 - **Slide:** hop while turning and keep holding. Sparks go blue, orange, then pink. Let go for a boost, bigger for each colour. Steer against the slide to hold a wider line.
 - **Flap:** hold hop in the air to glide.
 - **Trick:** tap hop as you leave a ramp.
+- **Hurdles.** Tap hop just before a standing bar in the Cluckosseum for a higher jump.
 - **Slipstream:** run close behind another bird.
 - **Flying start:** press run just before GO. Too early and you will fluster.
 
@@ -156,6 +157,7 @@ npm run audio      # rebuild all sound (needs uv and ffmpeg)
 
 ```
 npm test                         # signature moves, course rewards and full AI races on every course in every class
+node tools/balance-road.mjs      # compare racing lines, items and slides in the first three cups, optionally pass course IDs
 node tools/balance-platinum.mjs   # compare three scripted driving strategies in each class, optionally pass course IDs
 npx playwright install chromium  # once, for the two below
 npm run dev                      # leave running, then in a second terminal:

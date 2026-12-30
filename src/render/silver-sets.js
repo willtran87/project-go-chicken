@@ -68,7 +68,7 @@ function golf({ w, spot, floor, reserve, lots, sign, panel, box, ball, rock, con
       ball(g, leaves, 0, 5.65, 0, 4.45, 4.55 + a * 3, 4.35, 0, i * 1.23);
       box(g, '#9f5136', 0, 0.67, 2.15, 7.1, 1.52, 2.21);
       box(g, '#ffbd74', 0, 1.3, 2.15, 7.36, 0.35, 2.36);
-      for (let j = -2; j <= 2; j++) ball(g, j % 2 ? '#fff19d' : '#ff6893', j * 1.32, 1.76, 2.38, 0.79);
+      for (let j = -2; j <= 2; j++) rock(g, j % 2 ? '#fff19d' : '#ff6893', j * 1.32, 1.76, 2.38, 0.8, 0.82, 0.8, j * 0.65);
     }
   });
   lots(58, 42, 14, (g, s, i) => {

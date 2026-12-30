@@ -1,8 +1,9 @@
 // Exercise course-specific rules without a browser. The full-field test is test-sim.mjs.
 import assert from 'node:assert/strict';
-import { Raycaster, Vector3 } from 'three';
+import { Matrix4, Raycaster, Vector3 } from 'three';
 import { tourHazard } from '../src/render/tour-actors.js';
 import { Race } from '../src/race/race.js';
+import { CAST } from '../src/race/racer.js';
 import { Track } from '../src/race/path.js';
 import { CUPS, TRACKS } from '../src/tracks/index.js';
 
@@ -113,8 +114,80 @@ for (const id of ['park', 'pirate', 'express']) {
     assert.equal(r.mail, true);
     r.onZone(race.track.zones.find((z) => z.delivery));
     assert.equal(r.mail, false);
-    assert.ok(r.boostT > 1.8);
+    assert.ok(r.boostT > 2.5);
   }
+}
+
+// A fox crossing the pack spends several ticks inside a bystander. One
+// glancing hit should leave it free to reach the actual leader.
+{
+  const race = new Race(new Track(TRACKS[0]), {
+    entries: [{ id: 'ace' }, { id: 'cotton' }, { id: 'pip' }],
+  });
+  const [leader, middle, owner] = race.racers;
+  leader.place(34, 0);
+  middle.place(20, 0);
+  owner.place(15, 0);
+  middle.kernels = leader.kernels = 8;
+  race.spawn(owner, 'fox', { yaw: owner.dir, off: 3, v: 52, life: 26, r: 1.7, target: leader });
+  for (let f = 0; f < 80; f++) race.updateThings(tick);
+  assert.equal(middle.stat.hits, 1);
+  assert.equal(middle.kernels, 7);
+  assert.equal(leader.stat.hits, 1);
+  assert.equal(leader.kernels, 5);
+  assert.ok(middle.stateLen < leader.stateLen);
+  assert.equal(owner.stat.hits, 0);
+}
+
+// Leave boxes available to the next racer, and never brake on a corn pickup.
+{
+  const { race, r } = start('farm');
+  const [first, next] = race.targets.filter(b => b.kind === 'box');
+  r.place(first.s, first.d);
+  r.item = 'pepper';
+  race.pickups(r);
+  assert.equal(first.off, 0);
+  r.item = null;
+  race.pickups(r);
+  assert.ok(first.off > 0 && r.roll > 0);
+  r.place(next.s, next.d);
+  race.pickups(r);
+  assert.equal(next.off, 0);
+  const corn = race.targets.find(b => b.kind === 'corn');
+  r.place(corn.s, corn.d);
+  r.v = 1.42 * r.top;
+  race.pickups(r);
+  assert.ok(corn.off > 0);
+  assert.equal(r.v, 1.42 * r.top);
+}
+
+// On the first course, every bird should clear the main pond at Chick pace
+// without an item, a trick or knowing how to flap.
+{
+  const track = new Track(TRACKS.find(t => t.id === 'farm'));
+  const ramp = track.zones.find(z => z.t === 'ramp' && z.path === track.main);
+  for (const { id } of CAST) for (const d of [-4, 0, 4]) {
+    const race = new Race(track, { entries: [{ id, human: 0 }], cls: 'chick' });
+    race.phase = 'race';
+    const [r] = race.racers;
+    r.place(ramp.s0 - 1, d);
+    r.total = r.s;
+    r.v = r.top * race.pace;
+    for (let f = 0; f < 180; f++) run(race);
+    assert.ok(r.grounded && !r.busy && r.s > track.main.sAt(14), id + ' pond landing at ' + d);
+  }
+}
+
+for (const cls of ['chick', 'hen', 'rooster']) for (const hop of [false, true]) {
+  const { race, r } = start('stadium', cls);
+  const bar = race.hazards.find(h => h.t === 'hurdle');
+  r.v = r.top * race.pace;
+  r.place(bar.s - 0.3 * r.v, bar.d);
+  r.total = r.s;
+  race.step(tick, [{ go: 1, steer: 0, hopP: hop }]);
+  for (let f = 0; f < 60; f++) run(race);
+  assert.ok(r.s > bar.s + 1);
+  assert.equal(bar.down > race.time, !hop, cls + ' hurdle');
 }
 
 // Finishers are still moving for the camera while other players race.
@@ -147,6 +220,25 @@ for (const id of ['park', 'pirate', 'express']) {
   assert.ok(!winner.estimated && next.estimated && last.estimated);
 }
 
+// Check the animated vertices, including each instanced part, against the
+// fixed volume used to skip an entire Kraken or mail hoist between views.
+function checkBounds(actor, label) {
+  const world = new Matrix4(), vertex = new Vector3();
+  actor.g.traverse(mesh => {
+    if (!mesh.isMesh) return;
+    const positions = mesh.geometry.attributes.position;
+    for (let i = 0; i < (mesh.isInstancedMesh ? mesh.count : 1); i++) {
+      if (mesh.isInstancedMesh) mesh.getMatrixAt(i, world);
+      else world.identity();
+      world.premultiply(mesh.matrixWorld);
+      for (let j = 0; j < positions.count; j++) {
+        vertex.fromBufferAttribute(positions, j).applyMatrix4(world);
+        if (!actor.bounds.containsPoint(vertex)) assert.fail(label + ' escaped its visibility bounds');
+      }
+    }
+  });
+}
+
 // Sweep both the original and tour hazards through a full period, including off-axis travel.
 // Use the actual rendered meshes for the slams, not just their hit boxes.
 for (const def of TRACKS) {
@@ -167,7 +259,7 @@ for (const def of TRACKS) {
     }
   }
   for (const h of race.hazards) {
-    const actor = h.t === 'stomp' && tourHazard(h, view);
+    const actor = (h.t === 'stomp' || h.kind === 'mail') && tourHazard(h, view);
     const probe = new Raycaster(new Vector3(h.x, h.y - 1, h.z), new Vector3(0, 1, 0), 0, 30);
     const label = def.id + ' ' + h.kind + ' at ' + h.at;
     for (let step = 0; step < 100; step++) {
@@ -176,6 +268,9 @@ for (const def of TRACKS) {
       if (actor) {
         actor.up();
         actor.g.updateMatrixWorld(true);
+        if (actor.bounds) checkBounds(actor, label);
+      }
+      if (actor && h.t === 'stomp') {
         const height = probe.intersectObject(actor.g, true)[0]?.distance - 1;
         assert.ok(Number.isFinite(height), label + ' lost its strike position');
         if (h.lift === 0) assert.ok(Math.abs(height) < 0.2, label + ' missed the road');

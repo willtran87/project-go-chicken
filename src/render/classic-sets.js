@@ -288,7 +288,7 @@ export function millDetails(mill) {
 // Wall-mounted shelves behind the table. The preserves, plates and pans
 // share their geometry across the entire room, including the stove wall.
 function pantry(w, k) {
-  const root = group(w.statics), { box, tube, ball } = k;
+  const root = group(w.statics), { box, tube, bead } = k;
   const wood = '#9c5135', cherry = '#bd353d', china = '#ffebcd', jade = '#20767b';
   const glaze = [cherry, jade, '#ec9f31', '#443559'];
   for (const [x, z, angle, count] of [[431, 0, -PI/2, 5], [102, -329, 0, 5], [-87, 329, PI, 2], [310, 329, PI, 2]]) {
@@ -312,9 +312,9 @@ function pantry(w, k) {
           const h = 17 + (i - j + 2) % 4 * 4;
           tube(a, color, 0, h / 2, 0, 10, h, 10);
           tube(a, china, 0, h * 0.5, 0, 10.17, h * 0.42, 10.17);
-          ball(a, color, 0, h * 0.5, 10.1, 3.7, 3.7, 0.65);
+          bead(a, color, 0, h * 0.5, 10.1, 3.7, 3.7, 0.65);
           tube(a, '#803934', 0, h, 0, 10.8, 3.5, 10.8);
-          ball(a, gold, 0, h + 3, 0, 2.9, 2.2, 2.9);
+          bead(a, gold, 0, h + 3, 0, 2.9, 2.2, 2.9);
         }
       }
       if (i % 2) {

@@ -133,7 +133,7 @@ function museum(k) {
   }
 }
 
-function pirate({ w, M, reserve, junction, spot, sign, every, lots, batch, box, tube, ball, pole }) {
+function pirate({ w, M, reserve, junction, spot, sign, every, lots, batch, box, tube, ball, bead, pole }) {
   sign(1, 'BLACK BEAK BAY', '#702a27', -22);
   const shipwood = hull(), canvas = sail(), boards = planks('#a85a32', '#50242c', 9);
   const sea = '#3e1f29';
@@ -208,7 +208,7 @@ function pirate({ w, M, reserve, junction, spot, sign, every, lots, batch, box, 
         tube(p, '#9f5427', 0, 8, 0, 1.2, 16, 1.2);
         for (let m = 0; m < 7; m++) {
           const leaf = group(p, 0, 16, 0, (m * TAU) / 7);
-          ball(leaf, m % 2 ? '#419938' : '#85d53a', 0, 1, 5, 2.6, 1, 7, 0.32);
+          bead(leaf, m % 2 ? '#419938' : '#85d53a', 0, 1, 5, 2.6, 1, 7, 0.32);
         }
       }
     }

@@ -866,6 +866,8 @@ export class PlatinumWorld {
     const inTunnel = (s) => tunnels.some(([start, end]) => s > start - 5 && s < end + 5);
     // Extrude the enamel playfield and both guide rails on the same banked curve.
     const windows = city();
+    // Tiny skyline windows only need the regular mip levels at racing distance.
+    windows.map.anisotropy = 1;
     const enamel = paint(768, 1024, (c) => {
       const shade = c.createLinearGradient(0, 0, 768, 0);
       shade.addColorStop(0, '#321544');
@@ -982,7 +984,7 @@ export class PlatinumWorld {
           const building = group(g, tower.x, tower.y, tower.z, tower.yaw);
           K.box(building, windows, 0, -22, 0, 13, h * 2, 15);
           K.box(building, ink, 0, h - 21, 0, 8, 3, 8);
-          K.box(building, s%3 ? cyan : pink, 0, h - 19.2, 0, 7, 0.72, 7);
+          K.box(building, s % 3 ? cyan : pink, 0, h - 19.2, 0, 7, 0.72, 7);
           for (let i = 0; i < 6; i++)
             K.box(building, i % 3 ? (s < 390 ? pink : s < 790 ? cyan : yellow) : cream, 0, h - 24 - 3 * i, 0, 13.35, 0.48, 15.33);
         }

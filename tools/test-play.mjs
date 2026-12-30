@@ -58,7 +58,14 @@ const flows = {
         });
         g.ok(checked, 'the lap counter, split and final lap cue follow the course');
       }
-      await g.finish(); await g.until("game.state === 'results'", `race ${i + 1} gives results`); await g.p.waitForTimeout(900); g.ok((await g.p.locator('.table .r').count()) === 8, 'eight rows in the results'); await g.key('Enter', 900); g.ok(/standings|After race/i.test(await g.p.locator('.side h1').innerText()), 'standings follow'); await g.key('Enter', 900);
+      await g.finish();
+      // The two menus share a game state. Each ignores Enter until its own
+      // timer expires, which can take longer when several cups run at once.
+      await g.until("game.state === 'results' && game.fresh <= 0 && document.querySelector('[data-k=next]')", `race ${i + 1} gives results`);
+      g.ok((await g.p.locator('.table .r').count()) === 8, 'eight rows in the results');
+      await g.key('Enter');
+      await g.until("game.fresh <= 0 && document.querySelector('[data-k=go]') && /standings|After race/i.test(document.querySelector('.side h1')?.innerText)", 'standings follow');
+      await g.key('Enter', 900);
       if (n === 'platinum') {
         await g.until("game.state === 'handoff'", 'the birds appear in the handoff');
         g.ok(await g.ev("game.session.view.birds.every(b => b.root.visible && b.gear)"), 'all eight suited birds in the scene');
@@ -201,6 +208,48 @@ const flows = {
     g.ok(count > 1000 && triangles === count * 2, count + ' spectators on instanced cards');
     g.ok(anchored, 'every spectator has a contact shadow at the same seat');
     g.ok(atlas && designs === 12, 'all twelve fan designs are present in split screen');
+    await g.done();
+  },
+  async visibility(n) {
+    const g = new Player(n, await page());
+    await g.open('?test&skip');
+    for (const id of ['pirate', 'express']) {
+      const result = await g.p.evaluate(async id => {
+        game.endRace();
+        await race(id, { players: 4, skip: 8 });
+        const v = s.view, a = v.hz.find(o => o.bounds), views = s.views(0);
+        // First player is far away. The second and third see the same rig.
+        // The last player looks away from it but still needs its shadow.
+        const original = a.up, draws = [];
+        let poses = 0;
+        a.up = () => { poses++; original(); };
+        v.update(1 / 60);
+        for (let i = 0; i < views.length; i++) {
+          const view = views[i], cam = view.camera, focus = v.cams[i].r.view.root.position;
+          focus.copy(a.bounds.center);
+          if (i === 0) focus.x += 2000;
+          cam.position.copy(focus);
+          cam.position.z += 60;
+          cam.lookAt(focus.x, focus.y, i === 3 ? focus.z + 100 : focus.z);
+          cam.updateProjectionMatrix();
+          view.before();
+          draws.push(a.g.visible);
+          for (const batch of [v.boxes, v.corn]) {
+            const sun = s.world.sun.shadow.getFrustum();
+            const visible = batch.bounds.filter(b => sun.intersectsSphere(b) || v.sight.intersectsSphere(b));
+            const casters = batch.bounds.filter(b => sun.intersectsSphere(b));
+            if (batch.count !== visible.length || batch.casters !== casters.length) throw Error('pickup count');
+            if (new Set(batch.order.slice(0, batch.count)).size !== batch.count) throw Error('duplicate pickup');
+            for (let j = 0; j < batch.count; j++) {
+              const b = batch.bounds[batch.order[j]];
+              if (!(j < batch.casters ? sun : v.sight).intersectsSphere(b)) throw Error('pickup visibility');
+            }
+          }
+        }
+        return { draws, poses };
+      }, id);
+      g.ok(result.draws.join() === 'false,true,true,true' && result.poses === 1, id + ' prepares one pose across four cameras and keeps shadow casters');
+    }
     await g.done();
   },
   async galleries(n) {

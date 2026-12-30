@@ -122,7 +122,7 @@ export class RaceSession {
           for (const h of view.hoops) h.mesh.visible = !(r.hoops & h.bit);
           for (const { h, g } of view.hz) if (h.prize) g.visible = h.taken?.[r.i] !== r.lap;
           view.prepare?.(c.cam, r);
-          world.focus(c.cam, r.view.root.position); view.lod(c.cam, n);
+          world.focus(c.cam, r.view.root.position); view.lod(c.cam, n, i);
         },
       };
     });
