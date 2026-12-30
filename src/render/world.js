@@ -13,7 +13,11 @@ export class World {
   static async create(track, renderer, quality = 'high') {
     const theme = THEMES[track.def.theme], w = new World(track, theme, quality);
     const tex = {};
-    await Promise.all([loadProps('items', ...theme.props), theme.spectators && loadTexture('crowd').then((t) => (w.crowdMap = t)), ...theme.textures.flatMap((n) => [loadTexture(n).then((t) => (tex[n] = t)), loadTexture(n + '_n', false).then((t) => (tex[n + '_n'] = t))])]);
+    await Promise.all([
+      loadProps('items', ...theme.props),
+      theme.spectators && loadTexture('crowd').then((t) => (w.crowdMap = t)),
+      ...theme.textures.flatMap((n) => [loadTexture(n).then((t) => (tex[n] = t)), loadTexture(n + '_n', false).then((t) => (tex[n + '_n'] = t))]),
+    ]);
     w.build(tex, renderer);
     return w;
   }
@@ -146,7 +150,9 @@ export class World {
     if (theme.rim) { const r = new THREE.DirectionalLight(theme.rim.color, theme.rim.power); r.position.set(...theme.rim.dir); scene.add(r); }
     scene.fog = new THREE.FogExp2(theme.fog[0], theme.fog[1]);
     this.sky = new THREE.Mesh(new THREE.SphereGeometry(900, 40, 24), skyMaterial({ ...theme.sky, sun: sunDir }));
-    this.sky.frustumCulled = false; this.sky.renderOrder = -1;
+    // Fill the far plane after opaque scenery. Early depth rejection skips
+    // the procedural clouds and stars behind buildings, terrain and stands.
+    this.sky.frustumCulled = false; this.sky.renderOrder = 100;
     const env = new THREE.Scene(); env.add(new THREE.Mesh(this.sky.geometry, skyMaterial({ ...theme.sky, sun: sunDir, sunPower: 5, stars: 0 })));
     const pm = new THREE.PMREMGenerator(renderer); this.envRT = pm.fromScene(env, 0.02, 1, 2000); pm.dispose();
     scene.environment = this.envRT.texture; scene.environmentIntensity = theme.env ?? 0.6;

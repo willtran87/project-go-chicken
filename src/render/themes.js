@@ -1,3 +1,4 @@
+import { barnDetails, kitchenLabels, forestDetails, stadiumDetails } from './classic-sets.js';
 import { CHEF_LANE } from './classic-actors.js';
 import * as THREE from 'three';
 import { tourThemes } from './tour-themes.js';
@@ -82,7 +83,7 @@ const farm = {
     gantry(w);
     const M = w.track.main, B = w.beside(4, 36, 0), block = (x, z, hx, hz, yaw) => w.taken.push({ x, z, hx, hz, c: Math.cos(yaw), n: Math.sin(yaw) });
     const G = w.beside(17, -7.4, 0); block(G.x, G.z, 15.5, 9.5, G.yaw); block(B.x, B.z, 16, 22, B.yaw);
-    const barn = makeProp('barn'); barn.position.set(B.x, B.y - 0.15, B.z); barn.rotation.y = B.yaw; w.scene.add(barn);
+    const barn = makeProp('barn'); barn.position.set(B.x, B.y - 0.15, B.z); barn.rotation.y = B.yaw; w.scene.add(barn); barnDetails(barn);
     for (const f of [-13, 0, 13]) w.glow(B.x + Math.sin(B.yaw) * f, B.y + 11.2, B.z + Math.cos(B.yaw) * f, '#ffb35c', 9, B.y + 0.1, 1.1);
     const at = (k, ds, d, name, o = {}) => { const q = w.beside(k, ds, d), sg = Math.sign(d); return w.site(name, q.x, q.z, { yaw: q.yaw + (o.turn ?? 0), out: Math.atan2(-q.tz * sg, q.tx * sg), ...o }); };
     at(19, 4, -31, 'silo', { dy: -1 }); at(19, 20, -34, 'silo', { dy: -1, s: 0.84 });
@@ -191,6 +192,7 @@ const kitchen = {
     for (let s = 4; s < S.len; s += 5.2) { const m = S.metaAt(s); if (!m.bridge || m.gap) continue; const q = S.pos(s, 0), H = q.y - 1.5 + 0.1; if (H < 0.9 || w.near(q.x, q.z).e > 0) continue; for (const d of [-1.9, 1.9]) { const e = S.pos(s, d), n2 = Math.max(1, Math.round(H / 2)); for (let i = 0; i < n2; i++) w.put('sugar', e.x, e.z, { y: -0.1 + (i * H) / n2, yaw: q.yaw + Math.sin(i * 3 + s) * 0.14, sy: H / n2 / 2.2, s: 1 }); } }
     // crumbs of breakfast in whatever room is left
     for (let i = 0, t = 0; i < 44 && t < 400; t++) { const q = M.pos(w.rnd() * M.len, (w.rnd() < 0.5 ? -1 : 1) * rnd(w, 14, 46)), k = i % 6; if (Math.hypot(q.x - (c.x - 5), q.z - (c.z + 3)) < 23) continue; if (w.site(['sugar', 'sugar', 'orange', 'sugar', 'toast', 'donut'][k], q.x, q.z, { yaw: w.rnd() * 6, y: k === 4 ? 0.35 : -0.12, pitch: k === 4 ? 1.5 : 0, s: rnd(w, 0.8, 1.25), gap: 1.6, reach: 2 })) i++; }
+    kitchenLabels(w);
     w.waterY = 0;
   },
 };
@@ -219,7 +221,7 @@ const forest = {
   dress(w) {
     gantry(w);
     const M = w.track.main;
-    const L = w.beside(6, -10, 0), log = makeProp('log_tunnel'); log.position.set(L.x, L.y - 0.5, L.z); log.rotation.y = L.yaw; w.scene.add(log); w.taken.push({ x: L.x, z: L.z, hx: 14, hz: 19, c: Math.cos(L.yaw), n: Math.sin(L.yaw) });
+    const L = w.beside(6, -10, 0), log = makeProp('log_tunnel'); log.position.set(L.x, L.y - 0.5, L.z); log.rotation.y = L.yaw; w.scene.add(log); forestDetails(log); w.taken.push({ x: L.x, z: L.z, hx: 14, hz: 19, c: Math.cos(L.yaw), n: Math.sin(L.yaw) });
     for (const f of [-11, 0, 11]) w.glow(L.x + Math.sin(L.yaw) * f + 8, L.y + 9, L.z + Math.cos(L.yaw) * f, '#4fe8d0', 8, L.y + 0.1, 0.8);
     const lamp = (k, ds, side) => { const q = w.beside(k, ds, side * (M.val(M.w, M.sAt(k) + ds) + M.val(M.sh, M.sAt(k) + ds) + 1.9)), y = w.height(q.x, q.z), yaw = q.yaw + (side > 0 ? 0 : Math.PI), post = { x: q.x, z: q.z, hx: 0.7, hz: 0.7, c: 1, n: 0 }; if (!w.free(post, 0.6)) return; w.taken.push(post); w.put('lantern', q.x, q.z, { y, yaw, s: 1.35 });
       const lx = q.x + Math.cos(yaw) * 3.2, lz = q.z - Math.sin(yaw) * 3.2; w.glow(lx, y + 10.2, lz, '#ffa040', 13, q.y + 0.05, 1.35); };
@@ -295,6 +297,7 @@ const stadium = {
       w.glow(q.x + Math.sin(yaw) * 3, 57, q.z + Math.cos(yaw) * 3, '#fff0cf', 46, null, 0.9);
     }
     const s1 = makeProp('rooster_statue'); s1.position.set(36, -0.4, 52); s1.rotation.y = Math.PI; s1.scale.setScalar(1.5); w.scene.add(s1); w.glow(36, 26, 52, '#ffc860', 50, 0, 0.35);
+    stadiumDetails(w, s1);
     const tr = makeProp('trophy'); tr.scale.setScalar(4.5); tr.position.set(30, -0.4, -26); w.scene.add(tr); w.tick.push((dt) => { tr.rotation.y += dt * 0.5; });
     const sc = makeProp('bigscreen'); sc.position.set(38, 25.4, 77); sc.rotation.y = Math.PI; w.scene.add(sc);
     const show = canvas(1024, 540, (g) => { const v = g.createRadialGradient(512, 300, 60, 512, 270, 620); v.addColorStop(0, '#ff8a4a'); v.addColorStop(0.5, '#b8285e'); v.addColorStop(1, '#2c1450'); g.fillStyle = v; g.fillRect(0, 0, 1024, 540); g.save(); g.translate(512, 330); for (let i = 0; i < 20; i++) { g.rotate(Math.PI / 10); g.fillStyle = 'rgba(255,220,130,.13)'; g.beginPath(); g.moveTo(0, 0); g.lineTo(-50, -760); g.lineTo(50, -760); g.fill(); } g.restore(); const e = g.createRadialGradient(480, 320, 10, 512, 350, 150); e.addColorStop(0, '#fff6cf'); e.addColorStop(0.4, '#ffd044'); e.addColorStop(1, '#d9851a'); g.fillStyle = e; g.beginPath(); g.ellipse(512, 372, 96, 126, 0, 0, 7); g.fill(); g.textAlign = 'center'; g.font = '104px "Bowlby One", sans-serif'; g.lineJoin = 'round'; g.lineWidth = 22; g.strokeStyle = '#2c1450'; g.strokeText('GO CHICKEN!', 512, 168, 960); g.fillStyle = '#fff3dc'; g.fillText('GO CHICKEN!', 512, 168, 960); g.fillStyle = 'rgba(20,8,40,.22)'; for (let y = 0; y < 540; y += 6) g.fillRect(0, y, 1024, 2); });

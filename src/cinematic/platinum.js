@@ -154,15 +154,15 @@ export function handoff(session, champion) {
           root.rotation.set(0, drop * PI * 2, 0.32 * Math.sin(t * 6) * open);
         } else {
           // Each spectator gets a place in the arc behind the plunger.
-          const a = (i - 4) * 0.45;
-          root.position.set(6.2 * Math.sin(a), -1 + 0.16 * Math.sin(4 * t + i), -6.2 * Math.cos(a));
+          const a = (i - 4) * 0.39;
+          root.position.set(6.2 * Math.sin(a), (i === 4 ? 1.62 : -1) + 0.16 * Math.sin(4 * t + i), -6.2 * Math.cos(a));
           root.rotation.set(0, -a, 0);
         }
       } else if (reef) {
         // Swim through the opening in two rows. Send the row nearest the
         // shell first so the slower birds never pass through their neighbours.
         const dive = smooth(1.26 + (i < 4 ? 0.42 : 0) + (i % 4) * 0.07, 2.82 + (i < 4 ? 0.46 : 0), t);
-        const level = i < 4 ? 0.56 : 2.62;
+        const level = i < 4 ? 1.32 : 3.34;
         root.position.set(x, level + 0.19 * Math.sin(t * 3 + i), 4 + z - dive * 9);
         root.rotation.set(0.72, PI + 0.06 * x, 0);
       } else {
@@ -176,8 +176,8 @@ export function handoff(session, champion) {
       b.update(Math.min(dt, 1 / 30), { grounded: finale || (t < 1.14 && !reef), speed: 0, state: 'run', flap: t > 1 || reef, gawp: open });
     });
     view.fx.update(dt);
-    if (finale) cam.position.set(2 - 2 * drop, 802.8 + lift, 8 + drop * 2);
-    else if (reef) cam.position.set(5 * (1 - drop), 805, 16 - 10 * drop);
+    if (finale) cam.position.set(0.8 * (1 - drop), 802.8 + lift, 10);
+    else if (reef) cam.position.set(4 * (1 - drop), 804.1, 16 - 8 * drop);
     else cam.position.set(-2 + 4 * drop, 805 + down, 11.4);
     cam.lookAt(0, 800 + (finale ? lift + 1 : reef ? 2 : down + 0.79), reef ? -2 : 0);
     session.freeFx.flash = smooth(3.1, 3.6, t);
