@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { group, kit, sides, ink, cream, gold, TAU, PI, paint } from './tour-kit.js';
+import { group, kit, sides, ink, cream, gold, TAU, PI, paint, softenCloseup } from './tour-kit.js';
 import { airlock, balloon, city, lunarDeck, reefStone } from './landmark-finishes.js';
 import { badge, rivets, star } from './detail-art.js';
 import { release } from './assets.js';
@@ -137,13 +137,16 @@ export class PlatinumWorld {
       K.batch(a, o.kind);
       return { g, a, o };
     });
-    for (const o of P.obstacles) this.hazard(o);
+    // Share geometry, camera fade and shaders across all moving hazards on this course.
+    if (P.obstacles.length) {
+      const hazards = kit(true);
+      for (const o of P.obstacles) this.hazard(o, hazards);
+    }
     K.batch(this.decor, this.id, this.id === 'reef' ? 'volume' : true);
   }
 
-  hazard(o) {
-    const K = kit(true),
-      g = group(this.scene),
+  hazard(o, K) {
+    const g = group(this.scene),
       a = group(g),
       r = this.rand;
     a.scale.setScalar(o.size);
@@ -165,14 +168,14 @@ export class PlatinumWorld {
     } else if (o.kind === 'jelly') {
       K.ball(a, '#ff5196', 0, 0.31, 0, 1, 0.76, 1);
       for (let i = 0; i < 10; i++) {
-        const a0 = TAU*i/10;
-        K.ball(a, i%2 ? '#ffb3d4' : '#ffe698', 0.74*Math.cos(a0), 0.8, 0.74*Math.sin(a0), 0.085);
+        const angle = TAU * i / 10;
+        K.bead(a, i % 2 ? '#ffb3d4' : '#ffe698', 0.74 * Math.cos(angle), 0.8, 0.74 * Math.sin(angle), 0.085);
       }
-      for (const k of sides) K.ball(a, '#ffad9d', 0.5*k, 0.24, -0.84, 0.116, 0.056, 0.072);
+      for (const k of sides) K.bead(a, '#ffad9d', 0.5 * k, 0.24, -0.84, 0.116, 0.056, 0.072);
       K.tire(a, pink, 0, 0.11, 0, 0.83, 0.83, 0.44, PI / 2);
       for (let i = 0; i < 8; i++)
-        K.ball(a, '#f388f8', 0.6 * Math.sin((i * PI) / 4), -0.56, 0.6 * Math.cos((i * PI) / 4), 0.092, 0.54 + r() * 0.36, 0.092);
-      for (const k of sides) K.ball(a, ink, k * 0.29, 0.35, -0.92, 0.096, 0.14, 0.092);
+        K.bead(a, '#f388f8', 0.6 * Math.sin((i * PI) / 4), -0.56, 0.6 * Math.cos((i * PI) / 4), 0.092, 0.54 + r() * 0.36, 0.092);
+      for (const k of sides) K.bead(a, ink, k * 0.29, 0.35, -0.92, 0.096, 0.14, 0.092);
     } else {
       K.ball(a, cream, 0, 0, 0, 0.5);
       for (const k of sides)
@@ -469,7 +472,7 @@ export class PlatinumWorld {
       r = this.rand,
       L = this.track.len,
       g = this.decor;
-    this.envelope = balloon();
+    this.envelope = softenCloseup(balloon());
     const sea = group(g, 0, -L - 2.3, 0);
     K.box(sea, '#13afcb', 0, -5, 0, 5500, 10, 5500);
     for (let i = 0; i < 1200; i++)
