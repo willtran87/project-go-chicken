@@ -1,6 +1,6 @@
 # Go Chicken!
 
-Eight birds, twelve courses, three cups. A 3D arcade racer for one to four players on one screen. It runs in any browser with WebGL 2 and needs no server.
+Eight birds, sixteen courses, four cups. A 3D arcade racer for one to four players on one screen. It runs in any browser with WebGL 2 and needs no server.
 
 **[Play it in your browser](https://willtran87.github.io/project-go-chicken/)**
 
@@ -32,6 +32,19 @@ Eight birds, twelve courses, three cups. A 3D arcade racer for one to four playe
 | **Jurassic Peck.** Slip under the stomping feet. The tyrannosaur escapes on the last lap. | **Pirates of the Caribhen.** Dodge the kraken and find the chest on Treasure Pier to fill your corn meter. |
 | ![A farm animal in a tractor beam](public/shots/ufo.webp) | ![Side by side with a train](public/shots/express.webp) |
 | **Unidentified Frying Objects.** Catch a tractor beam and flap through the low-gravity hangar. | **The Midnight Eggspress.** Collect a letter on the Night Mail roof and carry it to the broken bridge for an extra burst of speed. |
+
+## Platinum Cup
+
+Take the long way down. The four races share the usual championship points and a series of short scenes between rounds. Press a key or tap to skip a scene.
+
+| | |
+|---|---|
+| ![Two chickens in spacesuits soaring past a ringed planet](public/shots/orbit.webp) | ![A chicken parachuting above a tropical island](public/shots/fall.webp) |
+| **One Small Flap.** Hop on the stripes for the upper route through the pink ring. Miss the launch and you can take the lower gold ring. Tap Hop in space for a jet burst on each crossing. | **Free-Range Fall.** Run to tuck. Hold Hop to spread your wings and steer against the wind. Below 115 m, tap Hop to deploy the chute. Leave room to slow down before landing in the moving nest. |
+| ![A chicken diving with a mask and air tanks](public/shots/reef.webp) | ![Eight pinballs racing to open the golden yolk](public/shots/multibawk.webp) |
+| **Clucklantis.** Hold Hop to dive and release it to float up. The fish turn first. Change depth as the tide reverses to earn a burst of speed. | **Multibawk!** Hold Hop on a paddle, steer the dotted line and release to launch. Nudge in flight. Turn all three bumpers into check marks, in any order, then shoot the yolk. Each player has a separate set of lights. |
+
+On Platinum courses the item eggs give peppers, shells, crows or golden eggs. Rings give corn and chain together for stronger boosts. Marigold can use Hard Corner for an immediate boost and Cotton gets a protected glide. Both work on the pinball table too.
 
 ## Ways to play
 

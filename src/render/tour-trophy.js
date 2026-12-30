@@ -6,9 +6,9 @@ import { makeProp } from './assets.js';
 export function trophyFor(cup) {
   if (cup === 'egg') return makeProp('trophy');
   const g = new T.Group(),
-    silver = cup === 'silver';
-  const metal = new T.MeshStandardMaterial({ color: silver ? '#e1f3ff' : '#ffb931', metalness: 0.68, roughness: 0.24 });
-  const trim = new T.MeshStandardMaterial({ color: silver ? '#1b8c9d' : '#902f40', roughness: 0.36 });
+    platinum = cup === 'platinum', silver = cup === 'silver' || platinum;
+  const metal = new T.MeshStandardMaterial({ color: platinum ? '#dbdeff' : silver ? '#e1f3ff' : '#ffb931', metalness: 0.68, roughness: 0.24 });
+  const trim = new T.MeshStandardMaterial({ color: platinum ? '#753bbc' : silver ? '#1b8c9d' : '#902f40', roughness: 0.36 });
   const add = (geo, mat, y) => {
     const m = new T.Mesh(geo, mat);
     m.position.y = y;
@@ -50,6 +50,26 @@ export function trophyFor(cup) {
     }
     geo.computeVertexNormals();
     add(geo, metal, 4.24);
+    if (platinum) {
+      metal.emissive.set('#525570');
+      const bulbs = new T.MeshStandardMaterial({ color: '#7afffe', emissive: '#18cdee' });
+      const orbit = new T.Group();
+      orbit.position.y = 4.32;
+      g.add(orbit);
+      const rim = new T.Mesh(new T.TorusGeometry(2.21, 0.067, 10, 48), bulbs);
+      rim.rotation.x = Math.PI / 2; orbit.add(rim);
+      for (let i = 0; i < 3; i++) {
+        const moon = new T.Mesh(new T.SphereGeometry(0.29 + i * 0.05, 20, 14), i === 1 ? bulbs : trim);
+        moon.position.set(2.21 * Math.sin(i * 2.094), 0, 2.21 * Math.cos(i * 2.094));
+        orbit.add(moon);
+      }
+      const handle = add(new T.CylinderGeometry(0.52, 0.48, 0.25, 24), trim, 6.54);
+      add(new T.CylinderGeometry(0.13, 0.13, 0.68), metal, 6.16);
+      g.userData.animate = (t) => {
+        orbit.rotation.set(0.34, t * 1.8, 0.26);
+        handle.position.y = 6.54 - Math.pow(Math.max(0, Math.sin(t * 3)), 6) * 0.26;
+      };
+    }
   } else {
     const shape = new T.Shape();
     shape.moveTo(0, 0);

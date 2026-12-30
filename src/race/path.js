@@ -140,7 +140,7 @@ export class Path {
 export class Track {
   constructor(def) {
     this.def = def;
-    this.main = new Path(def.main, true, def.floor);
+    this.main = new Path(def.main, !def.platinum, def.floor);
     this.main.id = 0;
     this.len = this.main.len;
     this.branches = (def.branches ?? []).map((b, i) => {

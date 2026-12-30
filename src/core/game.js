@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { handoff } from '../cinematic/platinum.js';
 import { Opening, stand } from '../cinematic/opening.js';
 import { clamp, lerp, smooth, wrapPi } from '../race/path.js';
 import { MOVES } from '../race/moves.js';
@@ -50,7 +51,7 @@ export class Game {
 
   toTitle() {
     this.state = 'title'; if (!this.film.done) this.film.skip(); this.film.now = null; this.audio.music('title', { fade: 1.2 }); this.audio.bed('birds', 0); this.audio.bed('crowd', 0);
-    this.menu(`<div class="layer title"><div class="menu">${[['cup', 'Championships', 'Three cups, twelve courses'], ['race', 'Single race', 'Pick a course and run'], ['trial', 'Time trial', 'Just you and your ghost'], ['help', 'How to run', 'Controls and tricks'], ['settings', 'Settings', 'Sound, picture, controls'], ['film', 'Opening film', 'Watch it again']].map(([k, a, b]) => `<button class="ticket" data-k="${k}">${a}<small>${b}</small></button>`).join('')}</div></div>`, {
+    this.menu(`<div class="layer title"><div class="menu">${[['cup', 'Championships', 'Four cups, sixteen courses'], ['race', 'Single race', 'Pick a course and run'], ['trial', 'Time trial', 'Just you and your ghost'], ['help', 'How to run', 'Controls and tricks'], ['settings', 'Settings', 'Sound, picture, controls'], ['film', 'Opening film', 'Watch it again']].map(([k, a, b]) => `<button class="ticket" data-k="${k}">${a}<small>${b}</small></button>`).join('')}</div></div>`, {
       cup: () => this.toPlayers('cup'), race: () => this.toPlayers('race'), trial: () => { this.mode = 'trial'; this.players = [{ dev: 'solo', bird: this.players[0].bird }]; this.toRoster(); }, help: () => this.help(), settings: () => this.options(), film: () => this.cover('', '', async () => { this.audio.music(null); this.begin(); }),
     });
   }
@@ -133,7 +134,7 @@ export class Game {
     const tabs = CUPS.map((c) => `<button class="ticket" data-k="${c.id}" aria-pressed="${c === selected}">${c.name} Cup</button>`).join('');
     const cards = tracks.map((t, i) => {
       const time = this.records[trial ? 'trial' : 'best']?.[t.id];
-      const label = trial ? 'Best' : t.sectors ? 'Best run' : 'Best lap';
+      const label = trial ? 'Best' : t.sectors || t.platinum ? 'Best run' : 'Best lap';
       const score = this.records.hoops?.[t.id] ?? 0;
       const badge = t.hoops ? `<span class="badge ${score === 3 ? 'full' : ''}">${score}/3 hoops</span>` : '';
       const tag = cup ? 'div' : 'button';
@@ -152,7 +153,7 @@ export class Game {
       if (cup) go(0);
       else this.screen.querySelectorAll('.classes .ticket').forEach((b) => b.classList.toggle('sel', b.dataset.k === k));
     };
-    const tip = selected === CUPS[0] ? '' : '<p class="hoop-tip">Thread all three gold hoops in one race for a gold badge and a longer boost.</p>';
+    const tip = selected.id === 'platinum' ? '<p class="hoop-tip">The long way down · Race from orbit to the ocean floor. Hop changes with each course.</p>' : selected === CUPS[0] ? '' : '<p class="hoop-tip">Thread all three gold hoops in one race for a gold badge and a longer boost.</p>';
     this.menu(`<div class="layer page dim tour"><header><h1 class="sign">${cup ? 'Pick a cup' : trial ? 'Race the clock' : 'Pick a course'}</h1></header><div class="mid"><nav>${tabs}</nav><div class="cards">${cards}</div>${tip}</div>${kinds}</div>`, act,
       { cancel: () => this.toRoster(), start: CUPS.length + (cup ? Object.keys(CLASSES).indexOf(this.cls) : 0) });
   }
@@ -174,13 +175,13 @@ export class Game {
       const s = this.session, V = s.view; if (trial) { for (const r of s.race.racers) { r.item = 'pepper3'; r.itemN = 3; } await this.loadGhost(track); }
       s.race.on((t, e) => this.raceEvent(t, e)); s.views(0); s.t = 0; s.update(0.001, []); await this.pipe.warm(s.world.scene, V.cams[0].cam); s.startRace(); V.cams.forEach((c) => c.update(0.001, c.r.view.p)); this.pipe.render(s.views(0), 0.001); s.stage = 'intro'; this.pipe.render(s.views(0), 0.001); s.t = 0;
       this.state = 'race'; this.paused = false; this.over = 0; this.audio.music(null); this.audio.music(track.music, { fade: 0.4 }); this.audio.bed('crowd', { stadium: 0.5, farm: 0.12, kitchen: 0.12, park: 0.32, snow: 0.1, golf: 0.14 }[track.id] ?? 0); this.audio.bed('birds', ['farm', 'golf', 'pirate'].includes(track.id) ? 0.3 : 0); this.audio.bed('night', ['forest', 'museum'].includes(track.id) ? 0.5 : 0);
-      this.show(`<div class="layer"><div class="intro"><div class="intro-meta">${this.tour?.name ?? CUPS[0].name} Cup &nbsp; / &nbsp; ${track.sectors ? 'Downhill' : track.laps + ' laps'}</div><h1>${track.name}</h1><p>${this.mode === 'cup' ? `Race ${this.cup.n + 1} of ${this.cup.tour.tracks.length}. ` : ''}${track.tag}</p></div></div>`);
+      this.show(`<div class="layer"><div class="intro"><div class="intro-meta">${this.tour?.name ?? CUPS[0].name} Cup &nbsp; / &nbsp; ${track.format ?? (track.sectors ? 'Downhill' : track.laps + ' laps')}</div><h1>${track.name}</h1><p>${this.mode === 'cup' ? `Race ${this.cup.n + 1} of ${this.cup.tour.tracks.length}. ` : ''}${track.tag}</p></div></div>`);
     });
   }
 
   hudUp() {
     const s = this.session, n = s.view.cams.length, rects = layout(n, this.settings.split === 'side'); this.show(''); this.huds = s.view.cams.map((c, i) => new Hud(this.hudLayer, s, i, rects[i], this.icons, n, () => this.moveKey(i)));
-    if (n > 2) { const h = n === 3 ? el('<div class="shared" style="left:50%;top:50%;width:50%;height:50%"></div>') : el('<div class="hub"></div>'); this.bigMap = mapSvg(s.race); this.huds[0].mapDots(this.bigMap, s.race); h.append(this.bigMap); this.hudLayer.append(h); }
+    if (n > 2 && !s.race.platinum) { const h = n === 3 ? el('<div class="shared" style="left:50%;top:50%;width:50%;height:50%"></div>') : el('<div class="hub"></div>'); this.bigMap = mapSvg(s.race); this.huds[0].mapDots(this.bigMap, s.race); h.append(this.bigMap); this.hudLayer.append(h); }
     s.view.hud = { event: (t, e) => this.huds?.forEach((h) => h.event(t, e)) };
   }
 
@@ -191,6 +192,7 @@ export class Game {
     if (r.done && t !== 'finish') return;
     if (t === 'hoop') { A.play('item', { v: 0.5 }); }
     if (t === 'lap') { A.play(e.last ? 'final' : 'lap', { v: 0.8 }); if (e.last) { A.duck(0.25, 1.1); if (this.players.length === 1) A.hurry(1.09); } if (!this.track.sectors) this.best(r.laps.at(-1)); }
+    else if (t === 'lamp') this.input.rumble(dev, 0.55, 0.8, 165);
     else if (t === 'itemready') A.play('item', { v: 0.7 }); else if (t === 'hit') { this.input.rumble(dev, 0.9, 0.6, 320); A.duck(0.5, 0.35); } else if (t === 'boost') this.input.rumble(dev, 0.25, 0.7, 180); else if (t === 'land' && e.impact > 9) this.input.rumble(dev, 0.5, 0.3, 90); else if (t === 'bump' || t === 'wall') this.input.rumble(dev, 0.4, 0.4, 90);
     else if (t === 'finish') {
       if (r.hoopCount > (this.records.hoops?.[this.track.id] ?? 0)) {
@@ -221,13 +223,13 @@ export class Game {
 
   // ------------------------------------------------------------ ghosts
   async loadGhost(track) { const g = load('ghost.' + track.id, null); this.ghost = null; if (!g || !CAST.some((x) => x.id === g.id) || !Array.isArray(g.d) || g.d.length % 5 || !g.d.every(Number.isFinite)) return; const c = await Character.create(CAST.find((x) => x.id === g.id), { rich: false, shadow: false, rim: '#9fe8ff', rimPower: 2.2 }); for (const m of Object.values(c.mats)) { m.transparent = true; m.opacity = 0.32; m.depthWrite = false; } this.session.world.scene.add(c.root); c.data = g.d; this.ghost = c; c.setLod(false); }
-  ghostStep(dt) { const g = this.ghost, R = this.session.race; if (!g) return; const k = Math.max(0, R.phase === 'race' ? R.time * GHOST_HZ : 0), i = Math.floor(k), f = k - i, d = g.data, n = d.length / 5; g.root.visible = i < n - 1; if (!g.root.visible) return; const a = i * 5, b = a + 5, q = d[a + 4], x = lerp(d[a], d[b], f), z = lerp(d[a + 2], d[b + 2], f), sp = Math.hypot(d[b] - d[a], d[b + 2] - d[a + 2]) * GHOST_HZ; g.root.position.set(x, lerp(d[a + 1], d[b + 1], f), z); g.root.rotation.y = d[a + 3] + wrapPi(d[b + 3] - d[a + 3]) * f; g.update(dt, { state: 'run', speed: sp, grounded: !(q & 1), drift: q & 2 ? 1 : q & 4 ? -1 : 0, boost: !!(q & 8), steer: 0 }); }
+  ghostStep(dt) { const g = this.ghost, R = this.session.race; if (!g) return; const k = Math.max(0, R.phase === 'race' ? R.time * GHOST_HZ : 0), i = Math.floor(k), f = k - i, d = g.data, n = d.length / 5; g.root.visible = i < n - 1; if (!g.root.visible) return; const a = i * 5, b = a + 5, q = d[a + 4], x = lerp(d[a], d[b], f), z = lerp(d[a + 2], d[b + 2], f), sp = Math.hypot(d[b] - d[a], d[b + 2] - d[a + 2]) * GHOST_HZ; g.root.position.set(x, lerp(d[a + 1], d[b + 1], f), z); g.root.rotation.y = d[a + 3] + wrapPi(d[b + 3] - d[a + 3]) * f; this.session.view.ghost?.(g,x,g.root.position.y,z,d[a+3]+wrapPi(d[b+3]-d[a+3])*f,q); g.update(dt, { state: 'run', speed: sp, grounded: !(q & 1), drift: q & 2 ? 1 : q & 4 ? -1 : 0, boost: !!(q & 8), steer: 0 }); }
 
   // ------------------------------------------------------------ afterwards
   results() {
     if (this.state !== 'race') return; this.state = 'results'; const s = this.session, R = s.race; R.finishAll(); this.hudLayer.style.display = 'none'; const trial = this.mode === 'trial', order = [...R.order]; let head = trial ? 'Your run' : 'Results', rows = '';
     const row = (r, i, extra, more = '') => `<div class="r ${r.human !== null ? 'me' : ''}" style="--pc:var(--p${r.human ?? 0});animation-delay:${i * 0.06}s"><b class="m${i + 1}">${i + 1}</b><img src="${this.icons.face[r.spec.id]}" alt=""><span>${r.spec.name}${r.human !== null && this.players.length > 1 ? ` (P${r.human + 1})` : ''}</span><span>${extra}</span><u>${more}</u></div>`;
-    if (trial) { const r = order[0], T = (this.records.trial ??= {}), old = T[this.track.id]; if (!old || r.time < old) { T[this.track.id] = +r.time.toFixed(3); save('records', this.records); save('ghost.' + this.track.id, { id: r.spec.id, d: s.recording }); head = old ? `${(old - r.time).toFixed(2)} seconds faster!` : 'A time to beat'; } else head = `${(r.time - old).toFixed(2)} seconds off your best`; rows = [...r.laps.map((l, i) => `<div class="r"><b>${i + 1}</b><span></span><span>${this.track.sectors ? 'Sector' : 'Lap'} ${i + 1}</span><span>${clock(l)}</span><u></u></div>`), `<div class="r me" style="--pc:var(--p0)"><b></b><img src="${this.icons.face[r.spec.id]}" alt=""><span>Total</span><span>${clock(r.time)}</span><u></u></div>`].join(''); }
+    if (trial) { const r = order[0], T = (this.records.trial ??= {}), old = T[this.track.id]; if (!old || r.time < old) { T[this.track.id] = +r.time.toFixed(3); save('records', this.records); save('ghost.' + this.track.id, { id: r.spec.id, d: s.recording }); head = old ? `${(old - r.time).toFixed(2)} seconds faster!` : 'A time to beat'; } else head = `${(r.time - old).toFixed(2)} seconds off your best`; rows = [...r.laps.map((l, i) => `<div class="r"><b>${i + 1}</b><span></span><span>${this.track.platinum ? 'Run' : this.track.sectors ? 'Sector' : 'Lap'} ${i + 1}</span><span>${clock(l)}</span><u></u></div>`), `<div class="r me" style="--pc:var(--p0)"><b></b><img src="${this.icons.face[r.spec.id]}" alt=""><span>Total</span><span>${clock(r.time)}</span><u></u></div>`].join(''); }
     else rows = order.map((r, i) => row(r, i, (r.estimated ? '≈ ' : '') + clock(r.time), this.mode === 'cup' ? `+${POINTS[i]}` : '')).join('');
     if (this.mode === 'cup') { order.forEach((r, i) => { const p = (this.cup.pts[r.spec.id] ??= { id: r.spec.id, human: r.human, pts: 0, wins: 0 }); p.pts += POINTS[i]; if (!i) p.wins++; }); }
     const hoopScore = R.hoops.length ? `<div class="haul">${s.view.humans.map((r) => `<span>${r.spec.name} &nbsp; ${r.hoopCount === R.hoops.length ? 'Gold badge!' : r.hoopCount + '/3 hoops'}</span>`).join('')}</div>` : '';
@@ -238,7 +240,25 @@ export class Game {
   standings() {
     const list = Object.values(this.cup.pts).sort((a, b) => b.pts - a.pts || b.wins - a.wins), tracks = this.cup.tour.tracks, last = this.cup.n >= tracks.length - 1; this.cup.list = list;
     const rows = list.map((p, i) => `<div class="r ${p.human !== null ? 'me' : ''}" style="--pc:var(--p${p.human ?? 0});animation-delay:${i * 0.05}s"><b class="m${i + 1}">${i + 1}</b><img src="${this.icons.face[p.id]}" alt=""><span>${CAST.find((c) => c.id === p.id).name}${p.human !== null && this.players.length > 1 ? ` (P${p.human + 1})` : ''}</span><span>${p.wins ? `${p.wins} ${p.wins > 1 ? 'wins' : 'win'}` : ''}</span><u>${p.pts}</u></div>`).join('');
-    this.menu(`<div class="layer"><div class="side"><h1 class="sign">${last ? 'Final standings' : `After race ${this.cup.n + 1} of ${tracks.length}`}</h1><div class="table paper">${rows}</div><div class="menu"><button class="ticket" data-k="go">${last ? 'To the podium' : `On to ${tracks[this.cup.n + 1].name}`}</button></div></div></div>`, { go: () => { if (last) this.podium(); else { this.cup.n++; const id = (e) => list.findIndex((p) => p.id === e.id); this.entries.sort((a, b) => (a.human !== null) - (b.human !== null) || id(b) - id(a)); this.startRace(tracks[this.cup.n]); } } }, { hint: false }); this.fresh = 0.5;
+    this.menu(`<div class="layer"><div class="side"><h1 class="sign">${last ? 'Final standings' : `After race ${this.cup.n + 1} of ${tracks.length}`}</h1><div class="table paper">${rows}</div><div class="menu"><button class="ticket" data-k="go">${last ? 'To the podium' : `On to ${tracks[this.cup.n + 1].name}`}</button></div></div></div>`, { go: () => this.nextCourse(last) }, { hint: false }); this.fresh = 0.5;
+  }
+
+  nextCourse(last) {
+    const advance = () => {
+      if (last) return this.podium();
+      const id = (entry) => this.cup.list.findIndex((p) => p.id === entry.id);
+      this.entries.sort((a, b) => (a.human !== null) - (b.human !== null) || id(b) - id(a));
+      this.startRace(this.cup.tour.tracks[++this.cup.n]);
+    };
+    if (!this.track.platinum) return advance();
+    const cut = handoff(this.session, this.cup.list[0].id);
+    this.state = 'handoff';
+    this.show(`<div class="layer"><div class="handoff sh">${cut.caption}</div></div>`);
+    this.playCut = (dt) => {
+      if (!cut.step(dt)) return;
+      this.playCut = null;
+      advance();
+    };
   }
 
   podium() {
@@ -255,7 +275,7 @@ export class Game {
   podiumStep(dt) {
     const Y = this.film.yard, w = Y.world, L = this.cup.list, t = (this.podT += dt), P = w.podium; if (!L) return;
     L.forEach((p, i) => { const r = Y.race.racers.find((q) => q.spec.id === p.id); r.view.lookAt = null; if (i < 3) { stand(r, P[i][0], P[i][1] - 0.04, P[i][2], Math.PI, { floor: P[i][1] - 0.04 }); r.view.play(i === 0 ? 'win' : i === 1 ? 'idle' : 'lose'); } else { const x = P[0][0] + (i - 5) * 2.4, z = P[0][2] - 3.6; stand(r, x, w.height(x, z), z, i % 2 ? 0.2 : -0.2); r.view.play('win'); } });
-    this.trophy.position.set(P[0][0] + 1.0, P[0][1] - 0.03, P[0][2] - 0.35); this.trophy.rotation.y = this.cup.tour.id === 'egg' ? t * 0.8 : Math.PI + Math.sin(t * 1.4) * 0.48; this.trophy.scale.setScalar(0.3);
+    this.trophy.position.set(P[0][0] + 1.0, P[0][1] - 0.03, P[0][2] - 0.35); this.trophy.rotation.y = this.cup.tour.id === 'egg' ? t * 0.8 : Math.PI + Math.sin(t * 1.4) * 0.48; this.trophy.scale.setScalar(0.3); this.trophy.userData.animate?.(t);
     if (Math.random() < dt * 34) Y.view.confetti({ x: P[0][0], y: P[0][1], z: P[0][2] - 1 }, 4); const c = Y.free, a = Math.sin(t * 0.22) * 0.35, d = lerp(16, 11.5, smooth(0, 4, t)); c.fov = 38; c.position.set(P[0][0] + Math.sin(a) * d, P[0][1] + 1.1, P[0][2] - Math.cos(a) * d); c.lookAt(P[0][0], P[0][1] - 0.55, P[0][2]); Y.freeAt = new THREE.Vector3(...P[0]); Y.freeFx = { dof: 0.6, focus: d, range: 14 }; const f = Y.view.cams[0].r; f.x = P[0][0]; f.z = P[0][2]; Y.update(dt, []);
   }
 
@@ -304,7 +324,7 @@ export class Game {
   }
 
   /** The key or button for a player's signature move, on whatever they are using right now. */
-  moveKey(i) { const I = this.input, d = this.players[i]?.dev ?? 'solo'; return d === 'solo' && I.touch.on ? '' : kbd(this.controls.sets[d.startsWith('pad') || (d === 'solo' && I.used === 'pad') ? 'p' + i : d].move[0]); }
+  moveKey(i, action = 'move') { const I = this.input, d = this.players[i]?.dev ?? 'solo'; return d === 'solo' && I.touch.on ? '' : kbd(this.controls.sets[d.startsWith('pad') || (d === 'solo' && I.used === 'pad') ? 'p' + i : d][action][0]); }
 
   help() {
     const C = this.controls, r = (a, b) => `<div>${a}<span>${b}</span></div>`, both = (t, f) => r(t, f('solo')) + r(t, f('p0')), way = (a) => both(ACTIONS[a], (s) => C.ways(s, a)), half = (s) => `${C.dirs(s)} with ${plain(C.sets[s].hop[0])} and ${plain(C.sets[s].item[0])}`, touch = this.input.touch.on;
@@ -324,9 +344,10 @@ export class Game {
     this.n = (this.n ?? 0) + 1; this.dt = dt; this.time += dt; shared.time.value += dt; const I = this.input; I.poll(); if (this.input.anyP) this.audio.unlock();
     if (this.state === 'film') { this.film.update(dt); this.shown += dt; if (I.anyP && this.shown > 0.3 && !this.busy) { this.film.skip(); this.toTitle(); } else if (this.film.done) this.toTitle(); }
     else if (['title', 'players', 'tracks'].includes(this.state)) { if (this.state === 'players' && I.pads.length !== this.padsSeen) { this.padsSeen = I.pads.length; this.refresh?.(); } this.film.update(dt); this.film.logo.visible = this.state === 'title'; this.navigate(I.nav('solo', dt)); }
+    else if (this.state === 'handoff') this.playCut?.(dt);
     else if (this.state === 'roster') this.rosterStep(dt); else if (this.state === 'podium') { this.podiumStep(dt); this.navigate(I.nav('solo', dt)); } else if (this.state === 'race') this.raceStep(dt); else if (this.state === 'results') { this.session?.update(dt, []); this.navigate(I.nav('solo', dt)); }
-    this.ui.classList.toggle('touch', this.input.touch.on && this.state === 'race' && !this.paused && this.players.length === 1); this.ui.classList.toggle('moves', !!this.session?.race.useMoves); this.ui.classList.toggle('canmove', !!this.huds?.[0]?.last.sig); I.flush(); if (this.state !== 'results') this.hudLayer.style.display = '';
-    const v = this.state === 'roster' || this.state === 'podium' ? this.film.yard.views(dt) : this.session && (this.state === 'race' || this.state === 'results') ? this.session.views(dt) : this.film?.now ? this.film.views() : null; if (v) this.pipe.render(v, dt);
+    this.ui.classList.toggle('touch', this.input.touch.on && this.state === 'race' && !this.paused && this.players.length === 1); this.ui.classList.toggle('moves', !!this.session?.race.useMoves); this.ui.classList.toggle('canmove', !!this.huds?.[0]?.last.sig); I.flush(); if (this.state !== 'results' && this.state !== 'handoff') this.hudLayer.style.display = '';
+    const v = this.state === 'roster' || this.state === 'podium' ? this.film.yard.views(dt) : this.session && (this.state === 'race' || this.state === 'results' || this.state === 'handoff') ? this.session.views(dt) : this.film?.now ? this.film.views() : null; if (v) this.pipe.render(v, dt);
   }
 
   /** Drop picture quality if this machine can't keep up. */

@@ -198,3 +198,30 @@ kbd { font: 800 .88em/1 var(--txt); display: inline-block; min-width: 1.75em; te
   .side { font-size: min(2.2vh, 2.42vw); }
 }
 @media (prefers-reduced-motion: reduce) { .slot { transition: none; } }
+
+/* Equipment prompts occupy the space vacated by the road map. */
+.platinum .guide { position:absolute;width:auto; top:1.3em; right:1.2em; background:#1d1631ec; color:var(--cream); border-left:.32em solid var(--yolk); padding:.45em .8em; border-radius:.18em; font:800 1.24em/1.05 var(--txt); max-width:36%; }
+.platinum .guide:empty {display:none}
+.platinum .msg .note {font-size:1.58em}
+.platinum.multibawk .slot { left:1.4em; top:4.7em; margin:0; width:4.8em; height:4.8em; }
+.platinum.multibawk .msg {top:5%}
+.platinum.multibawk .msg .count {font-size:4.5em}
+.platinum.multibawk.split .msg .count {font-size:3.8em}
+.platinum.split .guide {font-size:1.12em;top:1em}
+.platinum .place .n {font-size:5.4em}
+.platinum .place {right:1.35em}
+.platinum .guide kbd {padding:0 .24em;margin:0 .09em}
+.platinum .msg .note {padding:.25em .42em;background:#28193ecc;border-radius:.32em}
+.platinum .order div {transition:transform .17s ease-out}
+.platinum-board { inset:50% 0 0 50%; container-type:size; }
+.platinum-board > div { width:86%; font:800 min(5.7cqh,3.6cqw)/1 var(--txt); }
+.platinum-board b { font:400 1em var(--big); color:var(--yolk); }
+.platinum-board small { display:block; margin:.3em 0 .7em; }
+.platinum-board > div > div { height:12.4em; position:relative; }
+.platinum-board .runner { position:absolute; inset:0 0 auto; height:12.5%; display:grid; grid-template-columns:2.4em 1.8em 5.5em 2em 1fr 4.2em; gap:.25em; align-items:center; white-space:nowrap; }
+.platinum-board .runner > :last-child { text-align:right; font-variant-numeric:tabular-nums; }
+.platinum-board .runner img { width:1.55em; height:1.55em; }
+.platinum-board .runner b { color:var(--team); font-size:.8em; }
+.platinum-board .runner i { height:.46em; border-radius:1em; background:#ffffff21; overflow:hidden; }
+.platinum-board .runner i::after { content:''; display:block; height:100%; background:var(--team,#c4bee2); transform-origin:left; transform:scaleX(var(--progress,0)); }
+.handoff {position:absolute;bottom:10%;width:100%;text-align:center;color:var(--cream);font:400 min(4.2vh,4.2vw) var(--big)}

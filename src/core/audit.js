@@ -12,8 +12,36 @@ import { getTrack } from './session.js';
 const LOW = 0.4, HIGH = 3.4, STEP = 0.7, CELL = 6;
 const SOFT = new Set(['flowers', 'fern', 'corn', 'shroom_small', 'bush', 'sunflower']), SKIP = new Set(['zone', 'line', 'glow', 'sky', 'under']);
 
+// These courses have local gravity or a playfield, so probe their actual
+// rendered pickup/gate centres and animated obstacles in their own frames.
+async function auditPlatinum(track) {
+  const { PlatinumWorld, frameAt } = await import('../render/platinum-world.js');
+  const { obstacleD, obstacleH, BUMPERS } = await import('../tracks/platinum.js');
+  const world = new PlatinumWorld(track), id = track.def.id;
+  const race = world.race = new Race(track, {entries:[{id:'ace'}]});
+  world.build();
+  const issues = [], p = new THREE.Vector3(), q = new THREE.Quaternion();
+  const check = (name, s, d, h, object) => {
+    frameAt(id,s,d,h,p,q);
+    if (!(object.position.distanceTo(p)<0.01)) issues.push({kind:'offset', name, path:0, at:String(s), s0:s,s1:s,d0:d,d1:d,h0:h,h1:h,n:1});
+  };
+  try {
+    for (const {o,g} of world.frames) check('ring',o.s,o.d,o.h,g);
+    for (const {o,g} of world.pickups) check(o.kind,o.s,o.d,o.h+(id==='orbit'||race.platinum.pin ? 1.15 : 0),g);
+    world.bumpers?.forEach((g,i)=>check('bumper',BUMPERS[i][1],BUMPERS[i][0],0,g));
+    for(let i=0;i<48;i++) {
+      race.time = i * 0.16;
+      world.update(0.16);
+      for(const {o,g} of world.actors) check(o.kind,o.s,obstacleD(o,race.time),obstacleH(o,race.time),g);
+    }
+  } finally {world.dispose();}
+  return {id,len:track.len,issues,floating:[]};
+}
+
 export async function audit(id, game) {
-  const track = getTrack(id), world = await World.create(track, game.pipe.renderer, 'high'), scene = world.scene;
+  const track = getTrack(id);
+  if (track.def.platinum) return auditPlatinum(track);
+  const world = await World.create(track, game.pipe.renderer, 'high'), scene = world.scene;
   world.update(20); scene.updateMatrixWorld(true);
 
   // every road sample, filed by where it is

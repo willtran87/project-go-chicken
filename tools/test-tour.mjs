@@ -18,10 +18,10 @@ const run = (race) => race.step(tick, [{ steer: 0, go: 1 }]);
 
 assert.deepEqual(
   CUPS.map((c) => c.tracks.length),
-  [4, 4, 4],
+  [4, 4, 4, 4],
 );
-assert.equal(new Set(TRACKS.map((t) => t.id)).size, 12);
-for (const def of TRACKS.slice(4)) {
+assert.equal(new Set(TRACKS.map((t) => t.id)).size, 16);
+for (const def of TRACKS.slice(4).filter((t) => !t.platinum)) {
   const { race, r } = start(def.id);
   const [fork] = race.track.branches;
   assert.ok(fork.path.len < fork.span, def.id + ' has a shorter alternate route');
