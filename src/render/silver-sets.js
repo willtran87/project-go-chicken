@@ -1,10 +1,12 @@
 import * as T from 'three';
 import { group, paint, stage, sides, TAU, PI, gold, cream, red, ink, mint } from './tour-kit.js';
 import { badge, bunting, planks, star } from './detail-art.js';
+import { ice, pine, porthole, topiary } from './landmark-finishes.js';
 import { dial, masonry, marquee, stripedRoof, suds } from './set-finishes.js';
 
 function golf({ w, spot, floor, reserve, lots, sign, panel, box, ball, rock, cone, tube, pole }) {
   // A gateway between two turreted sand castles.
+  const leaves = topiary();
   const bricks = masonry(), roof = stripedRoof('#e13435', '#ff7450', 12);
   const crest = paint(512, 256, c => badge(c, 256, 145, 136, '#158448'));
   const flags = bunting([mint, red, gold]);
@@ -12,6 +14,10 @@ function golf({ w, spot, floor, reserve, lots, sign, panel, box, ball, rock, con
     tube(g, cream, x, y + 4, 0, 0.14, 8, 0.14);
     ball(g, gold, x, y + 8, 0, 0.35);
     box(g, c, x + 1.9, y + 6.55, 0, 3.8, 2.3, 0.16);
+    for (const z of sides) {
+      box(g, cream, x + 1.9, y + 6.55, z * 0.1, 1.06, 1.06, 0.08, 0, 0, PI/4);
+      box(g, gold, x + 0.25, y + 6.55, z * 0.1, 0.22, 2.3, 0.08);
+    }
   };
   const tower = (g, x) => {
     tube(g, bricks, x, 6, 0, 3.4, 16, 3.4);
@@ -21,6 +27,12 @@ function golf({ w, spot, floor, reserve, lots, sign, panel, box, ball, rock, con
     for (let i = 0; i < 12; i++) {
       const a = i * PI / 6;
       box(g, gold, x + Math.sin(a) * 3.65, 12.7, Math.cos(a) * 3.65, 0.71, 0.71, 0.32, 0, a, PI / 4);
+    }
+    // Platform just below the turrets, with corbels and a ring of arrow slits.
+    for (let i = 0; i < 10; i++) {
+      const bracket = group(g, x, 0, 0, i * PI/5);
+      box(bracket, '#ffe7a7', 0, 10.95, 3.42, 0.88, 1.6, 0.78, 0.28);
+      box(bracket, '#5f3030', 0, 4.1, 3.4, 0.38, 1.7, 0.22);
     }
     flag(g, x, 21, red);
   };
@@ -53,8 +65,10 @@ function golf({ w, spot, floor, reserve, lots, sign, panel, box, ball, rock, con
       flag(g, 4 * s, 0, i % 2 ? red : '#287bff');
     } else {
       tube(g, '#773612', 0, 3, 0, 0.87, 7, 0.87);
-      for (let j = 0; j < 3; j++) rock(g, ['#227550', '#399941', '#8ccc36'][j], 0, 4 + j * 2.1, 0, 4.2 - j * 0.4, 3 + a * 3, 4.3 - j * 0.4);
-      for (let j = -2; j <= 2; j++) ball(g, j % 2 ? '#fff19d' : '#ff6893', j * 1.1, 0.86, 2, 0.62);
+      ball(g, leaves, 0, 5.65, 0, 4.45, 4.55 + a * 3, 4.35, 0, i * 1.23);
+      box(g, '#9f5136', 0, 0.67, 2.15, 7.1, 1.52, 2.21);
+      box(g, '#ffbd74', 0, 1.3, 2.15, 7.36, 0.35, 2.36);
+      for (let j = -2; j <= 2; j++) ball(g, j % 2 ? '#fff19d' : '#ff6893', j * 1.32, 1.76, 2.38, 0.79);
     }
   });
   lots(58, 42, 14, (g, s, i) => {
@@ -64,7 +78,7 @@ function golf({ w, spot, floor, reserve, lots, sign, panel, box, ball, rock, con
 }
 
 function wash({ w, M, reserve, lots, spot, sign, batch, panel, box, ball, tube, ring, tire, pole }) {
-  const knob = dial(), soap = suds(), enamel = planks('#81b6cd', '#577fa8', 6, true);
+  const glass = porthole(), knob = dial(), soap = suds(), enamel = planks('#81b6cd', '#577fa8', 6, true);
   const drumLiner = paint(128, 512, c => {
     c.fillStyle = '#b1d9e6';
     c.fillRect(0, 0, 128, 512);
@@ -122,7 +136,14 @@ function wash({ w, M, reserve, lots, spot, sign, batch, panel, box, ball, tube, 
     ball(g, '#255c91', 0, 16, 13, 11, 11, 2.1);
     tire(g, '#e7f5ff', 0, 16, 14, 10.7, 10.7, 9);
     ring(g, ink, 0, 16, 15.5, 9.5);
-    for (let j = 0; j < 5; j++) ball(g, j % 2 ? mint : '#92dffb', -5 + j * 2.5, 11 + Math.cos(j) * 1.5, 14.6, 2.3, 2.7, 0.9);
+    panel(g, glass, 0, 16, 15.59, 18.92, 18.92, 1, 0, 0, 0.18 * Math.sin(i));
+    for (const d of sides) {
+      for (const y of [1, 28.6]) box(g, '#507699', d * 14.6, y, 13.6, 0.56, 0.56, 0.24, 0, 0, PI/4);
+      box(g, '#6096b5', d * 15.4, 15.1, 13.6, 0.21, 29, 0.18);
+    }
+    box(g, '#557db4', -9, 3.82, 13.53, 9, 3.8, 0.4);
+    box(g, '#edf9ff', -9, 4.02, 13.81, 8.6, 3.35, 0.3);
+    box(g, ink, -9, 4.68, 14, 6.1, 0.55, 0.25);
   });
   lots(11, 15, (i) => i % 4 ? [4.7, 3] : [5, 3], (g, s, i) => {
     for (let j = 0; j < 4; j++) ball(g, j % 2 ? cream : '#b5ebff', w.rnd() * 4 - 2, w.rnd() * 4, 0, 1 + w.rnd() * 2);
@@ -154,6 +175,7 @@ function wash({ w, M, reserve, lots, spot, sign, batch, panel, box, ball, tube, 
 }
 
 function snow({ w, M, root, spot, lots, junction, every, sign, rig, reserve, panel, box, ball, tube, cone, pole, rock }) {
+  const needles = pine(), crystal = ice();
   const timber = planks('#a14d30', '#612a2f', 10);
   const snowflake = paint(128, 128, c => {
     c.translate(64, 64);
@@ -209,7 +231,7 @@ function snow({ w, M, root, spot, lots, junction, every, sign, rig, reserve, pan
       tube(g, '#4c4251', 0, 3, 0, 0.69, 9, 0.69);
       for (let j = 0; j < 3; j++) {
         cone(g, '#195869', 0, h * (0.37 + j * 0.235), 0, 4 - j * 0.7, h * 0.65, 4 - j * 0.7);
-        cone(g, '#f2fbff', 0, h * (0.45 + j * 0.235), 0, 3.8 - j * 0.7, h * 0.57, 3.8 - j * 0.7);
+        cone(g, needles, 0, h * (0.45 + j * 0.235), 0, 3.8 - j * 0.7, h * 0.57, 3.8 - j * 0.7);
       }
     }
   });
@@ -269,7 +291,13 @@ function snow({ w, M, root, spot, lots, junction, every, sign, rig, reserve, pan
   for (let j = 0; j < 7; j++) {
     const g = spot(13, j * 8);
     for (const s of sides) rock(g, j % 2 ? '#77cbe9' : '#bceaff', 13 * s, 5, 0, 3, 12, 5);
-    rock(g, '#aeeaff', 0, 17, 0, 17, 4, 5);
+    // Icicle clusters on a blue ice vault, with a copper lamp at each pier.
+    rock(g, crystal, 0, 17, 0, 17, 4, 5);
+    for (const s of sides) {
+      box(g, '#53334c', s * 10.51, 5.35, 0, 1.6, 3.1, 1.52);
+      box(g, '+#ffa443', s * 10.23, 5.35, 0, 1.5, 2.32, 1.62);
+      cone(g, '#b24341', s*10.51, 7.35, 0, 1.64, 1.44, 1.64);
+    }
     for (let i = -4; i <= 4; i++) {
       const length = 3.8 + 2.7 * Math.sin(j * 8 + i * 4.1);
       cone(g, i % 2 ? '#7ec3ed' : '#c9faff', i * 2.6, 15 - length / 2, 1, 0.84, length + 2, 0.84, PI);
@@ -279,6 +307,7 @@ function snow({ w, M, root, spot, lots, junction, every, sign, rig, reserve, pan
 
 function park({ w, root, M, spot, reserve, lots, every, sign, batch, rig, panel, box, ball, cone, tube, ring, pole }) {
   w.fireworks = [40, 82, 0];
+  const swags = bunting([gold, mint, red, cream]);
   const curtains = marquee(), canopies = [red, '#7e37ae', '#129b93'].map(c => stripedRoof(c, cream, 12));
   const hub = paint(256, 256, c => star(c, 128, 131, 124));
   // Ferris wheels with freely hanging gondolas.
@@ -305,7 +334,9 @@ function park({ w, root, M, spot, reserve, lots, every, sign, batch, rig, panel,
       for (const s of sides) pole(rotor, '#df377a', [u * 0.45, v * 0.45, 0], [26 * Math.sin(a + s * PI / 6), 26 * Math.cos(a + s * PI / 6), 0], 0.22);
       ball(rotor, '+#ffe68a', u, v, 0, 1.15);
       pole(rotor, ink, [u, v, 0], [u, v, 5], 0.32);
+      for (const r of [10, 18, 25]) ball(rotor, j % 2 ? '+#fff2a1' : '+#64ffec', u*r/29, v*r/29, 0.34, 0.58);
       const car = group(cabins, u, v, 5);
+      box(car, gold, 0, -3.3, 2.46, 1.52, 1.52, 0.16, 0, 0, PI/4);
       box(car, [red, gold, mint][j % 3], 0, -3, 0, 5.8, 3.2, 4.8);
       cone(car, canopies[j % 3], 0, 0, 0, 4, 2, 4);
       box(car, '#582959', 0, -1.45, 0, 5.5, 1.33, 4.55);
@@ -331,6 +362,16 @@ function park({ w, root, M, spot, reserve, lots, every, sign, batch, rig, panel,
   }
   sign(16, 'STAR  JACKPOT', '#514094', -23);
   sign(1, 'SKY ROCKET', '#d72857');
+  // Light strings over the midway, suspended between the marquee arches.
+  for (const at of [1, 12, 16]) {
+    const g = spot(at, at === 1 ? 0 : at === 12 ? 0 : -23);
+    panel(g, swags, 0, 9.94, 0, 20.5, 2.45, 1);
+    for (const s of sides) {
+      box(g, '#803259', s * 10.23, 6.2, 0, 1.08, 15, 1.2);
+      for (let i = 0; i < 8; i++) box(g, i % 2 ? '+#ffcb56' : '+#e34789', s*10.23, 2 + 1.45*i, 0.66, 0.65, 0.65, 0.24, 0, 0, PI/4);
+      ball(g, gold, s * 10.23, 14.91, 0, 1.21);
+    }
+  }
   sign(12, 'DODGEMS', '#b82664');
   lots(25, 22, 10, (g, s, i) => {
     const tint = [red, mint, '#ff8158', '#8749c4'][i % 4];

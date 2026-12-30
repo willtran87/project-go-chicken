@@ -1,7 +1,7 @@
 // Exercise the alternate race rules through the same 120 Hz input loop as the game.
 import assert from 'node:assert/strict';
 import { Race } from '../src/race/race.js';
-import { Track } from '../src/race/path.js';
+import { Track, clamp } from '../src/race/path.js';
 import { CAST } from '../src/race/racer.js';
 import {
   courses, ARC, LEG, nest, KICKERS, BUMPERS, paddleLine, altitude, mountainAngle, CHUTE, DROP, FLIGHT, tide, tideOffset,
@@ -10,10 +10,11 @@ import { frameAt, orbitEye } from '../src/render/platinum-world.js';
 import { Quaternion, Vector3 } from 'three';
 
 const dt = 1 / 120;
-function start(id, bird = 'ace', mode = 'race') {
+function start(id, bird = 'ace', mode = 'race', cls = 'hen') {
   const race = new Race(new Track(courses.find((c) => c.id === id)), {
     entries: [{ id: bird, human: 0 }],
     seed: 27,
+    cls,
     mode,
     items: mode !== 'trial',
   });
@@ -172,6 +173,28 @@ for (const { id } of courses) {
     assert.ok(deck.r.done && !deck.r.recovery);
   }
 }
+// Fly the same last 115 m, allowing the fastest walk back after a crash.
+for (const cls of ['chick', 'hen', 'rooster']) {
+  function approach(open, powered = false) {
+    const { race, r, play } = start('fall', 'ace', 'race', cls);
+    Object.assign(r, { lap: 3, s: DROP - CHUTE, z: FLIGHT - CHUTE, total: FLIGHT - CHUTE, v: r.top * race.pace * 1.51 });
+    let missed = false;
+    for (let tick = 0; tick < 1200 && !r.done; tick++) {
+      const pull = !r.chute && DROP - r.s <= open;
+      if (powered && pull) r.boost(1.35, 0.42, 'pepper');
+      const steer = r.recovery ? -Math.sign(r.miss) : clamp((nest(race.time + 0.13) - r.d - r.dx * 0.14) * 0.45, -1, 1);
+      play(1, { hopP: pull, steer });
+      missed ||= r.recovery > 0;
+    }
+    assert.ok(r.done);
+    assert.equal(missed, open < 18, cls + ' landing at ' + open);
+    return r.time;
+  }
+  const early = approach(CHUTE), precise = approach(25);
+  assert.ok(precise < early && early < approach(0), cls + ' rewards a safe chute pull');
+  assert.ok(approach(14) > precise);
+  approach(25, true);
+}
 {
   const { race, r, play } = start('reef', 'marigold');
   for (let t = 0; t <= 10; t += 0.25) {
@@ -196,6 +219,26 @@ for (const { id } of courses) {
   assert.ok(r.stat.moves === 1 && r.boostT > 1);
   race.time = 7.2;
   assert.match(hint(), /↑ Switching high .* Release Hop/);
+}
+for (const side of [-1, 1]) {
+  const { race, r } = start('reef');
+  Object.assign(r, { y: side * 6.5, d: side * 4 });
+  const box = race.platinum.loot.find(o => o.kind === 'box' && Math.sign(o.h) === side && o.d === r.d);
+  r.s = box.s;
+  race.platinum.collect(r);
+  assert.ok(r.roll > 0, 'item row reachable at full swim depth');
+}
+{
+  const { r, play } = start('multibawk');
+  r.boost(0.2, 0.74, 'pad');
+  r.boost(1.14, 0.5, 'pad');
+  play(12);
+  assert.equal(r.boostP, 0.74);
+  play(18);
+  assert.equal(r.boostP, 0.5, 'a bumper cannot renew a charged paddle');
+  assert.ok(r.hit('swat', null));
+  play(1);
+  assert.equal(r.boostT, 0, 'a hit clears overlapping boosts');
 }
 {
   const glide = start('fall'),
@@ -229,10 +272,10 @@ for (const { id } of courses) {
   for (const power of [false, true]) for (const lane of [-8, 0, 8]) {
     const shot = start('multibawk');
     const ball = shot.r;
-    Object.assign(ball, { d: lane, s: KICKERS[0] - 16, v: 31 });
+    Object.assign(ball, { d: lane, s: KICKERS[0] - 28, v: 31 });
     shot.play(1, { hopP: power });
     assert.ok(ball.grounded && ball.armed === power, 'stripes charge a grounded ball');
-    for (let i = 0; i < 110 && ball.grounded; i++) shot.play(1);
+    for (let i = 0; i < 140 && ball.grounded; i++) shot.play(1);
     const offset = ball.s - paddleLine(KICKERS[0], ball.d);
     assert.ok(offset >= 0 && offset < 0.7, 'paddle fires at the contact line');
     assert.equal(ball.flip.power, power);

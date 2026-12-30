@@ -22,6 +22,11 @@ import {
 
 const pull = (x, target, rate, dt) => lerp(x, target, 1 - Math.exp(-rate * dt));
 const items = ['shell', 'pepper', 'crow', 'pepper3', 'golden'];
+// Decide once per approach, independent of frame rate and item RNG. Less
+// experienced rivals take the safe line more often and still race for rings.
+function attempts(r, index, chance) {
+  return (r.ai.wobble + r.lap * 0.37 + index * 0.618) % 1 < chance;
+}
 function note(r, text) {
   r.emit('skill', { text });
 }
@@ -43,6 +48,7 @@ export class Platinum {
       r.d = race.racers.length === 1 ? 0 : ((i % 4) - 1.5) * 3.8;
       r.x = -r.d;
       r.y = r.dx = r.lit = r.lamps = r.streak = r.recovery = r.skillT = 0;
+      r.bursts = [];
       if (this.pin) {
         r.nextPaddle = 0;
         r.armed = false;
@@ -156,16 +162,18 @@ export class Platinum {
       brake: 0,
       hop: false,
       hopP: false,
-      item: t > 3.25 && r.item,
+      item: t > 3.25 && r.item && (r.item !== 'pepper3' || r.boostT < 0.12),
       move: t > 3.3 + r.i * 0.12 && R.useMoves && r.kernels >= MOVES[r.spec.id].corn && r.moveT <= 0,
     };
     if (this.pin) {
-      const target = BUMPERS.find(([, s0]) => s0 > s + 3);
-      const lane = target && target[1] - s < 47
+      const i = BUMPERS.findIndex(([, s0]) => s0 > s + 3);
+      const target = BUMPERS[i];
+      const lane = target && target[1] - s < 47 && attempts(r, i, 0.04 + 0.92 * sk)
         ? target[0] + (r.i % 2 ? 1.4 : -1.4)
         : r.path.val(r.path.line, s + 8) * 0.8;
       c.steer = clamp((lane - r.d - r.dx * 0.19 + 6 * error) * 0.36, -1, 1);
-      c.hopP = r.grounded && !r.armed && KICKERS[r.nextPaddle] - s < 8 + error * 13;
+      c.hopP = r.grounded && !r.armed && KICKERS[r.nextPaddle] - s < 14 + error * 12 &&
+        attempts(r, r.nextPaddle + BUMPERS.length, 0.3 + 0.7 * sk);
       return c;
     }
     const next = this.gates.find((g) => g.s > s + 2 && (g.high === undefined || g.high === !!r.sling));
@@ -173,15 +181,24 @@ export class Platinum {
     if (this.id === 'orbit') {
       const local = s % LEG;
       if (local < 130) d = (local < 77 ? 4 : -4) + error * 3;
-      c.hopP = (local > 151 + (1 - sk) * 30 + r.ai.bias * 3 && local < ARC && r.grounded) || (local > 244 && r.jet);
+      else d += error * 3;
+      const launch = attempts(r, Math.floor(s / LEG), 0.18 + sk * 0.87);
+      c.hopP = (launch && local > 154 + (1 - sk) * 20 + r.ai.bias * 3 && local < ARC && r.grounded) ||
+        (local > (sk > 0.78 && r.sling ? 210 : 244) && r.jet);
     } else if (this.id === 'reef') {
-      const h = next && next.s - s < 28 ? next.h : Math.sign(tide(t + sk * 0.45)) * 4;
-      c.hop = r.y + r.vy * 0.15 > h + error * 4;
+      const depth = Math.sign(tide(t + sk * 0.55));
+      const near = next && next.s - s < 27 + sk * 20 && Math.sign(next.h) === depth;
+      // Follow the tide between gates and cut inside the jellyfish after each ring.
+      if (!near) d = error * 4 + r.ai.bias;
+      c.hop = r.y + r.vy * 0.15 > (near ? next.h : depth * 5) + error * 4;
     } else {
       if (FLIGHT - s < 142) {
         d = nest(t + Math.min(0.5, (FLIGHT - s) / 22)) + error * 4;
         c.hopP = FLIGHT - s < 36 + r.i * 2 + error * 15 && !r.chute;
-      } else c.hop = r.y + r.vy * 0.3 < (next?.h ?? 0) + error * 2;
+      } else {
+        d += error * 3;
+        c.hop = r.y + r.vy * 0.3 < (next?.h ?? 0) + error * 3.5;
+      }
     }
     c.steer = clamp((d - r.d - r.dx * 0.14) * 0.48, -1, 1);
     return c;
@@ -197,7 +214,20 @@ export class Platinum {
       r.save();
       r.time += dt;
       r.lapT += dt;
-      for (const key of ['boostT', 'moveT', 'golden', 'shell', 'safe', 'scare', 'roast', 'squash', 'skillT']) r[key] = Math.max(0, r[key] - dt);
+      for (const key of ['moveT', 'golden', 'shell', 'safe', 'scare', 'roast', 'squash', 'skillT']) r[key] = Math.max(0, r[key] - dt);
+      // A bumper or a pepper can outlast a paddle launch without inheriting
+      // its full power. A hit cancels every overlapping burst.
+      if (r.boostT <= 0) r.bursts.length = 0;
+      r.boostT = r.boostP = 0;
+      for (let i = r.bursts.length - 1; i >= 0; i--) {
+        const burst = r.bursts[i];
+        burst.left -= dt;
+        if (burst.left <= 0) r.bursts.splice(i, 1);
+        else {
+          r.boostT = Math.max(r.boostT, burst.left);
+          r.boostP = Math.max(r.boostP, burst.power);
+        }
+      }
       if (r.busy && (r.stateT += dt) >= r.stateLen) {
         r.state = 'run';
         r.safe = Math.max(r.safe, 1.3);
@@ -237,7 +267,6 @@ export class Platinum {
       sky = this.id === 'fall',
       offset = sky ? (r.lap - 1) * R.track.len : 0,
       left = FLIGHT - (offset + r.s);
-    const powered = r.boostT > 0 || r.golden > 0;
     const steering = 0.85 + r.spec.turn * 0.055;
     let speed = r.top * R.pace * r.speedMul * (1 + r.kernels * 0.006);
     let lateral = 14,
@@ -295,7 +324,10 @@ export class Platinum {
       r.vy = pull(r.vy, glide * (r.flap ? 10.5 : -8), 4.6, dt);
       r.y = clamp(r.y + r.vy * dt, -6 * glide, 7 * glide);
       if (Math.abs(r.y) >= (r.y < 0 ? 6 : 7) * glide) r.vy = 0;
-      speed *= r.chute ? 0.52 : r.flap ? 1.14 : c.go ? 1.51 : 1.24;
+      // Carry speed under canopy, then flare close to the deck. Pulling
+      // when the prompt appears should always beat skipping the chute.
+      const canopy = 0.62 + 0.5 * clamp((left - 8) / 34, 0, 1);
+      speed *= r.chute ? canopy : r.flap ? 1.14 : c.go ? 1.51 : 1.24;
       lateral = r.chute ? 18 : r.flap ? 24 : 18;
       if (left < CHUTE && !r.chute) lateral = 5;
     } else if (water) {
@@ -314,7 +346,7 @@ export class Platinum {
       }
       if (current > 0.7) r.switched = false;
       if (current < -0.42) r.switched = false;
-      speed *= 0.69 + (c.go ? 0.26 : 0) + 0.36 * current;
+      speed *= (c.go ? 1.17 : 0.82) + 0.36 * current;
       r.flap = !!c.hop;
     } else {
       const local = r.s % LEG;
@@ -324,7 +356,7 @@ export class Platinum {
         r.emit('hop');
         if (local >= ARC - 35 && local < ARC) {
           r.sling = true;
-          r.boost(2.15, 0.62, 'pad');
+          r.boost(1.55, 0.5, 'pad');
           note(r, 'Slingshot!');
         }
       }
@@ -337,7 +369,7 @@ export class Platinum {
         if (c.hopP && r.jet) {
           r.jet = false;
           r.dx += r.steer * 14;
-          r.boost(1.35, 0.49, 'jet');
+          r.boost(1.35, 0.62, 'jet');
           note(r, 'Jet burst!');
         }
         // A timed launch crests above the normal gate, then converges
@@ -364,8 +396,10 @@ export class Platinum {
     }
     if (c.brake) speed *= 0.6;
     if (r.busy || r.scare > 0) speed *= 0.43;
-    else if (powered || r.boostT > 0 || r.fluffy) speed *= 1 + (r.golden > 0 ? 0.47 : r.fluffy ? 0.36 : r.boostP);
-    r.v = pull(r.v, speed, sky && r.chute ? 3.1 : 2.4 + r.spec.acc * 0.25, dt);
+    else speed *= 1 + Math.max(r.golden > 0 ? 0.47 : 0, r.boostT > 0 ? r.boostP : 0);
+    r.v = pull(r.v, speed, sky && r.chute ? 4.6 : 2.4 + r.spec.acc * 0.25, dt);
+    // Even a last-second pepper must not turn a safe pull into a crash.
+    if (sky && r.chute) r.v = Math.min(r.v, 20 + left);
     r.dx = pull(r.dx, r.steer * lateral * steering, water ? 4.8 : r.kickT > 0 ? 4.6 : 7, dt);
     const drift = sky ? gust(r.s) : this.pin ? -bend(r.s) * r.v * 0.81 : 0;
     r.d = clamp(r.d + (r.dx - r.kx + drift) * dt, -limit, limit);
@@ -401,7 +435,7 @@ export class Platinum {
           r.streak++;
           r.kernels = Math.min(10, r.kernels + 1);
           if (g.high && !r.jet) r.jet = true;
-          r.boost(g.high ? 1.85 : 1.15, 0.28 + Math.min(3, r.streak) * 0.085, 'pad');
+          r.boost(g.high ? 1.85 : water ? 1.45 : 1.15, 0.28 + Math.min(3, r.streak) * 0.085, 'pad');
           note(r, g.high ? 'High orbit!' : r.streak > 1 ? 'Ring chain ×' + r.streak : 'Gold ring!');
         } else r.streak = 0;
       }
@@ -419,7 +453,7 @@ export class Platinum {
       const miss = Math.abs(r.d - nest(R.time));
       if (miss > 3.4 || !r.chute || r.v > 26 || r.opened < 18) {
         const hard = !r.chute || r.v > 26 || r.opened < 18;
-        r.recovery = miss > 9 ? 3.5 : hard ? 2.6 : 1.65;
+        r.recovery = miss > 9 || !r.chute ? 3.5 : hard ? 2.6 : 1.65;
         r.rescue = miss > 9;
         r.landingTime = r.recovery;
         r.miss = r.d - nest(R.time);
@@ -460,7 +494,7 @@ export class Platinum {
     r.grounded = false;
     r.y = 0.55;
     r.vy = power ? 15.4 : 9.4;
-    r.boost(power ? 1.48 : 0.78, power ? 0.74 : 0.43, 'pad');
+    r.boost(power ? 1.72 : 0.7, power ? 0.74 : 0.36, 'pad');
     r.v = Math.max(r.v, r.top * this.race.pace * (power ? 2.52 : 1.94));
     r.flip = { kicker, power, time: this.race.time };
     r.emit('launch', { kicker, power });

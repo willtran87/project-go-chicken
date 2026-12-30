@@ -98,6 +98,13 @@ export function stomper(h, view, k) {
     ball(head, spots, i * 1.35, 3.77 - i * i * 0.28, -0.4, 0.81, 1.41 - 0.3 * i * i, 0.92);
   }
   const blink = eyes(k, head, 1.74, 1.08, 3.27, 1.32);
+  for (const s of sides) {
+    for (let i = 0; i < 4; i++) {
+      const a = 0.36 + 0.49 * i;
+      ball(body, spots, s*6.18*Math.sin(a), 4.21, -8.8*Math.cos(a), 1.05, 0.71, 1.25);
+    }
+    for (let i = 0; i < 3; i++) ball(head, deep, s*(3.25+0.28*i), -0.43, 3.17-0.35*i, 0.14);
+  }
   const jaw = group(head, 0, -1.67, 2.1);
   ball(jaw, belly, 0, -0.51, 2.2, 3.28, 1.32, 2.59);
   ball(jaw, '#602336', 0, 0.25, 2.34, 3.09, 0.73, 2.51);
@@ -217,6 +224,19 @@ export function kraken(h, view, k) {
   const sea = -h.y, { ball, ring } = k;
   const head = group(g, 21, sea + 2, 3, -0.55);
   ball(head, '#ac38b3', 0, 0, 0, 6.8, 7.6, 6.8);
+  // A gold-edged cocked hat rides the same head joint as the eyes.
+  const hat = group(head, 0, 5.54, -0.25);
+  hat.rotation.z = -0.095;
+  ball(hat, ink, 0, 1.65, 0, 5.46, 3.4, 5.36);
+  ball(hat, '#ffb13f', 0, 0.25, 0, 7.38, 0.61, 6.51);
+  ball(hat, ink, 0, 0, 0, 7.46, 0.66, 6.58);
+  for (const s of sides) {
+    ball(hat, ink, s*3.54, 1.68, 4.13, 4.64, 1.28, 1.13, 0, s*0.46, -s*0.34);
+    ball(hat, '#ffba40', s*3.54, 2.6, 4.32, 4.23, 0.19, 1.08, 0, s*0.46, -s*0.34);
+  }
+  ball(hat, cream, 0, 2.32, 5.78, 1.55, 1.55, 0.58);
+  ball(hat, cream, 0, 1.32, 5.78, 0.94, 0.76, 0.55);
+  for (const s of sides) ball(hat, ink, s * 0.58, 2.33, 6.27, 0.41, 0.52, 0.21);
   const blink = eyes(k, head, 2.3, 2, 5.54, 1.87);
   for (const s of sides) {
     ball(head, '#ff77a5', s * 4.1, 0, 4.99, 1.42, 0.61, 0.53, 0, 0.62 * s);

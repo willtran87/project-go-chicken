@@ -64,6 +64,10 @@ export class Racer {
   emit(t, o) { this.race.emit(t, { r: this, ...o }); }
 
   boost(t, p = 0.34, kind = 'boost') {
+    if (this.bursts) {
+      if (this.boostT <= 0) this.bursts.length = 0;
+      this.bursts.push({ left: t, power: p });
+    }
     if (this.boostT <= 0 && (this.race.useMoves || this.race.platinum)) this.boostP = 0; // a boost's strength ends with it. Not in time trials: there the strongest so far has always lasted, and saved times count on it
     this.boostT = Math.max(this.boostT, t); this.boostP = Math.max(this.boostP, p);
     this.v = Math.max(this.v, this.top * this.race.pace * 1.08);
