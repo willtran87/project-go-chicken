@@ -38,6 +38,16 @@ for (const { id } of CAST) {
 { const top = (id, mode) => pair(id, { mode }).me.top, slower = CAST.filter((c) => top(c.id, 'race') !== top(c.id, 'trial')).map((c) => c.id); ok(slower.join() === 'scorch' && top('scorch', 'race') < top('scorch', 'trial') && top('scorch', 'trial') === 25.4 + 5 * 0.42, 'only Scorch is slower in races, and is as fast as ever against the clock'); }
 
 // rules that every bird shares
+{
+  const p = pair('ace', { gap: 60 });
+  p.me.boost(0.25, 0.42, 'pepper');
+  p.me.boost(0.8, 0.24, 'draft');
+  p.run(0.3);
+  ok(p.me.boostT > 0 && p.me.boostP === 0.24, 'a draft outlasting a pepper returns to draft speed');
+  p.me.hit('bump', p.it);
+  p.run(DT);
+  ok(!p.me.boostT && !p.me.boostP, 'a hit cancels overlapping bursts');
+}
 { const p = pair('ace', { gap: 60 }), wait = () => { p.me.boostT = 0; p.run(DT); }; p.me.boost(1.35, 0.42, 'pepper'); p.me.boost(0.5, 0.24, 'draft'); ok(p.me.boostP === 0.42, 'a weak boost never cuts a strong one short'); wait(); p.me.boost(0.5, 0.24, 'draft'); ok(p.me.boostP === 0.24, 'and a spent pepper does not strengthen the next boost'); }
 { const p = pair('ace', { gap: 60, mode: 'trial', items: false }); p.me.boost(1.35, 0.42, 'pepper'); p.me.boostT = 0; p.run(DT); p.me.boost(0.5, 0.24, 'draft'); ok(p.me.boostP === 0.42, 'time trials keep their old boosts, so saved times stay fair'); }
 { const p = pair('disco', { gap: -5 }); p.race.racers[1].spec = CAST.find((c) => c.id === 'pip'); p.it.moveT = 1; p.tap(); ok(p.it.scare === 0, 'Mirror Ball misses a Pip who is Too Small to Hit'); }

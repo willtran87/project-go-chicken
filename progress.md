@@ -85,3 +85,11 @@ Original prompt: can you do both cups, and make sure to make them interesting an
 - A passing fox can no longer restart the same tumble every tick. Glancing bumps cost one kernel, full inventories leave boxes in play, and corn cannot slow a boost. The first farm jump works without flapping on Chick. A timed leap clears the stadium bar, and the visible bar matches the collision height. No changes to lap or sector counts, Platinum tuning or saved records.
 - The production build, npm test and all 12 course audits passed. Checked the farm landing and stadium clearance with keyboard input in Chromium. If tuning jumps again, include unaided approaches since the computer drivers flap automatically.
 - The browser test now waits until the results and standings menus accept input. All three cups passed together through the podium and return to title. The local comparison is in test-results/life/road-balance.md.
+
+## Living landmarks and race consistency
+
+- Each boost now expires at its own strength on road races, using the same timers as Platinum. Preserved the original road time trial rules for saved ghosts. Platinum boxes stay available while a runner has an item or a draw in progress.
+- Added a barn greeter and bell, toast that pops from the actual slots, moths around the lanterns and a stadium board that follows the leader, lap and winner. Moved the board out of the statue's sightline. Added flexible flags, tumbling laundry, alpine ridges, lift riders and waving Ferris wheel passengers.
+- The train's cranks and rods follow its travel, steam curls out of the stack and the train loops behind portals. The museum flyers, pirate captain and tractor beams have new articulated or animated details.
+- Added rotating cloud bands, flowing waterfalls, current-following fish and mantas with continuous fins. Reworked the lighting in both Cluckworld and Multibawk to keep the hazards visible in the turns.
+- Ran npm test, the production build and all 16 course checks, rerunning affected courses after fixes. The audit still checks clearance on moving parts and requires launched toast to be over its toaster. Checked all four cup flows through the podium in Chromium, four-camera visibility, direct keyboard input on farm and reef, and close views of the moving landmarks.

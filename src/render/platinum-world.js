@@ -2,6 +2,8 @@ import * as T from 'three';
 import { group, kit, sides, ink, cream, gold, TAU, PI, paint, softenCloseup } from './tour-kit.js';
 import { airlock, balloon, city, lunarDeck, reefStone } from './landmark-finishes.js';
 import { badge, rivets, star } from './detail-art.js';
+import { mantaRay } from './reef-life.js';
+import { planet as gasGiant } from './set-finishes.js';
 import { release } from './assets.js';
 import { clamp, rng, smooth } from '../race/path.js';
 import {
@@ -361,9 +363,13 @@ export class PlatinumWorld {
         sat.rotateZ(r() * PI);
         K.tube(sat, cream, 0, 0, 0, 1.4, 5);
         K.tube(sat, gold, 0, 2.4, 0, 1.46, 0.62);
+        K.tube(sat, ink, 0, 3.58, 0, 0.13, 2.2);
+        K.ball(sat, pink, 0, 4.72, 0, 0.38);
+        K.tube(sat, '#464385', 0, -1.78, 0, 1.43, 0.61);
         for (const k of sides) {
           K.box(sat, '#dadbee', k * 6, 0, 0, 10, 3.5, 0.29);
           for (let b = 0; b < 5; b++) K.box(sat, '#2952ad', k * (2 + b * 1.97), 0, 0, 1.84, 3.22, 0.31);
+          K.box(sat, '#81c5ff', k*6, 0, 0, 9.94, 0.12, 0.33);
         }
         K.batch(sat, 'orbiter');
         const attitude = sat.quaternion.clone(),
@@ -389,9 +395,14 @@ export class PlatinumWorld {
       );
     for (const k of sides) {
       const planet = group(g, 127 * k, k * 254, 120 + k * 36);
-      K.ball(planet, k < 0 ? '#3973d6' : '#ef8296', 0, 0, 0, 77);
-      K.ring(planet, k < 0 ? cyan : yellow, 0, 0, 0, 112, 112, 14, 0.51, 0, k);
-      K.ring(planet, '#efceff', 0, 0, 0, 124, 124, 6, 0.51, 0, k);
+      // Align the cloud bands with the ring plane, then turn the atmosphere.
+      planet.rotation.set(0.51 - PI/2, 0, k*0.25, 'ZXY');
+      const clouds = gasGiant(k < 0);
+      clouds.map.wrapS = T.RepeatWrapping;
+      this.live.push(t => { clouds.map.offset.x = k*t*0.009; });
+      K.ball(planet, clouds, 0, 0, 0, 77);
+      K.ring(planet, k < 0 ? '#67d8ff' : '#ffc878', 0, 0, 0, 105, 105, 9, PI/2);
+      K.ring(planet, '#efceff', 0, 0, 0, 129, 129, 4, PI/2);
     }
     const line = place(g, this.id, 0);
     for (let s = -11; s < 0; s += 2) {
@@ -530,6 +541,20 @@ export class PlatinumWorld {
     cliff.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
     cliff.computeVertexNormals();
     this.scene.add(new T.Mesh(cliff, new T.MeshStandardMaterial({ vertexColors: true, flatShading: true })));
+    // Tile alternating streaks at the lip. Offset the UVs, so the springs
+    // and the plunge pools stay anchored to the mountain as the water falls.
+    const cascade = paint(128, 512, c => {
+      c.fillStyle = '#56c5ed';
+      c.fillRect(0, 0, 128, 512);
+      for (let j=0; j<24; j++) {
+        c.fillStyle = ['#c1ffff', '#8febff', '#82d3ed', '#d8ffff'][j%4];
+        for (const y of [-512, 0]) c.fillRect(j*53%128, y + j*149%512, 2 + j%6, 63 + j*31%210);
+      }
+      for (const x of [0,123]) c.fillRect(x, 0, 5, 512);
+    });
+    cascade.map.wrapT = T.RepeatWrapping;
+    cascade.map.repeat.y = 8;
+    this.live.push(t => { cascade.map.offset.y = t*0.59; });
     // Crags and snow shelves meet the central massif. The long falls begin
     // at a spring on a shelf and run all the way down to sea level.
     for (let i = 0; i < 44; i++) {
@@ -562,8 +587,9 @@ export class PlatinumWorld {
       }
       if (i % 9 === 3) {
         K.ball(ledge, '#6fdaed', -22, height + 11, 0, 17, 4, 7);
+        K.box(ledge, cascade, -37, height / 2 + 2, 0, 2.2, height + 18, 11.28);
         for (let j = -3; j <= 3; j++) {
-          K.box(ledge, j % 2 ? '#6bd2ee' : '#baf4ff', -37, height / 2 + 2, j * 1.6, 2.2, height + 18, 1.68);
+          K.ball(ledge, '#c1ffff', -37.2, height + 10, j*1.6, 1.6, 2.1 + Math.cos(j*3), 1.3);
           K.ball(ledge, '#c1ffff', -37 + r() * 3, 1, j * 2, 5, 3 + r() * 4, 5);
         }
       }
@@ -737,37 +763,29 @@ export class PlatinumWorld {
       }
     }
     for (let i = 0; i < 19; i++) {
-      const school = place(this.scene, this.id, 22 + i * 67, i % 2 ? -10 : 10, i % 3 ? 4 : -4);
+      const s = 22 + i * 67, depth = i % 3 ? 4 : -4;
+      const bank = (i % 2 ? -1 : 1) * (s > 396 && s < 905 ? 8 : 9.4);
+      const school = place(this.scene, this.id, s, bank, depth);
       for (let j = 0; j < 14; j++) {
         const x = r() * 3 - 1.5,
           y = r() * 3 - 1.5,
-          z = r() * 9 - 4;
+          z = r() * 5 - 2.5;
         K.ball(school, i % 2 ? '#feab22' : '#94f4ff', x, y, z, 0.22, 0.33, 0.78);
         K.cone(school, '#ff7f4a', x, y, z - 0.73, 0.33, 0.57, 0.17, PI / 2);
         K.ball(school, ink, x, y + 0.12, z + 0.59, 0.14, 0.09, 0.09);
       }
       K.batch(school, 'school');
-      const base = school.quaternion.clone();
       this.live.push((t) => {
-        school.quaternion.copy(base);
-        school.rotateY(((1 - clamp(tide(t + 0.75) * (i % 3 ? 4 : -4), -1, 1)) * PI) / 2);
+        const change = t + 0.75;
+        const along = s + Math.sign(depth)*5*tideOffset(change);
+        frameAt(this.id, along, bank, depth + 0.47*Math.sin(t*1.62+i), school.position, school.quaternion);
+        school.rotateY((1 - clamp(tide(change)*depth, -1, 1))*PI/2);
+        school.rotateZ(0.15*Math.sin(t*2.4 + i));
       });
     }
     // Leave the narrow colonnade clear of the rays' full wingspans.
     for (const s of [139, 375, 925, 1090]) {
-      const manta = place(this.scene, this.id, s, 0, 12);
-      K.ball(manta, '#226097', 0, 0, 0, 3.4, 1, 4.5);
-      K.ball(manta, '#c6f9ff', 0, -0.47, 0, 3.35, 0.69, 4.46);
-      for (const k of sides) {
-        K.cone(manta, '#4378b3', k * 5, 0, 0, 3.3, 9, 0.63, 0, PI / 2, (-k * PI) / 2);
-        K.ball(manta, ink, k * 1.2, 0, -3.9, 0.5);
-      }
-      K.pole(manta, ink, [0, 0, 3], [0, 1, 14], 0.16);
-      K.batch(manta, 'manta');
-      const p = manta.position.clone();
-      this.live.push((t) => {
-        manta.position.copy(p).add(v.set(7 * Math.sin(t * 0.46 + s), 1.4 * Math.cos(t + s), 0).applyQuaternion(manta.quaternion));
-      });
+      this.live.push(mantaRay(place(this.scene, this.id, s, 0, 12.7), K, s));
     }
     for (let i = 0; i < 1700; i++) {
       const a = place(g, this.id, r() * 1240, (r() - 0.5) * 50, r() * 34 - 10);
@@ -1003,8 +1021,14 @@ export class PlatinumWorld {
       for (let s = start; s <= end; s += 7) {
         const frame = track(s);
         K.ring(frame, ink, 0, 0, 0, 14.4, 16, 8);
-        K.ring(frame, accent, 0, 0, -0.68, 14.36, 16, 1.4);
-        for (let j = -5; j <= 5; j++) K.ball(frame, cream, 14.1 * Math.sin(j * 0.28), 15.7 * Math.cos(j * 0.28), -0.82, 0.28);
+        // Keep space between the light strips, especially on the inside of
+        // the bend where the arches stack up behind the ball and paddles.
+        for (let j = -7; j <= 7; j++) {
+          const a = j*PI/14, x = 14.4*Math.sin(a), y = 16*Math.cos(a);
+          K.box(frame, '#492e77', x, y, -0.68, 2.97, 1.15, 0.32, 0, 0, -a);
+          K.box(frame, accent, x, y, -0.86, 2.51, 0.37, 0.13, 0, 0, -a);
+          if (j%3 === 0) K.ball(frame, cream, x*0.94, y*0.94, -0.72, 0.27);
+        }
       }
     }
     // Both arms sweep forward from fixed pivots. Each view shows its own charge and release.

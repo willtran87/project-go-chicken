@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { group, stage, sides, PI, TAU, gold, ink, red, cream } from './tour-kit.js';
+import { group, stage, sides, paint, PI, TAU, gold, ink, red, cream } from './tour-kit.js';
 import { dinosaur, saucer } from './tour-actors.js';
 import { makeProp } from './assets.js';
 import { planks } from './detail-art.js';
@@ -113,12 +113,26 @@ function museum(k) {
     const g = stage(w.scene, M, M.sAt(i));
     const bird = group(g);
     ball(bird, '#ea8547', 0, 0, 0, 1.4, 1.2, 4);
+    ball(bird, '#ffd089', 0, -0.48, 0.43, 1.24, 0.86, 3.37);
     ball(bird, '#f6954c', 0, 0.83, 3, 1.38);
+    cone(bird, '#bb3e44', 0, 2.13, 1.92, 0.67, 3.69, 0.76, -0.98);
     cone(bird, gold, 0, 0.75, 5.4, 1.1, 4.8, 1.1, PI / 2);
+    ball(bird, '#913331', 0, 0.54, 5.14, 0.69, 0.093, 1.94);
     const wings = sides.map((s) => {
-      ball(bird, ink, s * 1.06, 1.3, 3.64, 0.26);
+      ball(bird, cream, s*1.02, 1.31, 3.64, 0.43);
+      ball(bird, ink, s*1.15, 1.25, 3.91, 0.25);
+      ball(bird, cream, s*1.21, 1.34, 4.11, 0.079);
+      ball(bird, '#c65032', s*0.61, -0.44, -2.78, 0.38, 0.37, 1.64, -0.18, -s*0.15);
+      for (const toe of sides) ball(bird, gold, s*0.82 + toe*0.14, -0.74, -4.23, 0.154, 0.17, 0.54, -0.08, -toe*0.24);
       const wing = group(bird, s * 0.82);
       cone(wing, '#df643f', s * 6.3, 0, 0, 0.65, 13.8, 3.5, 0, 0, -s * PI / 2);
+      // The wrist, leading edge and ribs follow the same shoulder hinge.
+      pole(wing, '#faa43d', [0,0,2.98], [s*6,0,1.7], 0.28);
+      pole(wing, '#ffb943', [s*6,0,1.7], [s*13.08,0,0], 0.17);
+      for (let j = 0; j < 3; j++) {
+        const x = 1.7 + 2.2*j;
+        pole(wing, '#ac4940', [s*6,-0.14,1.65], [s*x,-0.16,-2.7+0.21*x], 0.13);
+      }
       return wing;
     });
     let t = i;
@@ -339,7 +353,22 @@ function ufo(k) {
     });
   }
   const shaft = new T.CylinderGeometry(0.6, 1, 1, 24, 1, true).translate(0, 0.5, 0);
-  const light = new T.MeshBasicMaterial({ color: '#4dfff2', transparent: true, opacity: 0.22, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide });
+  // Soft rising bands follow the taper of each tractor beam. Use a single
+  // scrolling texture for the cows and the low-gravity launch pads.
+  const light = paint(8, 128, c => {
+    const bands = c.createLinearGradient(0,0,0,128);
+    bands.addColorStop(0, '#35cfc8');
+    bands.addColorStop(0.6, '#46ebe3');
+    bands.addColorStop(0.72, '#c1fffc');
+    bands.addColorStop(0.76, '#7efffa');
+    bands.addColorStop(1, '#35cfc8');
+    c.fillStyle = bands;
+    c.fillRect(0, 0, 8, 128);
+  }, { unlit: true });
+  light.map.wrapT = T.RepeatWrapping;
+  light.map.repeat.y = 4;
+  w.tick.push(() => { light.map.offset.y = -t*0.68; });
+  light.setValues({ transparent: true, opacity: 0.25, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide });
   light.forceSinglePass = true;
   const rays = new T.InstancedMesh(shaft, light, beams.length);
   beams.forEach((matrix, i) => rays.setMatrixAt(i, matrix));
@@ -367,7 +396,41 @@ function ufo(k) {
   }
 }
 
-function express({ w, M, root, spot, every, lots, sign, batch, rig, panel, box, ball, tube, rock, pole }) {
+function drivingWheels(engine, { box, tube, rig }) {
+  const gear = group(engine);
+  const sidesets = sides.map(d => {
+    const wheels = [];
+    for (const z of [-4, 2, 8, 14]) {
+      const wheel = group(gear, d*7.71, 1, z);
+      for (let j = 0; j < 5; j++) box(wheel, '#efb859', 0,0,0,0.16,0.23,3.73,j*PI/5);
+      tube(wheel, ink, d*0.1,0,0,0.68,0.2,0.68,0,0,PI/2);
+      tube(wheel, cream, d*0.18,0,0,0.38,0.26,0.38,0,0,PI/2);
+      wheels.push(wheel);
+    }
+    const bar = group(gear, d*8.1, 1, 0);
+    box(bar, gold, 0,0,5,0.35,0.52,18.74);
+    box(bar, '#9d3a29', d*0.2,0,5,0.08,0.17,18.2);
+    for (const z of [-4, 2, 8, 14]) {
+      tube(bar, '#f4ce87', 0,0,z,0.48,0.73,0.48,0,0,PI/2);
+      tube(bar, ink, d*0.38,0,z,0.23,0.13,0.23,0,0,PI/2);
+    }
+    return { wheels, bar };
+  });
+  const pose = rig(gear, 'Wheel spokes and coupling rods');
+  return distance => {
+    // No slip at the rail. Opposite crank pins are a quarter turn apart.
+    sidesets.forEach(({ wheels, bar }, i) => {
+      const angle = distance/2.4 + i*PI/2;
+      wheels.forEach(wheel => { wheel.rotation.x = angle; });
+      bar.position.y = 1 + Math.cos(angle)*1.08;
+      bar.position.z = Math.sin(angle)*1.08;
+    });
+    pose();
+  };
+}
+
+function express(k) {
+  const { w, M, root, spot, every, lots, sign, batch, rig, panel, box, ball, tube, rock, pole } = k;
   const rust = '#b33935',
     dark = '#312439';
   const rockFace = sandstone(), glass = carriage(), mail = nightMail(), coaches = planks('#184356', '#0c2b43', 12);
@@ -397,6 +460,19 @@ function express({ w, M, root, spot, every, lots, sign, batch, rig, panel, box, 
   tube(engine, ink, 0, 14, 10, 2.3, 9, 2.3);
   tube(engine, gold, 0, 18, 10, 3, 1.1, 3);
   ball(engine, '+#ffff84', 0, 7, 18, 1.9);
+  for (let i=0; i<16; i++) {
+    const a = i*PI/8;
+    ball(engine, gold, Math.cos(a)*4.72, 7+Math.sin(a)*4.72, 18, 0.22);
+  }
+  for (const d of sides) {
+    box(engine, rust, d*5, 3.4, 17.4, 2.36, 1.92, 1.55);
+    tube(engine, gold, d*5, 3.45, 18.24, 0.87, 0.25, 0.87, PI/2);
+    tube(engine, '+#ffcf71', d*5, 3.45, 18.42, 0.63, 0.18, 0.63, PI/2);
+    pole(engine, gold, [d*6.64, 4.2, -6], [d*6.64, 4.2, 15], 0.15);
+    for (let j=0; j<6; j++) tube(engine, gold, d*6.64, 3.5, j*4-5.5, 0.13, 1.65, 0.13);
+    tube(engine, gold, d*3.4, 16.5, -12, 0.62, 2.4, 0.62);
+    tube(engine, ink, d*3.4, 17.54, -12, 0.78, 0.35, 0.78);
+  }
   for (let j = 0; j < 5; j++) {
     const g = group(engine, 0, 0, j === 0 ? -12 : -j * 34 - 1);
     box(g, j === 0 ? rust : coaches, 0, 8, 0, 14, 14, j === 0 ? 10 : 28);
@@ -419,28 +495,58 @@ function express({ w, M, root, spot, every, lots, sign, batch, rig, panel, box, 
     tube(engine, ink, s * 7, 1, z, 2.4, 1.1, 2.4, 0, 0, PI / 2);
     tube(engine, rust, s * 7.5, 1, z, 1.58, 0.45, 1.58, 0, 0, PI / 2);
   }
-  for (const s of sides) {
-    box(engine, gold, 7.89 * s, 1, 5, 0.35, 0.5, 18.74);
-    for (const z of [-4, 2, 8, 14]) tube(engine, cream, 7.93 * s, 1, z, 0.51, 0.33, 0.51, 0, 0, PI / 2);
-  }
   batch(engine, 'engine');
-  let t = 0;
+  const turn = drivingWheels(engine, k);
   // Share one draw across the plume. Keep all offsets local to its centre.
   const plume = group(w.scene);
-  const steam = Array.from({ length: 10 }, () => ball(plume, '#fff3df', 0, 0, 0, 5));
+  const steam = Array.from({ length: 18 }, (_, i) => {
+    const p = group(plume);
+    ball(p, '#fff8ec', 0, 0, 0, 1.12, 1, 1.26);
+    ball(p, '#ffeadb', i%2 ? 0.7 : -0.7, 0.41, -0.08, 0.83);
+    ball(p, '#fff8ec', 0.32, 0.63, 0.37, 0.68);
+    return p;
+  });
   const puff = rig(plume, 'steam');
-  w.tick.push((dt) => {
-    t += dt;
-    engine.position.z = (((w.race?.time ?? 0) * 34 + 191) % 530) - 190;
+  w.tick.push(() => {
+    const t = w.race?.time ?? 0;
+    // Wait for the tail of the last coach to clear the far tunnel.
+    engine.position.z = ((t * 34 + 381) % 910) - 380;
+    turn(t * 34);
     plume.position.set(-26, 40.1, engine.position.z - 9);
     steam.forEach((g, i) => {
-      const u = (t * 0.58 + i / 10) % 1;
-      g.position.set(u * 2, u * 21 - 10.5, 19 - u * 38);
-      g.scale.setScalar(1 + u * 5);
+      const u = (t * 0.68 + i / steam.length) % 1;
+      const curl = i*2.4 + 3*u;
+      g.position.set(u*(3 + 2*Math.sin(curl)), -10.5 + u*(23 + 2.5*Math.cos(curl)), 19 - u*u*44);
+      g.rotation.y = curl;
+      g.scale.setScalar((1.25 + u*5.8) * Math.min(1, u*25, (1-u)*3.4));
     });
     puff();
   });
-  for (const s of sides) box(root, ink, -26 + s * 7, 9, -10, 1, 2, 710);
+  for (const s of sides) {
+    box(root, ink, -26 + s * 7, 9, -10, 1, 2, 710);
+    const portal = group(root, -26, 0, s*320, s>0 ? PI : 0);
+    // Sink the disappearing track and plume behind a sandstone outcrop.
+    for (const d of sides) {
+      box(portal, rockFace, d*23, 12, -20, 24, 84, 52);
+      box(portal, rust, d*11, 16, 6, 3.2, 42, 3);
+      box(portal, '#fbbb6a', d*11, 33, 6.4, 4.2, 2, 3.2);
+    }
+    box(portal, rockFace, 0, 49, -21, 46, 29, 53);
+    box(portal, dark, 0, 18, -20, 24, 38, 1);
+    box(portal, rust, 0, 36, 6, 26, 3.1, 3);
+    for (let j=-2; j<=2; j++) box(portal, gold, j*4.8, 36, 7.7, 1.9, 1.9, 0.34,0,0,PI/4);
+  }
+  // A second, broken rim beyond the railway, visible through the trestles.
+  for (let i = 0; i < 11; i++) {
+    const mesa = group(root, -148 + 26*Math.sin(i*1.9), -45, 58*i - 290);
+    const h = 74 + 23*Math.cos(i*1.3), r = 23 + 7*Math.sin(i*3.8);
+    tube(mesa, rockFace, 0, h/2, 0, r, h, r*1.3);
+    tube(mesa, '#d66c4b', 0, h, 0, r+1, 2.4, r*1.32);
+    for (const d of sides) {
+      const height = h*(0.48 + 0.18*d);
+      tube(mesa, rockFace, r*d, height/2, r*0.44, r*0.53, height, r*0.64);
+    }
+  }
   for (let z = -360; z <= 340; z += 10) {
     box(root, rust, -26, 8, z, 16, 1, 2);
     if (z % 40 === 0) for (const s of sides) box(root, dark, -26 + s * 7, -10, z, 2, 39, 2);

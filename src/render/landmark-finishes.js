@@ -25,17 +25,17 @@ export const topiary = () => paint(512, 256, c => {
   }
 });
 
-export const porthole = () => paint(512, 512, c => {
+export const porthole = foreground => paint(512, 512, c => {
   c.translate(256, 256);
   const window = c.createRadialGradient(14, 35, 8, 0, 0, 247);
   window.addColorStop(0, '#4ebede');
   window.addColorStop(0.82, '#205694');
   window.addColorStop(1, '#122654');
-  disc(c, window, 0, 0, 251);
+  if (!foreground) disc(c, window, 0, 0, 251);
   c.beginPath();
   c.arc(0, 0, 241, 0, TAU);
   c.clip();
-  for (let j = 0; j < 3; j++) {
+  if (!foreground) for (let j = 0; j < 3; j++) {
     c.save();
     c.rotate(j * 2.1 + 0.42);
     c.translate(0, -129);
@@ -47,6 +47,7 @@ export const porthole = () => paint(512, 512, c => {
     star(c, 0, -14, 21, cream);
     c.restore();
   }
+  if (!foreground) return;
   for (let i = 0; i < 57; i++) {
     const x = i * 113 % 500 - 250, y = i * 47 % 228 + 57 + Math.sin(x / 47) * 39;
     const r = 23 + i % 22;

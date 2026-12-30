@@ -1,4 +1,5 @@
 import { barnDetails, kitchenLabels, forestDetails, stadiumDetails } from './classic-sets.js';
+import { loft, breakfast, moths, scoreScreen } from './race-day.js';
 import { CHEF_LANE } from './classic-actors.js';
 import * as THREE from 'three';
 import { tourThemes } from './tour-themes.js';
@@ -84,6 +85,7 @@ const farm = {
     const M = w.track.main, B = w.beside(4, 36, 0), block = (x, z, hx, hz, yaw) => w.taken.push({ x, z, hx, hz, c: Math.cos(yaw), n: Math.sin(yaw) });
     const G = w.beside(17, -7.4, 0); block(G.x, G.z, 15.5, 9.5, G.yaw); block(B.x, B.z, 16, 22, B.yaw);
     const barn = makeProp('barn'); barn.position.set(B.x, B.y - 0.15, B.z); barn.rotation.y = B.yaw; w.scene.add(barn); barnDetails(barn);
+    loft(w, barn);
     for (const f of [-13, 0, 13]) w.glow(B.x + Math.sin(B.yaw) * f, B.y + 11.2, B.z + Math.cos(B.yaw) * f, '#ffb35c', 9, B.y + 0.1, 1.1);
     const at = (k, ds, d, name, o = {}) => { const q = w.beside(k, ds, d), sg = Math.sign(d); return w.site(name, q.x, q.z, { yaw: q.yaw + (o.turn ?? 0), out: Math.atan2(-q.tz * sg, q.tx * sg), ...o }); };
     at(19, 4, -31, 'silo', { dy: -1 }); at(19, 20, -34, 'silo', { dy: -1, s: 0.84 });
@@ -193,6 +195,7 @@ const kitchen = {
     // crumbs of breakfast in whatever room is left
     for (let i = 0, t = 0; i < 44 && t < 400; t++) { const q = M.pos(w.rnd() * M.len, (w.rnd() < 0.5 ? -1 : 1) * rnd(w, 14, 46)), k = i % 6; if (Math.hypot(q.x - (c.x - 5), q.z - (c.z + 3)) < 23) continue; if (w.site(['sugar', 'sugar', 'orange', 'sugar', 'toast', 'donut'][k], q.x, q.z, { yaw: w.rnd() * 6, y: k === 4 ? 0.35 : -0.12, pitch: k === 4 ? 1.5 : 0, s: rnd(w, 0.8, 1.25), gap: 1.6, reach: 2 })) i++; }
     kitchenLabels(w);
+    breakfast(w);
     w.waterY = 0;
   },
 };
@@ -231,10 +234,24 @@ const forest = {
     wild(w, 'gnarl', 48, 8, 60, { s: [0.9, 1.5], sink: 0.4 }); wild(w, 'pine', 105, 9, 110, { s: [0.8, 1.5], sink: 0.4 }); wild(w, 'boulder', 44, 3.6, 48, { s: [0.5, 1.4], sink: 0.4 }); wild(w, 'fern', 170, 0.9, 26, { s: [0.7, 1.4], sink: 0, soft: true, room: 0.2 }); wild(w, 'jack', 16, 2.6, 20, { s: [0.7, 1.2] });
     for (let i = 0; i < 26; i++) { const q = w.beside(4, -8 + i * 2.6, (i % 2 ? 1 : -1) * rnd(w, 14, 26)); const o = { yaw: q.yaw + Math.PI + rnd(w, -0.4, 0.4), s: rnd(w, 0.9, 1.4) }, plot = w.plot('grave', q.x, q.z, o); if (w.free(plot, 0.7)) { w.taken.push(plot); w.put('grave', q.x, q.z, o); } }
     for (const [k, ds, d, y] of [[1, 20, 13, 3.6], [12, 12, -13, 3.6], [15, 30, 14, 3.4], [19, 20, -13, 3.6]]) { const q = w.beside(k, ds, d), sg = Math.sign(d), o = w.site('boulder', q.x, q.z, { yaw: q.yaw, s: 0.95, out: Math.atan2(-q.tz * sg, q.tx * sg) }); if (o) w.put('owl', o.x, o.z, { yaw: q.yaw + (d > 0 ? Math.PI / 2 : -Math.PI / 2) + 2.6, dy: y, s: 1.1 }); }
-    // pairs of eyes that blink out as you get close
+    moths(w, log);
+    // Pairs of eyes retreat as you approach, then peek out again.
     const eyeM = new THREE.SpriteMaterial({ map: eyes(), blending: THREE.AdditiveBlending, depthWrite: false, fog: false, color: new THREE.Color('#ffd84a').multiplyScalar(1.7) }), list = [];
     for (let i = 0; i < 44; i++) { const q = M.pos(w.rnd() * M.len, (w.rnd() < 0.5 ? -1 : 1) * rnd(w, 20, 44)); if (w.near(q.x, q.z).e < 7) continue; const s = new THREE.Sprite(eyeM); s.position.set(q.x, w.height(q.x, q.z) + rnd(w, 1.6, 5), q.z); s.scale.set(1.9, 0.95, 1); w.scene.add(s); list.push([s, w.rnd() * 9]); }
-    let t = 0; w.tick.push((dt) => { t += dt; for (const [s, p] of list) { const b = (t * 0.6 + p) % 5; s.scale.y = b < 0.12 ? 0.05 : b > 3.9 ? 0.001 : 0.95; } });
+    let t = 0;
+    w.tick.push(dt => {
+      t += dt;
+      for (const [s, p] of list) {
+        const b = (t*0.6 + p) % 5;
+        let near = 30*30;
+        for (const r of w.race?.racers ?? []) {
+          if (r.human !== null) near = Math.min(near, (s.position.x-r.x)**2 + (s.position.z-r.z)**2);
+        }
+        const open = smooth(16**2, 30**2, near)*smooth(0.06, 0.18, b)*smooth(4.02, 3.85, b);
+        s.visible = open > 0.01;
+        s.scale.y = 0.95*open;
+      }
+    });
     w.fireflies = true; w.waterY = -8.5;
     railbirds(w, [[0, 6, 1, 24, 1], [20, 6, -1, 26, 1]]);
   },
@@ -259,7 +276,10 @@ const stadium = {
     gantry(w);
     const M = w.track.main, CX = 34, CZ = 22, RX = 129, RZ = 133, spots = [];
     const block = (x, z, hx, hz, yaw = 0) => w.taken.push({ x, z, hx, hz, c: Math.cos(yaw), n: Math.sin(yaw) });
-    block(36, 52, 10, 13); block(30, -26, 8, 8); block(38, 77, 13, 2.5); // statue, trophy and big screen
+    // Aim the scoreboard at the home straight, clear of the rooster's tail.
+    const screenX = 29.5, screenZ = 78.5, screenYaw = Math.PI + 0.42;
+    const statueX = 42, statueZ = 47;
+    block(statueX, statueZ, 10, 13); block(30, -26, 8, 8); block(screenX, screenZ, 15, 2.5, screenYaw);
     // the arena floor is a floating island
     const g = new THREE.CircleGeometry(1, 72).rotateX(-Math.PI / 2), n = g.attributes.position.count; g.scale(RX, 1, RZ);
     g.setAttribute('aEdge', new THREE.Float32BufferAttribute(new Float32Array(n).fill(9), 1)); g.setAttribute('aRoad', new THREE.Float32BufferAttribute(new Float32Array(n * 2).fill(99), 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(n * 3).fill(1), 3));
@@ -296,12 +316,13 @@ const stadium = {
       if (ashore(q.x, q.z)) { q = w.site('floodlight', q.x, q.z, { y: -0.4, yaw, s: 1.15, reach: 20 }); if (!q) continue; } else { w.put('floodlight', q.x, q.z, { y: -0.4, yaw, s: 1.15 }); column(q.x, q.z, DEEP, -0.4, yaw, 1.35); }
       w.glow(q.x + Math.sin(yaw) * 3, 57, q.z + Math.cos(yaw) * 3, '#fff0cf', 46, null, 0.9);
     }
-    const s1 = makeProp('rooster_statue'); s1.position.set(36, -0.4, 52); s1.rotation.y = Math.PI; s1.scale.setScalar(1.5); w.scene.add(s1); w.glow(36, 26, 52, '#ffc860', 50, 0, 0.35);
+    const s1 = makeProp('rooster_statue'); s1.position.set(statueX, -0.4, statueZ); s1.rotation.y = Math.PI; s1.scale.setScalar(1.5); w.scene.add(s1); w.glow(statueX, 26, statueZ, '#ffc860', 50, 0, 0.35);
     stadiumDetails(w, s1);
     const tr = makeProp('trophy'); tr.scale.setScalar(4.5); tr.position.set(30, -0.4, -26); w.scene.add(tr); w.tick.push((dt) => { tr.rotation.y += dt * 0.5; });
-    const sc = makeProp('bigscreen'); sc.position.set(38, 25.4, 77); sc.rotation.y = Math.PI; w.scene.add(sc);
+    const sc = makeProp('bigscreen'); sc.position.set(screenX, 25.4, screenZ); sc.rotation.y = screenYaw; w.scene.add(sc);
     const show = canvas(1024, 540, (g) => { const v = g.createRadialGradient(512, 300, 60, 512, 270, 620); v.addColorStop(0, '#ff8a4a'); v.addColorStop(0.5, '#b8285e'); v.addColorStop(1, '#2c1450'); g.fillStyle = v; g.fillRect(0, 0, 1024, 540); g.save(); g.translate(512, 330); for (let i = 0; i < 20; i++) { g.rotate(Math.PI / 10); g.fillStyle = 'rgba(255,220,130,.13)'; g.beginPath(); g.moveTo(0, 0); g.lineTo(-50, -760); g.lineTo(50, -760); g.fill(); } g.restore(); const e = g.createRadialGradient(480, 320, 10, 512, 350, 150); e.addColorStop(0, '#fff6cf'); e.addColorStop(0.4, '#ffd044'); e.addColorStop(1, '#d9851a'); g.fillStyle = e; g.beginPath(); g.ellipse(512, 372, 96, 126, 0, 0, 7); g.fill(); g.textAlign = 'center'; g.font = '104px "Bowlby One", sans-serif'; g.lineJoin = 'round'; g.lineWidth = 22; g.strokeStyle = '#2c1450'; g.strokeText('GO CHICKEN!', 512, 168, 960); g.fillStyle = '#fff3dc'; g.fillText('GO CHICKEN!', 512, 168, 960); g.fillStyle = 'rgba(20,8,40,.22)'; for (let y = 0; y < 540; y += 6) g.fillRect(0, y, 1024, 2); });
     const face = new THREE.Mesh(new THREE.PlaneGeometry(27.6, 14.6), new THREE.MeshBasicMaterial({ map: show })); face.position.z = 1.34; sc.add(face);
+    scoreScreen(w, show);
     for (const [k, ds, d] of [[1, 20, 16], [1, 20, -16], [8, 20, 11], [9, 30, -11], [13, 0, 11.6], [14, 20, 11.6], [18, 20, 15]]) { const q = w.beside(k, ds, d); if (w.near(q.x, q.z).e < 1.6 || (q.y < 5 && !w.free(w.plot('brazier', q.x, q.z), 0.5))) continue; const by = q.y > 5 ? q.y - 0.4 : -0.4; w.put('brazier', q.x, q.z, { y: by }); if (by > 1) column(q.x, q.z, ashore(q.x, q.z) ? -0.4 : DEEP, by, q.yaw, 0.85); w.glow(q.x, q.y + 10.4, q.z, '#ff8a30', 20, null, 1.1); }
     // somewhere to aim for after the big jump
     const bull = canvas(512, 512, (g) => { g.clearRect(0, 0, 512, 512); for (const [r, c] of [[250, '#fff6e6'], [205, '#d8324a'], [150, '#fff6e6'], [95, '#d8324a'], [42, '#ffd25a']]) { g.fillStyle = c; g.beginPath(); g.arc(256, 256, r, 0, 7); g.fill(); } });

@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { group, softenCloseup, sides, PI, TAU, cream, ink } from './tour-kit.js';
+import { group, softenCloseup, sides, PI, TAU, cream, gold, ink } from './tour-kit.js';
 
 const Y = new T.Vector3(0, 1, 0);
 const V = (x, y, z) => new T.Vector3(x, y, z);
@@ -241,6 +241,16 @@ export function kraken(h, view, k) {
   ball(hat, cream, 0, 2.32, 5.78, 1.55, 1.55, 0.58);
   ball(hat, cream, 0, 1.32, 5.78, 0.94, 0.76, 0.55);
   for (const s of sides) ball(hat, ink, s * 0.58, 2.33, 6.27, 0.41, 0.52, 0.21);
+  // A plume pinned to the brim bends as the captain ducks.
+  const plume = group(hat, -4.28, 2.41, 3.56);
+  ball(plume, gold, 0, 0, 0.7, 0.83, 0.83, 0.49);
+  ball(plume, '#0abcbd', 0, 0, 1.06, 0.56, 0.56, 0.36);
+  ball(plume, '#ff5f58', 0, 2.53, 0.26, 1.04, 2.75, 0.31, -0.15);
+  for (let i = 0; i < 4; i++) for (const s of sides) {
+    const y = 1.18 + i*0.82;
+    ball(plume, i === 3 ? '#ffbf4d' : '#ff824b', s*0.58, y+0.52, 0.62-y*0.15, 0.55, 1, 0.24, -0.15, 0, -s*0.58);
+  }
+  ball(plume, cream, 0, 2.48, 0.88, 0.102, 2.37, 0.102, -0.15);
   const blink = eyes(k, head, 2.3, 2, 5.54, 1.87);
   for (const s of sides) {
     ball(head, '#ff77a5', s * 4.1, 0, 4.99, 1.42, 0.61, 0.53, 0, 0.62 * s);
@@ -265,6 +275,7 @@ export function kraken(h, view, k) {
     const t = view.t + h.at, hit = impact(h);
     head.position.y = sea + 3.9 + 1.06 * h.lift + 0.54 * Math.sin(t * 2.1) - hit;
     head.rotation.z = 0.13 * Math.sin(t * 1.35) + 0.1 * hit;
+    plume.rotation.z = 0.44 + 0.12*Math.sin(t*2.1 - 0.6) + 0.14*hit;
     blink(t, h.at);
     foam.scale.setScalar(1 + Math.sin(t * 2.7) * 0.07 + hit * 0.13);
     arm.bend(sea, t, h.lift, hit);
