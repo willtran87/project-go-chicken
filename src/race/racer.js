@@ -64,7 +64,7 @@ export class Racer {
   emit(t, o) { this.race.emit(t, { r: this, ...o }); }
 
   boost(t, p = 0.34, kind = 'boost') {
-    if (this.boostT <= 0 && this.race.useMoves) this.boostP = 0; // a boost's strength ends with it. Not in time trials: there the strongest so far has always lasted, and saved times count on it
+    if (this.boostT <= 0 && (this.race.useMoves || this.race.platinum)) this.boostP = 0; // a boost's strength ends with it. Not in time trials: there the strongest so far has always lasted, and saved times count on it
     this.boostT = Math.max(this.boostT, t); this.boostP = Math.max(this.boostP, p);
     this.v = Math.max(this.v, this.top * this.race.pace * 1.08);
     this.stat.boosts++;
@@ -73,7 +73,7 @@ export class Racer {
 
   /** Knock the chicken over. Returns false if something protected them. */
   hit(kind, from, power = 1) {
-    if (this.done || this.golden > 0 || this.safe > 0 || this.state === 'respawn' || this.tiny || this.mighty) return false;
+    if (this.done || this.golden > 0 || this.safe > 0 || (this.race.platinum && this.busy) || this.state === 'respawn' || this.tiny || this.mighty) return false;
     if (this.bouncy) { this.spring(); return false; }
     if (this.shell > 0) { this.shell = 0; this.safe = 0.9; this.emit('shellbreak'); return false; }
     this.endDrift(false);

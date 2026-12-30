@@ -18,7 +18,7 @@ const LEAP = { up: 15, glide: 2.1 };
 
 export function canMove(race, r) {
   return race.useMoves && race.phase === 'race' && !r.done && r.state === 'run' && r.squash <= 0 && r.moveT <= 0 && r.kernels >= MOVES[r.spec.id].corn
-    && (r.spec.id !== 'marigold' || (r.drift !== 0 && r.level < DRIFT_LEVELS.length));
+    && (race.platinum || r.spec.id !== 'marigold' || (r.drift !== 0 && r.level < DRIFT_LEVELS.length));
 }
 
 export function useMove(race, r) {
@@ -27,6 +27,8 @@ export function useMove(race, r) {
   r.kernels -= m.corn; r.moveT = m.time ?? 0; r.stat.moves++;
   race.emit('move', { r, id });
   if (id === 'ace') r.boost(...BURST, 'early');
+  else if (race.platinum && id === 'marigold') r.boost(1.45, 0.4, 'bank');
+  else if (race.platinum && id === 'cotton') { r.safe = m.time; r.boost(1.9, 0.34, 'glide'); }
   else if (id === 'marigold') { r.charge = Math.max(r.charge, DRIFT_LEVELS[r.level]); r.keen = 1.8; }
   else if (id === 'cotton') { r.endDrift(true); r.grounded = false; r.hopped = false; r.trick = 0; r.airT = 0; r.vy = LEAP.up; r.wind = LEAP.glide; }
   else if (id === 'disco') for (const q of race.racers) {

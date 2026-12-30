@@ -10,8 +10,9 @@ export function install(game, q) {
   w.advanceTime = (ms) => { w.hold = true; w.run(Math.round(ms * 0.06)); };
   w.render_game_to_text = () => {
     const race = game.session?.race, r = game.session?.view.humans[0];
-    return JSON.stringify({ screen: game.state, focused: game.items?.[game.focus]?.dataset.k, cup: (game.state === 'race' ? game.cup?.tour?.name : game.tour?.name) ?? CUPS[0].name,
+    return JSON.stringify({ screen: game.state, focused: game.items?.[game.focus]?.dataset.k, cup: (game.mode === 'cup' ? game.cup?.tour?.name : game.tour?.name) ?? CUPS[0].name,
       track: race?.track.def.id, phase: race?.phase, paused: game.paused, time: race?.time,
+      action: race?.platinum && r && race.platinum.describe(r),
       runner: r && { bird: r.spec.id, rank: r.rank + 1, lap: r.lap, speed: r.v, corn: r.kernels, hoops: r.hoopCount, route: r.path.id, along: r.s, right: r.d },
       nearby: r && race.hazards.filter((h) => h.path === r.path && Math.abs(r.path.delta(h.s, r.s)) < 55).map((h) => ({ kind: h.kind, ahead: r.path.delta(h.s, r.s), right: h.d })),
     });

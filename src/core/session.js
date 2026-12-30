@@ -23,11 +23,13 @@ export class RaceSession {
   static async create(game, cfg) {
     const s = new RaceSession(game, cfg);
     const track = getTrack(cfg.track);
-    s.world = await World.create(track, game.pipe.renderer, game.pipe.quality);
+    const special = track.def.platinum ? await import('../render/platinum-view.js') : null;
+    s.world = special ? new special.PlatinumWorld(track) : await World.create(track, game.pipe.renderer, game.pipe.quality);
     s.race = new Race(track, { ...cfg, laps: cfg.laps ?? track.def.laps, below: (...a) => s.world.below(...a) });
     s.world.race = s.race;
     if (cfg.mode === 'trial') s.recording = [];
-    s.view = new RaceView(s.race, s.world, game.audio, { quality: game.pipe.quality });
+    const View = special?.PlatinumView ?? RaceView;
+    s.view = new View(s.race, s.world, game.audio, { quality: game.pipe.quality });
     await s.view.init();
     s.applyLook();
     return s;
@@ -82,7 +84,7 @@ export class RaceSession {
     const r = R.racers[0];
     if (!r.done && R.time * GHOST_HZ + 1e-6 < this.recording.length / 5) return;
     this.recording.push(+r.x.toFixed(2), +r.y.toFixed(2), +r.z.toFixed(2), +r.yaw.toFixed(2),
-      (r.grounded ? 0 : 1) + (r.drift > 0 ? 2 : r.drift < 0 ? 4 : 0) + (r.boostT > 0 ? 8 : 0));
+      (r.grounded ? 0 : 1) + (r.drift > 0 ? 2 : r.drift < 0 ? 4 : 0) + (r.boostT > 0 ? 8 : 0) + (r.chute ? 16 : 0));
     this.recordedFinish = r.done;
   }
 
@@ -91,6 +93,7 @@ export class RaceSession {
 
   /** Swoops round the circuit before the start. */
   introCam(cam) {
+    if (this.race.platinum) return this.view.intro(cam, this.t);
     const T = this.world.track.main, shots = this.shots ??= this.pickShots(), D = 2.7, k = Math.min(shots.length - 1, Math.floor(this.t / D)), u = clamp((this.t - k * D) / D, 0, 1), s = shots[k];
     const e = u * u * (3 - 2 * u) * 0.5 + u * 0.5, q = T.pos(T.wrap(s.s + lerp(...s.ds, e)), s.d), a = T.pos(T.wrap(s.s + lerp(...s.ds, e) + s.ahead), 0);
     let y = q.y + lerp(...s.h, e); if (this.world.theme.terrain) y = Math.max(y, this.world.height(q.x, q.z) + 1.5);
@@ -118,6 +121,7 @@ export class RaceSession {
         before: () => {
           for (const h of view.hoops) h.mesh.visible = !(r.hoops & h.bit);
           for (const { h, g } of view.hz) if (h.prize) g.visible = h.taken?.[r.i] !== r.lap;
+          view.prepare?.(c.cam, r);
           world.focus(c.cam, r.view.root.position); view.lod(c.cam, n);
         },
       };

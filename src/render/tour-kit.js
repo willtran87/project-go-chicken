@@ -16,6 +16,18 @@ export function group(parent, x = 0, y = 0, z = 0, yaw = 0) {
   return g;
 }
 
+// Draw a finish once per world. All copies share the texture and material.
+export function paint(width, height, draw, { unlit = false } = {}) {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  draw(canvas.getContext('2d'));
+  const map = new T.CanvasTexture(canvas);
+  map.colorSpace = T.SRGBColorSpace;
+  map.anisotropy = 4;
+  return unlit ? new T.MeshBasicMaterial({ map }) : new T.MeshLambertMaterial({ map });
+}
+
 // Build scenery in local coordinates, then instance identical shapes and
 // materials in spatial batches. Animated assemblies have their own pivot.
 // When a runner is flattened the chase camera can pass through the obstacle.
@@ -42,6 +54,7 @@ export function softenCloseup(material, source = material) {
 export function kit(actors = false) {
   const shapes = {
     box: new T.BoxGeometry(),
+    bulb: new T.IcosahedronGeometry(1, 1),
     ball: actors ? new T.SphereGeometry(1, 20, 14) : new T.SphereGeometry(1, 14, 10),
     tube: new T.CylinderGeometry(1, 1, 1, 16),
     cone: new T.ConeGeometry(1, 1, 12),
@@ -67,6 +80,7 @@ export function kit(actors = false) {
       return o;
     };
   const box = part('box'),
+    bulb = part('bulb'),
     ball = part('ball'),
     tube = part('tube'),
     cone = part('cone');
@@ -93,7 +107,9 @@ export function kit(actors = false) {
       }
       const { key, c } = o.userData,
         light = c.startsWith('+');
-      const cell = cells ? Math.floor(m.elements[12] / 105) + ',' + Math.floor(m.elements[14] / 105) : '';
+      // Separate the depths of the winding reef for visibility culling.
+      const cell = cells === 'volume' ? [12, 13, 14].map(i => Math.floor(m.elements[i] / 80)).join(',') :
+        cells ? Math.floor(m.elements[12] / 105) + ',' + Math.floor(m.elements[14] / 105) : '';
       const id = key + light + cell;
       if (!bins.has(id)) bins.set(id, { key, light, list: [] });
       bins.get(id).list.push([m, new T.Color(light ? c.slice(1) : c).multiplyScalar(light ? 2.5 : 1), o]);
@@ -136,7 +152,7 @@ export function kit(actors = false) {
       }
     };
   };
-  return { box, ball, tube, cone, ring, tire, rock, pole, batch, rig };
+  return { bulb, box, ball, tube, cone, ring, tire, rock, pole, batch, rig };
 }
 
 // A local stage looking back up the track. +x is screen right.

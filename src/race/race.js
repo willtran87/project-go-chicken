@@ -1,3 +1,4 @@
+import { Platinum } from './platinum.js';
 import { AI } from './ai.js';
 import { breathe, useMove } from './moves.js';
 import { clamp, lerp, rng, wrapPi } from './path.js';
@@ -52,6 +53,7 @@ export class Race {
     for (const b of track.def.boxes ?? []) this.row('box', b, b.n ?? 5, 0);
     for (const c of track.def.corn ?? []) this.row('corn', c, c.n ?? 6, c.gap ?? 3.2);
     this.hazards = (track.def.hazards ?? []).map((h) => this.makeHazard(h));
+    if (track.def.platinum) this.platinum = new Platinum(this);
   }
 
   row(kind, b, n, gap) {
@@ -110,18 +112,20 @@ export class Race {
       const n = Math.ceil(this.countT);
       if (n < this.lastBeep && n > 0) { this.lastBeep = n; this.emit('count', { n }); }
       for (const r of this.racers) {
-        const inp = r.human !== null && inputs[r.human] ? inputs[r.human] : r.ai.drive(dt);
+        const inp = r.human !== null && inputs[r.human] ? inputs[r.human] : this.platinum ? { go: this.countT < r.ai.startAt * 0.65 ? 1 : 0 } : r.ai.drive(dt);
         r.goHeld = inp.go > 0.2 ? r.goHeld + dt : 0;
       }
       if (this.countT <= 0) {
         this.phase = 'race'; this.emit('go');
         for (const r of this.racers) { // time your push to land just before GO
+          if (this.platinum?.pin) continue;
           if (r.goHeld > 0.03 && r.goHeld < 0.62) r.boost(r.goHeld < 0.3 ? 1.35 : 0.8, 0.36, 'start');
           else if (r.goHeld > 1.5) { r.scare = 1.1; r.emit('flustered'); }
         }
       }
       return;
     }
+    if (this.platinum) return this.platinum.step(dt, inputs);
     this.time += dt;
     for (const h of this.hazards) this.placeHazard(h, this.time);
     this.rubber();
