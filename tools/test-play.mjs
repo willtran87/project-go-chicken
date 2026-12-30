@@ -40,6 +40,24 @@ const flows = {
       g.ok(await g.ev('game.track.id')===courses[i], 'course ' + (i+1) + ' is ' + courses[i]);
       if (!i) { await g.until("game.session.race.phase === 'race'", 'countdown runs to GO'); await g.p.keyboard.down('KeyW'); await g.p.waitForTimeout(1800); const v = await g.ev('game.session.view.humans[0].v'); g.ok(v > 15, `W runs (${v.toFixed(1)})`); const y0 = await g.ev('game.session.view.humans[0].dir'); await g.p.keyboard.down('KeyA'); await g.p.waitForTimeout(350); const y1 = await g.ev('game.session.view.humans[0].dir'); g.ok(Math.sin(y1 - y0) > 0.02, `A turns left (${(y1 - y0).toFixed(2)})`); await g.p.keyboard.up('KeyA'); await g.p.keyboard.down('Space'); const up = await g.p.waitForFunction('!game.session.view.humans[0].grounded', null, { timeout: 1500 }).then(() => true, () => false); g.ok(up, 'Space hops'); await g.p.keyboard.up('Space'); await g.p.keyboard.up('KeyW');
         await g.key('Escape', 400); g.ok(await g.ev('game.paused'), 'Escape pauses'); const t = await g.ev('game.session.race.time'); await g.p.waitForTimeout(400); g.ok((await g.ev('game.session.race.time')) === t, 'the race waits'); await g.key('Enter', 400); g.ok(!(await g.ev('game.paused')), 'and carries on'); }
+      if (n === 'platinum') {
+        const checked = await g.ev(() => {
+          const s = game.session, r = s.view.humans[0], hud = game.huds[0];
+          const laps = 3;
+          if (hud.root.querySelectorAll('.lap-meter i').length !== laps) return false;
+          for (let lap = 2; lap <= laps; lap++) {
+            for (let t = 0; t < 120 * 130 && !r.done && r.lap < lap; t++) s.tick([]);
+            hud.update(1 / 60);
+            const split = hud.root.querySelector('.lap-call');
+            if (hud.e.lap.textContent !== lap + '/' + laps || !split?.textContent.includes('Lap ' + (lap - 1))) return false;
+            if (split.classList.contains('last') !== (lap === laps)) return false;
+            if (r.done || r.s >= 1 || r.total < (lap - 1) * s.race.track.len) return false;
+            if (game.records.best?.[game.track.recordId] !== Math.min(...r.laps)) return false;
+          }
+          return true;
+        });
+        g.ok(checked, 'the lap counter, split and final lap cue follow the course');
+      }
       await g.finish(); await g.until("game.state === 'results'", `race ${i + 1} gives results`); await g.p.waitForTimeout(900); g.ok((await g.p.locator('.table .r').count()) === 8, 'eight rows in the results'); await g.key('Enter', 900); g.ok(/standings|After race/i.test(await g.p.locator('.side h1').innerText()), 'standings follow'); await g.key('Enter', 900);
       if (n === 'platinum') {
         await g.until("game.state === 'handoff'", 'the birds appear in the handoff');

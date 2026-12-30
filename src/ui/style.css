@@ -202,7 +202,30 @@ kbd { font: 800 .88em/1 var(--txt); display: inline-block; min-width: 1.75em; te
 /* Equipment prompts occupy the space vacated by the road map. */
 .platinum .guide { position:absolute;width:auto; top:1.3em; right:1.2em; background:#1d1631ec; color:var(--cream); border-left:.32em solid var(--yolk); padding:.45em .8em; border-radius:.18em; font:800 1.24em/1.05 var(--txt); max-width:36%; }
 .platinum .guide:empty {display:none}
-.platinum .msg .note {font-size:1.58em}
+.reef .guide { --water:#5fffe6; border-color:var(--water); padding-bottom:.6em; }
+.reef .guide[data-flow="against"] { --water:#ffbc69; }
+.reef .guide strong { display:block; margin-bottom:.2em; color:var(--water); text-transform:uppercase; letter-spacing:.04em; }
+.reef .guide::after { content:''; position:absolute; left:0; right:0; bottom:0; height:.2em; background:var(--water); transform:scaleX(var(--strength,0)); transform-origin:left; }
+.platinum .lap-readout { padding:.08em .48em; color:var(--yolk); background:#211831e6; border-radius:.36em; font:800 1.3em/1.25 var(--txt); font-variant-numeric:tabular-nums; white-space:nowrap; }
+.lap-meter { position:absolute; top:100%; left:0; width:100%; min-width:10em; height:.48em; display:flex; gap:.16em; filter:drop-shadow(0 .07em .08em #150d2cbb); }
+.lap-meter i { flex:1; overflow:hidden; background:#211831c9; border-radius:.18em; border:.06em solid #fff4ca8c; }
+.lap-meter i::after { content:''; display:block; height:100%; background:var(--yolk); transform-origin:left; transform:scaleX(var(--filled,0)); }
+.lap-meter i:last-child::after { background:#ff7351; }
+.hud.platinum.split .slot { top:5.3em; }
+/* Leave the approaching gate and the ring beyond it visible. */
+.platinum:not(.multibawk) .msg:has(.note) { top:auto; bottom:5%; }
+.platinum.split:not(.multibawk) .corn { left:1.4em; }
+.platinum.split:not(.multibawk) .corn .sig {
+  position:absolute; left:0; bottom:100%; margin-left:0; font-size:.95em;
+  flex-direction:column; align-items:flex-start; gap:.25em;
+}
+.platinum .msg .note {font-size:1.58em; min-height:0; padding:.25em .42em; background:#28193ecc; border-radius:.32em}
+.platinum .msg .lap-call { background:#09677fee; border:.13em solid var(--cream); padding:.28em .8em; }
+.platinum .msg .lap-call.last { background:#b71f37ee; border-color:var(--yolk); }
+.platinum .msg .lap-call small { font-size:.68em; font-variant-numeric:tabular-nums; }
+@media (orientation:portrait) {
+  .touch .platinum .msg:has(.note) { top:20%; bottom:auto; }
+}
 .platinum.multibawk .map {top:4.6em}
 .platinum.multibawk .slot { left:1.4em; top:4.7em; margin:0; width:4.8em; height:4.8em; }
 .platinum.multibawk .msg {top:5%}
@@ -212,7 +235,6 @@ kbd { font: 800 .88em/1 var(--txt); display: inline-block; min-width: 1.75em; te
 .platinum .place .n {font-size:5.4em}
 .platinum .place {right:1.35em}
 .platinum .guide kbd {padding:0 .24em;margin:0 .09em}
-.platinum .msg .note {padding:.25em .42em;background:#28193ecc;border-radius:.32em}
 .platinum .order div {transition:transform .17s ease-out}
 .platinum-board { inset:50% 0 0 50%; container-type:size; }
 .platinum-board > div { width:86%; font:800 min(5.7cqh,3.6cqw)/1 var(--txt); }

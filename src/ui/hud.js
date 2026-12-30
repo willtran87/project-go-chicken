@@ -71,7 +71,17 @@ export class Hud {
     this.e = { lap: q('.lap .n'), t: q('.lap .t'), slot: q('.slot'), img: q('.slot img'), num: q('.slot em'), corn: q('.corn .n'), purse: q('.corn'), sig: q('.corn .sig'), order: q('.order'), place: q('.place'), pn: q('.place .n'), ps: q('.place sup'), msg: q('.msg'), warn: q('.warn') };
     if (race.platinum) {
       this.root.classList.add('platinum',race.platinum.id);
-      q('.lap small').textContent = {orbit:'MOON',fall:'ALT',reef:'DIVE',multibawk:'LAP'}[race.platinum.id];
+      const meter = el('<span class="lap-meter" aria-hidden="true"></span>');
+      this.segments = Array.from({ length: race.laps }, () => {
+        const segment = el('<i></i>');
+        meter.append(segment);
+        return segment;
+      });
+      q('.lap').append(meter);
+      if (race.platinum.id === 'fall' || race.platinum.id === 'reef') {
+        this.readout = el('<span class="lap-readout"></span>');
+        q('.lap').append(this.readout);
+      }
       this.guide = el('<div class="guide"></div>');
       q('.hud > div').append(this.guide);
       if (n === 3 && i === 0 && !race.platinum.pin) this.sharedStandings(ui, race);
@@ -148,7 +158,9 @@ export class Hud {
     if (t === 'count') this.say(e.n, 'count', 950);
     else if (t === 'go') this.say('GO!', 'count go', 900);
     else if (!me) return;
-    else if (t === 'skill') this.say(e.text, 'note', 820);
+    else if (t === 'skill') {
+      if (!this.splitUntil || race.time >= this.splitUntil) this.say(e.text, 'note', 820);
+    }
     else if (t === 'hoop') {
       this.say(this.r.hoopCount === race.hoops.length ? 'All three hoops!' : 'Gold hoop!', 'note', 850);
     }
@@ -159,7 +171,18 @@ export class Hud {
     }
     else if (t === 'nofox') this.say('Hold the fox for a rival ahead', 'note', 950);
     else if (t === 'putt') this.say('Hole in one!', 'note', 950);
-    else if (t === 'lap') { const best = Math.min(...this.r.laps), l = this.r.laps.at(-1); this.say(race.sectors ? `Sector ${e.lap}` : e.last ? 'Final lap!' : `Lap ${e.lap}`, 'note'); this.e.msg.firstChild.append(el(`<small>${clock(l)}${!race.sectors && l <= best && this.r.laps.length > 1 ? ', your best so far' : ''}</small>`)); }
+    else if (t === 'lap') {
+      const l = this.r.laps.at(-1);
+      const title = race.sectors ? `Sector ${e.lap}` : e.last ? 'Final lap!' : `Lap ${e.lap}`;
+      if (this.segments) {
+        // A ring or current boost just beyond a line shouldn't erase the split.
+        this.splitUntil = race.time + 1.55;
+        this.say(`${title}<small>Lap ${e.lap - 1} &nbsp; ${clock(l)}</small>`, 'note lap-call' + (e.last ? ' last' : ''));
+      } else {
+        const best = !race.sectors && l <= Math.min(...this.r.laps) && this.r.laps.length > 1;
+        this.say(`${title}<small>${clock(l)}${best ? ', your best so far' : ''}</small>`, 'note');
+      }
+    }
     else if (t === 'itemready' && race.useItems) { const s = this.e.slot; s.classList.remove('pop'); void s.offsetWidth; s.classList.add('pop'); if (!this.seen) this.seen = new Set(); if (!race.platinum && !this.seen.has(e.r.item)) { this.seen.add(e.r.item); this.say(`${ITEMS[e.r.item].name}<small>${ITEMS[e.r.item].tip}</small>`, 'note', 1500); } }
     else if (t === 'nomove' && race.phase === 'race' && !this.r.done && this.sig) {
       const p = this.e.purse; p.classList.remove('no'); void p.offsetWidth; p.classList.add('no');
@@ -190,18 +213,30 @@ export class Hud {
           row.style.transform = `translateY(${rank * 100}%)`;
           row.firstChild.textContent = ORD[rank];
         });
-        const progress = bird.total / race.track.len;
+        const progress = bird.total / (race.laps * race.track.len);
         this.set('progress' + bird.i, bird.done ? 1 : clamp(progress, 0, 1), v => bar.style.setProperty('--progress', v));
-        this.set('objective' + bird.i, bird.done ? clock(bird.time) : race.platinum.hint(bird)[0], v => row.lastChild.textContent = v);
+        this.set('objective' + bird.i, bird.done ? clock(bird.time) : 'Lap ' + bird.lap, v => row.lastChild.textContent = v);
       }
       const [count,guide] = race.platinum.hint(r);
-      this.set('lap', count, (v) => this.e.lap.textContent = v);
+      const i = r.lap - 1;
+      this.set('segment', i, () => {
+        this.segments.forEach((bar, j) => bar.style.setProperty('--filled', j < i ? 1 : 0));
+      });
+      this.segments[i].style.setProperty('--filled', clamp(r.s / race.track.len, 0, 1));
+      if (this.readout) this.set('readout', count, v => this.readout.textContent = v);
+      if (race.platinum.id === 'reef') {
+        const current = r.current ?? 0;
+        this.set('flow', current > 0.25 ? 'with' : current < -0.25 ? 'against' : 'turn', v => this.guide.dataset.flow = v);
+        this.set('strength', Math.round(Math.abs(current) * 100), v => this.guide.style.setProperty('--strength', v / 100));
+      }
       const input = this.s.game.input;
       this.set('guide', r.done ? '' : guide + ' ' + (input.touch.on ? 'touch' : input.used), () => {
         const control = this.s.game.moveKey(this.i, 'hop');
-        this.guide.innerHTML = r.done ? '' : guide.replace('Hop', control || 'Hop');
+        const text = this.guide.dataset.flow ? '<strong>' + guide.replace(' · ', '</strong>') : guide;
+        this.guide.innerHTML = r.done ? '' : text.replace('Hop', control || 'Hop');
       });
-    } else this.set('lap', clamp(r.lap, 1, race.laps), (v) => (this.e.lap.textContent = `${v}/${race.laps}`));
+    }
+    this.set('lap', clamp(r.lap, 1, race.laps), (v) => (this.e.lap.textContent = `${v}/${race.laps}`));
     this.set('t', clock(r.time), (v) => (this.e.t.textContent = v));
     this.set('corn', r.kernels, (v) => (this.e.corn.textContent = v));
     if (this.sig) {
