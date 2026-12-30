@@ -1,4 +1,6 @@
 import * as T from 'three';
+import { loadTexture } from './assets.js';
+import { spectators } from './crowd.js';
 import { Character } from './character.js';
 import { Particles } from './particles.js';
 export { PlatinumWorld } from './platinum-world.js';
@@ -135,6 +137,10 @@ export class PlatinumView {
         return b;
       }),
     );
+    if (world.seats) {
+      world.crowdMap = await loadTexture('crowd');
+      this.updateFans = spectators(world, world.seats, { parent: world.deckFans ?? scene, overhead: !!world.deckFans, rnd: world.rand });
+    }
     this.humans = race.racers.filter((r) => r.human !== null).sort((a, b) => a.human - b.human);
     this.cams = (this.humans.length ? this.humans : [race.racers[0]]).map((r) => new Camera(r, this));
     if (id === 'fall') {
@@ -148,6 +154,10 @@ export class PlatinumView {
   event(type, e) {
     this.hud?.event(type, e);
     const r = e.r;
+    if (this.updateFans && (type === 'go' || type === 'finish' ||
+        (r?.human != null && (type === 'lamp' || type === 'lap' || type === 'launch')))) {
+      this.world.cheer.value = 1;
+    }
     if (!r) return;
     const b = r.view;
     const sounds = {
@@ -194,6 +204,11 @@ export class PlatinumView {
   update(dt) {
     this.t += dt;
     const { id, race } = this;
+    if (this.updateFans) {
+      const { cheer } = this.world;
+      const landing = id === 'fall' && this.humans.some((r) => r.s > r.track.len - 55);
+      cheer.value += ((landing || race.order.length ? 0.87 : 0.45) - cheer.value) * dt;
+    }
     for (const b of this.birds) {
       const { r, gear, root } = b,
         landed = (r.done || r.recovery > 0) && id === 'fall';
@@ -328,6 +343,7 @@ export class PlatinumView {
         });
       }
     }
+    this.updateFans?.(dt);
     this.fx.update(dt);
   }
 

@@ -24,22 +24,28 @@ const motion = `
 
 // The atlas holds twelve original spectators in four poses and five
 // views. Choose the viewing angle per camera, including in split screen.
-export function spectators(world, spots) {
-  if (!spots.length) return;
+export function spectators(world, spots, { parent = world.scene, overhead = false, rnd = world.rnd } = {}) {
   const geometry = new T.PlaneGeometry(2.15, 2.15).translate(0, 0.989, 0);
   const mat = new T.MeshLambertMaterial({ map: world.crowdMap, alphaTest: 0.36 });
+  // Each player's camera can be at a different height over the moving barge.
+  if (overhead) mat.defines = { LANDING_CREW: 1 };
   const runners = Array.from({ length: 4 }, () => new T.Vector2(1e4, 1e4));
   const time = { value: 0 };
   const cheer = world.cheer ??= { value: 0.25 };
-  world.tick.push((dt) => {
+  const update = (dt) => {
     time.value += dt;
-    if (!world.race) return;
+    if (overhead || !world.race) return;
     for (const r of world.race.racers) {
       if (r.human === null) continue;
       if (r.done || !r.lap) runners[r.human].set(1e4, 1e4);
-      else runners[r.human].set(r.x, r.z);
+      else {
+        // Pinball stores lane and accumulated distance in x and z. The ball
+        // has already been placed on the banked circuit by the view.
+        const position = world.race.platinum?.pin ? r.view.root.position : r;
+        runners[r.human].set(position.x, position.z);
+      }
     }
-  });
+  };
   function animate(shader, pose) {
     shader.uniforms.uCrowdTime = time;
     shader.uniforms.uCheer = cheer;
@@ -52,11 +58,20 @@ export function spectators(world, spots) {
     // The lighting baked into the atlas is stable as each card turns.
     s.vertexShader = 'attribute float fan;\n' + s.vertexShader.replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0., 1., 0.);');
     animate(s, `
-      vec2 eye = cameraPosition.xz - origin;
+      vec2 eye = cameraPosition.xz - modelMatrix[3].xz - origin;
       vec2 view = normalize(vec2(dot(eye, instanceMatrix[0].xz), dot(eye, instanceMatrix[2].xz)) + vec2(0., 0.0001));
       float x = position.x + position.y * sin(t * 0.5) * 0.046;
       float dip = 0.055 * max(0., 1. - abs(cycle) * 4.) * energy;
-      vec3 transformed = vec3(view.y * x, position.y * (1. - dip) + jump, -view.x * x);
+      float height = position.y * (1. - dip);
+      float depth = 0.;
+      #ifdef LANDING_CREW
+        // Pivot at the feet. Stand upright again as the chute descends.
+        float elevation = cameraPosition.y - modelMatrix[3].y - instanceMatrix[3].y;
+        float tilt = 0.82 * smoothstep(0.25, 1.4, atan(elevation, max(0.001, length(eye))));
+        depth = -height * sin(tilt);
+        height *= cos(tilt);
+      #endif
+      vec3 transformed = vec3(view.y * x + view.x * depth, height + jump, -view.x * x + view.y * depth);
       float col = floor(0.5 + acos(clamp(view.y, -1., 1.)) * (4. / PI));
       float pose = floor(0.5 + 3. * cheer);
       vec2 cell = vec2(view.x < 0. ? 1. - uv.x : uv.x, uv.y);
@@ -72,8 +87,8 @@ export function spectators(world, spots) {
     const cell = spots.length < 200 ? 0 : Math.floor(x / 60) + ',' + Math.floor(z / 60);
     if (!cells.has(cell)) cells.set(cell, []);
     o.position.set(x, y, z);
-    o.rotation.y = yaw + (world.rnd() - 0.5) * 0.7;
-    o.scale.setScalar(0.9 + world.rnd() * 0.17);
+    o.rotation.y = yaw + (rnd() - 0.5) * 0.7;
+    o.scale.setScalar(0.9 + rnd() * 0.17);
     o.updateMatrix();
     let fan = Math.floor(12 * T.MathUtils.euclideanModulo(3.1 * x + 1.7 * z, 1));
     while (recent.includes(fan)) fan = (fan + 5) % 12;
@@ -101,13 +116,14 @@ export function spectators(world, spots) {
     list.forEach(({ matrix: m }, i) => {
       shadows.setMatrixAt(index++, m);
       mesh.setMatrixAt(i, m);
-      mesh.setColorAt(i, tints[Math.floor(world.rnd() * tints.length)]);
+      mesh.setColorAt(i, tints[Math.floor(rnd() * tints.length)]);
     });
     mesh.computeBoundingSphere();
     mesh.boundingSphere.radius += 2; // Allow for the full cheer at the finish.
     mesh.receiveShadow = true;
     mesh.name = 'crowd';
-    world.scene.add(mesh);
+    parent.add(mesh);
   }
-  world.scene.add(shadows);
+  parent.add(shadows);
+  return update;
 }

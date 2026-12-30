@@ -175,11 +175,11 @@ export class World {
 
   // ------------------------------------------------------------ roads
   road(p) {
-    const T = this.theme, ROW = 2, rows = [];
+    const T = this.theme, ROW = 2, batch = T.roadBatch ?? 24, rows = [];
     for (let s = 0; s < p.len + (p.closed ? 0 : 0.01); s += ROW) rows.push(Math.min(s, p.len));
     if (p.closed) rows.push(p.len); else if (rows.at(-1) < p.len) rows.push(p.len);
     let run = [];
-    const flush = () => { for (let i = 0; i < run.length - 1; i += 24) this.strip(p, run.slice(i, i + 25)); if (run.length > 1 && run[0][1].bridge) { this.cap(p, run[0][0]); this.cap(p, run.at(-1)[0]); } run = []; };
+    const flush = () => { for (let i = 0; i < run.length - 1; i += batch) this.strip(p, run.slice(i, i + batch + 1)); if (run.length > 1 && run[0][1].bridge) { this.cap(p, run[0][0]); this.cap(p, run.at(-1)[0]); } run = []; };
     let surf = null;
     for (const s of rows) {
       const m = p.metaAt(Math.min(s, p.len - 0.01));
@@ -190,7 +190,7 @@ export class World {
     if (run.length > 1) flush();
     // a jump with ground below it gets a proper landing strip
     const land = rows.filter((s) => { const m = p.metaAt(Math.min(s, p.len - 0.01)); return m.gap && m.floor !== undefined; });
-    if (land.length) { const m = p.metaAt(land[0] + 0.1); land.push(land.at(-1) + ROW * 0.9); for (let i = 0; i < land.length - 1; i += 24) this.strip(p, land.slice(i, i + 25).map((s) => [s, { ...m, bridge: false, surf: 0, l: 'wall', r: 'wall' }]), m.floor); }
+    if (land.length) { const m = p.metaAt(land[0] + 0.1); land.push(land.at(-1) + ROW * 0.9); for (let i = 0; i < land.length - 1; i += batch) this.strip(p, land.slice(i, i + batch + 1).map((s) => [s, { ...m, bridge: false, surf: 0, l: 'wall', r: 'wall' }]), m.floor); }
   }
 
   /** Closes off the cut end of a deck. */
@@ -383,7 +383,9 @@ export class World {
     this.grassCells = this.statics.children.filter((m) => m.userData.far);
   }
 
-  crowd(spots) { spectators(this, spots); }
+  crowd(spots) {
+    if (spots.length) this.tick.push(spectators(this, spots));
+  }
 
   /** Soft pool of light on the ground, plus a halo: much cheaper than a real lamp. */
   glow(x, y, z, color, r = 7, ground = null, power = 1) {

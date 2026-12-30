@@ -185,6 +185,71 @@ const flows = {
     g.ok(atlas && designs === 12, 'all twelve fan designs are present in split screen');
     await g.done();
   },
+  async galleries(n) {
+    const g = new Player(n, await page());
+    await g.open('?test&skip');
+    for (const id of ['golf', 'wash', 'snow', 'park', 'museum', 'pirate', 'ufo', 'express', 'fall', 'multibawk']) {
+      const { count, batches, grounded, designs } = await g.p.evaluate(async (id) => {
+        game.endRace();
+        await race(id, { skip: 5 });
+        const w = s.world, parent = w.barge ?? w.scene, fans = [], decks = [];
+        const shadows = parent.getObjectByName('crowd shade');
+        const name = w.barge ? 'nest barge' : id === 'multibawk' ? id : id + ' scenery';
+        parent.traverse(o => {
+          if (o.name === 'crowd') fans.push(o);
+          if (o.name === name && o.geometry?.type === 'BoxGeometry') decks.push(o);
+        });
+        const ray = new THREE.Raycaster(), seat = new THREE.Matrix4(), shade = new THREE.Matrix4();
+        ray.ray.direction.set(0, -1, 0);
+        ray.far = 0.06;
+        let count = 0, grounded = true;
+        const designs = new Set();
+        for (const batch of fans) {
+          for (let i = 0; i < batch.count; i++) {
+            designs.add(batch.geometry.attributes.fan.getX(i));
+            batch.getMatrixAt(i, seat);
+            shadows.getMatrixAt(count++, shade);
+            const p = ray.ray.origin.setFromMatrixPosition(seat).applyMatrix4(batch.matrixWorld);
+            p.y += 0.03;
+            grounded &&= seat.equals(shade) && ray.intersectObjects(decks, false).length > 0;
+            if (w.clear) grounded &&= w.clear(p.x, p.z) > 1;
+            if (id === 'multibawk') grounded &&= w.track.main.find(p.x, p.z).dist > 14;
+            if (w.barge) grounded &&= Math.abs(p.x - w.barge.position.x) > 5.5 && Math.abs(p.z) > 2;
+          }
+        }
+        return { count, batches: fans.length, grounded: grounded && shadows?.count === count, designs: designs.size };
+      }, id);
+      g.ok(count > 0 && batches === 1 && grounded && (id === 'fall' || designs === 12),
+        id + ' has ' + count + ' fans in one batch, on solid seats with matching shadows');
+      if (id === 'fall') {
+        const visible = await g.ev(`(() => {
+          const w = s.world, { x, y, z } = w.barge.position;
+          const hidden = !w.deckFans.visible;
+          look(x, y, z, 20, 45, 180);
+          run(2);
+          const near = w.deckFans.visible;
+          free(null);
+          run(2);
+          return hidden && near && !w.deckFans.visible;
+        })()`);
+        g.ok(visible, 'only cameras near the barge draw the landing crew');
+      }
+      if (id === 'multibawk') {
+        const reacted = await g.ev(`(() => {
+          const r = s.view.humans[0];
+          const rows = new Set(s.world.seats.map(([, y]) => y));
+          const reacts = ['lamp', 'launch', 'lap', 'finish'].every(type => {
+            s.world.cheer.value = 0.25;
+            s.view.event(type, { r, place: 1 });
+            return s.world.cheer.value > 0.9;
+          });
+          return rows.size === 3 && reacts;
+        })()`);
+        g.ok(reacted, 'the three tiers react to bumper hits, launches, laps and finishes');
+      }
+    }
+    await g.done();
+  },
   async memory(n) {
     const g = new Player(n, await page()); await g.open('?test&skip'); const out = []; for (let i = 0; i < 9; i++) { await g.ev(`race('${['farm', 'stadium', 'kitchen'][i % 3]}', { skip: 4 })`); out.push(await g.ev('(() => { const m = game.pipe.renderer.info; return [m.memory.geometries, m.memory.textures, m.programs.length, Math.round(performance.memory.usedJSHeapSize / 1e6)]; })()')); }
     const a = out[5], z = out[8]; g.ok(z[0] - a[0] < 40 && z[1] - a[1] < 12, `geometries ${out.map((x) => x[0]).join(' ')}; textures ${out.map((x) => x[1]).join(' ')}; programs ${out.map((x) => x[2]).join(' ')}; heap MB ${out.map((x) => x[3]).join(' ')}`); await g.done();
