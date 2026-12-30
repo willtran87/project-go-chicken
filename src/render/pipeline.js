@@ -19,16 +19,16 @@ void main(){
 }`;
 const RAYS = `varying vec2 vUv; uniform sampler2D t; uniform vec2 sun; uniform float k;
 void main(){
-  vec2 d = (sun - vUv) / 22.0 * 0.85; vec2 p = vUv + d * fract(sin(dot(gl_FragCoord.xy, vec2(12.9898,78.233))) * 43758.5453);
+  // Sample the middle of each interval. Random offsets leave speckles against the sun.
+  vec2 d = (sun - vUv) / 22.0 * 0.85; vec2 p = vUv + d * 0.5;
   vec3 c = vec3(0.0); float w = 1.0;
   for (int i = 0; i < 22; i++) { vec3 s = texture2D(t, clamp(p, 0.0, 1.0)).rgb; c += max(s - 1.1, 0.0) * w; w *= 0.93; p += d; }
   gl_FragColor = vec4(min(c / 22.0, vec3(3.0)) * k, 1.0);
 }`;
 const FINAL = `varying vec2 vUv;
 uniform sampler2D tScene, tBloom, tBlur1, tBlur2, tRays, tDepth;
-uniform vec2 res; uniform float bloom, rays, exposure, time, boost, vig, flash, sat, grain, near, far, dofOn, dofFocus, dofRange, tilt, fade, bars;
+uniform vec2 res; uniform float bloom, rays, exposure, boost, vig, flash, sat, near, far, dofOn, dofFocus, dofRange, tilt, fade, bars;
 uniform vec3 lift, gain, flashCol, tint;
-float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 // Khronos PBR Neutral: keeps bright colours bright instead of washing them out
 vec3 neutral(vec3 c){
   float s = 0.8 - 0.04, x = min(c.r, min(c.g, c.b)), o = x < 0.08 ? x - 6.25 * x * x : 0.04; c -= o;
@@ -42,9 +42,9 @@ void main(){
   float r2 = dot(q, q);
   vec3 c;
   if (boost > 0.01) { // stretch the edges of the picture as you speed up
-    vec3 a = vec3(0.0); float j = hash(gl_FragCoord.xy + time) ;
+    vec3 a = vec3(0.0);
     float amt = boost * 0.11 * smoothstep(0.02, 0.42, r2);
-    for (int i = 0; i < 9; i++) { float f = (float(i) + j) / 9.0; vec2 u = 0.5 + q * (1.0 - amt * f);
+    for (int i = 0; i < 9; i++) { float f = (float(i) + 0.5) / 9.0; vec2 u = 0.5 + q * (1.0 - amt * f);
       float ca = amt * 0.10; a += vec3(texture2D(tScene, 0.5 + (u - 0.5) * (1.0 + ca)).r, texture2D(tScene, u).g, texture2D(tScene, 0.5 + (u - 0.5) * (1.0 - ca)).b); }
     c = a / 9.0;
   } else c = texture2D(tScene, uv).rgb;
@@ -64,7 +64,6 @@ void main(){
   c = mix(c, c * c * (3.0 - 2.0 * c), 0.22);
   c *= 1.0 - vig * smoothstep(0.12, 0.72, r2 * 1.35);
   c += flashCol * flash;
-  c += (hash(gl_FragCoord.xy + fract(time) * 61.0) - 0.5) * grain;
   c *= fade;
   if (abs(q.y) > 0.5 - bars) c = vec3(0.0);
   gl_FragColor = vec4(c, 1.0);
@@ -78,14 +77,14 @@ export class Pipeline {
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.shadowMap.autoUpdate = false;
     r.info.autoReset = false;
     this.quality = 'high'; this.scale = 1; this.sets = new Map(); this.time = 0;
-    this.look = { bloom: 0.07, rays: 0.6, exposure: 1, vig: 0.42, sat: 1.08, lift: new THREE.Vector3(), gain: new THREE.Vector3(1, 1, 1), tint: new THREE.Vector3(1, 1, 1), grain: 0.018, tilt: 0 };
+    this.look = { bloom: 0.07, rays: 0.6, exposure: 1, vig: 0.42, sat: 1.08, lift: new THREE.Vector3(), gain: new THREE.Vector3(1, 1, 1), tint: new THREE.Vector3(1, 1, 1), tilt: 0 };
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); this.quad.frustumCulled = false;
     this.qs = new THREE.Scene(); this.qs.add(this.quad); this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     const u = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, { value: v }]));
     this.down = pass(DOWN, u({ t: null, px: new THREE.Vector2(), first: 0 }));
     this.up = pass(UP, u({ t: null, base: null, px: new THREE.Vector2(), mixUp: 0.6 }));
     this.rayPass = pass(RAYS, u({ t: null, sun: new THREE.Vector2(), k: 1 }));
-    this.final = pass(FINAL, u({ tScene: null, tBloom: null, tBlur1: null, tBlur2: null, tRays: null, tDepth: null, res: new THREE.Vector2(), bloom: 0, rays: 0, exposure: 1, time: 0, boost: 0, vig: 0, flash: 0, sat: 1, grain: 0, near: 0.1, far: 1000, dofOn: 0, dofFocus: 10, dofRange: 20, tilt: 0, fade: 1, bars: 0, lift: new THREE.Vector3(), gain: new THREE.Vector3(1, 1, 1), flashCol: new THREE.Vector3(1, 1, 1), tint: new THREE.Vector3(1, 1, 1) }));
+    this.final = pass(FINAL, u({ tScene: null, tBloom: null, tBlur1: null, tBlur2: null, tRays: null, tDepth: null, res: new THREE.Vector2(), bloom: 0, rays: 0, exposure: 1, boost: 0, vig: 0, flash: 0, sat: 1, near: 0.1, far: 1000, dofOn: 0, dofFocus: 10, dofRange: 20, tilt: 0, fade: 1, bars: 0, lift: new THREE.Vector3(), gain: new THREE.Vector3(1, 1, 1), flashCol: new THREE.Vector3(1, 1, 1), tint: new THREE.Vector3(1, 1, 1) }));
     this.v = new THREE.Vector3(); this.shadowKey = '';
     this.resize();
   }
@@ -148,11 +147,12 @@ export class Pipeline {
       if (this.quality !== 'low' && v.sun && L.rays > 0) {
         const p = this.v.copy(v.sun).multiplyScalar(800).add(v.camera.position).project(v.camera);
         const k = p.z < 1 ? Math.max(0, 1 - Math.max(0, Math.hypot(p.x, p.y) - 0.7) / 0.9) : 0;
-        if (k > 0) { const u = this.rayPass.uniforms; u.t.value = s.down[1].texture; u.sun.value.set(p.x * 0.5 + 0.5, p.y * 0.5 + 0.5); u.k.value = k; this.blit(this.rayPass, s.rays); f.rays.value = L.rays; }
+        // Use the softer eighth-size image to smooth edges between ray samples.
+        if (k > 0) { const u = this.rayPass.uniforms; u.t.value = s.down[2].texture; u.sun.value.set(p.x * 0.5 + 0.5, p.y * 0.5 + 0.5); u.k.value = k; this.blit(this.rayPass, s.rays); f.rays.value = L.rays; }
       }
       f.tScene.value = s.scene.texture; f.tBloom.value = s.up[0].texture; f.tBlur1.value = s.down[0].texture; f.tBlur2.value = s.up[1].texture; f.tRays.value = s.rays.texture; f.tDepth.value = s.scene.depthTexture;
-      f.res.value.set(W, H); f.time.value = this.time % 100; f.near.value = v.camera.near; f.far.value = v.camera.far;
-      f.bloom.value = L.bloom; f.exposure.value = L.exposure * (fx.exposure ?? 1); f.vig.value = L.vig; f.sat.value = L.sat * (fx.sat ?? 1); f.grain.value = L.grain; f.tilt.value = L.tilt * (fx.tilt ?? 1);
+      f.res.value.set(W, H); f.near.value = v.camera.near; f.far.value = v.camera.far;
+      f.bloom.value = L.bloom; f.exposure.value = L.exposure * (fx.exposure ?? 1); f.vig.value = L.vig; f.sat.value = L.sat * (fx.sat ?? 1); f.tilt.value = L.tilt * (fx.tilt ?? 1);
       f.lift.value.copy(L.lift); f.gain.value.copy(L.gain); f.tint.value.copy(L.tint);
       f.boost.value = fx.boost ?? 0; f.flash.value = fx.flash ?? 0; f.flashCol.value.set(...(fx.flashCol ?? [1, 0.96, 0.85]));
       f.dofOn.value = this.quality === 'low' ? 0 : fx.dof ?? 0; f.dofFocus.value = fx.focus ?? 10; f.dofRange.value = fx.range ?? 20; f.fade.value = fx.fade ?? 1; f.bars.value = fx.bars ?? 0;
