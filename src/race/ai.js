@@ -76,7 +76,7 @@ export class AI {
       }
     }
     // don't run straight up someone's tail feathers, unless that is the whole idea
-    for (const q of race.racers) if (q !== r && q.path === p) {
+    for (const q of race.racers) if (!q.done && q !== r && q.path === p) {
       const e = p.delta(q.s, r.s);
       if (e > 0.5 && e < 7 && Math.abs(q.d - r.d) < (r.mighty ? 4 : 1.9) && q.v < r.v + 1) if (r.mighty) d = q.d; else d += (r.d >= q.d ? 1 : -1) * 2.4;
     }
@@ -133,7 +133,7 @@ export class AI {
     if (this.itemT > 0) return;
     const p = r.path;
     let ahead = 1e9, behind = 1e9;
-    for (const q of race.racers) if (q !== r) { const e = q.total - r.total; if (e > 0) ahead = Math.min(ahead, e); else behind = Math.min(behind, -e); }
+    for (const q of race.racers) if (!q.done && q !== r) { const e = q.total - r.total; if (e > 0) ahead = Math.min(ahead, e); else behind = Math.min(behind, -e); }
     const straight = Math.abs(p.val(p.k, r.s + 12)) < 0.012 && Math.abs(p.val(p.k, r.s + 26)) < 0.014;
     let use = false;
     switch (r.item) {
@@ -159,11 +159,11 @@ export class AI {
   /** Would the move do some good right now? */
   chance() {
     const r = this.r, race = r.race, p = r.path, straight = Math.abs(p.val(p.k, r.s + 12)) < 0.012 && Math.abs(p.val(p.k, r.s + 26)) < 0.014;
-    const birds = (from, to, wide) => race.racers.filter((q) => q !== r && q.state === 'run' && q.total - r.total > from && q.total - r.total < to && Math.abs(q.d - r.d) < wide).length;
+    const birds = (from, to, wide) => race.racers.filter((q) => !q.done && q !== r && q.state === 'run' && q.total - r.total > from && q.total - r.total < to && Math.abs(q.d - r.d) < wide).length;
     const trouble = () => race.threat(r) || race.dangers(r, 6 + r.v * 0.25).some((h) => h.ahead > 1 && Math.abs(h.d - r.d) < h.r + 0.6);
     switch (r.spec.id) {
       case 'ace': return r.boostT <= 0 && r.grounded && (straight || r.g.off);
-      case 'scorch': return race.racers.some((q) => q !== r && q.state === 'run' && q.safe <= 0 && inBreath(r, q));
+      case 'scorch': return race.racers.some((q) => !q.done && q !== r && q.state === 'run' && q.safe <= 0 && inBreath(r, q));
       case 'pip': return trouble() || birds(-3, 5, 2) >= (r.kernels > 5 ? 1 : 2);
       case 'disco': return birds(-14, -1, 20) >= (r.kernels > 5 ? 1 : 2);
       case 'bertha': return birds(-1.5, 5, 2.2) >= 1 || race.threat(r);

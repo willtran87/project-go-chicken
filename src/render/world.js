@@ -52,7 +52,7 @@ export class World {
     const T = this.theme.terrain;
     if (!T) return this.theme.floor ?? 0;
     const n = this.near(x, z, true), base = T.base(x, z);
-    let h = n.e < 0 ? n.y - 0.9 : lerp(n.y - 0.45 * smooth(0, 3, n.e), base, smooth(T.flat ?? 5, T.blend ?? 38, n.e));
+    let h = n.e < 0 ? n.y - (T.sink ?? 0.9) : lerp(n.y - 0.45 * smooth(0, 3, n.e), base, smooth(T.flat ?? 5, T.blend ?? 38, n.e));
     const bank = h;
     for (const p of T.dips ?? []) { const q = Math.hypot((x - p.x) / (p.sx ?? 1), (z - p.z) / (p.sz ?? 1)); if (q < p.r * 1.5) h = Math.min(h, lerp(p.y, Math.max(h, p.y), smooth(p.r * 0.72, p.r * 1.45, q))); }
     return h < bank && n.e < 5 ? lerp(bank, h, smooth(0.6, 5, n.e)) : h; // water never undercuts a road
@@ -152,6 +152,7 @@ export class World {
     if (!theme.noSky) scene.add(this.sky);
 
     // ---- ground
+    theme.paint?.(tex);
     this.surfaces = theme.surfaces.map((s) => groundMaterial({ ...s, a: tex[s.a], an: tex[s.a + '_n'], b: tex[s.b], bn: tex[s.b + '_n'] }));
     for (const p of track.paths) this.road(p);
     if (theme.terrain) this.terrain();
@@ -256,6 +257,7 @@ export class World {
 
   zone(z) {
     const T = this.theme;
+    if (T.zone?.(this, z)) return;
     if (z.t === 'boost') this.patch(z.path, z.s0, z.len, z.d, z.w, (this.padMat ??= padMaterial(...(T.pad ?? []))), { lift: 0.09 });
     else if (z.t === 'mud') this.patch(z.path, z.s0, z.len, z.d, z.w, ((this.mudMats ??= {})[!!z.round] ??= puddleMaterial(T.mud ?? '#5a3a22', 0.42, 0.95, 0.86, z.round ? 2 : 7)), { lift: 0.06 });
     else if (z.t === 'oil') this.patch(z.path, z.s0, z.len, z.d, z.w, (this.oilMat ??= puddleMaterial(T.oil ?? '#e8c060', 0.05, 0.62)), { lift: 0.06 });

@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { makeProp, propParts, shared } from '../render/assets.js';
 import { Character } from '../render/character.js';
+import { makeHoops, tourHazard } from '../render/tour-actors.js';
+import { alignToRoad, forkChef, hurdle, movingProp, pumpkin, rollingEgg, tractor, walkingHut } from '../render/classic-actors.js';
 import { walkingCow } from '../render/cow.js';
 import { flameMaterial } from '../render/materials.js';
 import { Particles } from '../render/particles.js';
@@ -47,12 +49,12 @@ export class RaceView {
   }
 
   async init() {
-    const { race, scene, world } = this, rim = { farm: ['#ffd9b0', 0.7], kitchen: ['#fff0d8', 0.45], forest: ['#9fb8ff', 1.0], stadium: ['#ffb8e0', 0.9], yard: ['#ffd9b0', 0.8] }[race.track.def.theme];
+    const { race, scene, world } = this, rim = { farm: ['#ffd9b0', 0.7], kitchen: ['#fff0d8', 0.45], forest: ['#9fb8ff', 1.0], stadium: ['#ffb8e0', 0.9], yard: ['#ffd9b0', 0.8] }[race.track.def.theme] ?? [world.theme.rim.color, 0.76];
     this.birds = await Promise.all(race.racers.map((r) => Character.create(r.spec, { rich: this.opts.quality === 'high', rim: rim[0], rimPower: rim[1] })));
     race.racers.forEach((r, i) => { const c = this.birds[i]; r.view = c; c.r = r; c.p = { r, x: r.x, y: r.y, z: r.z, dir: r.dir, yaw: r.yaw }; c.lastV = 0; c.step = 0; c.dust = 0; scene.add(c.root); c.shadow = blob(); scene.add(c.shadow); });
     this.humans = race.racers.filter((r) => r.human !== null).sort((a, b) => a.human - b.human);
     this.cams = (this.humans.length ? this.humans : [race.racers[0]]).map((r) => { const c = new ChaseCam(); c.r = r; return c; });
-    this.pickupMeshes(); this.hazardMeshes(); this.prints();
+    this.pickupMeshes(); this.hazardMeshes(); this.hoops = makeHoops(this); this.prints();
     this.off = race.on((t, e) => this.event(t, e));
   }
 
@@ -86,49 +88,51 @@ export class RaceView {
 
   // ---------------------------------------------------------- hazards
   hazardMeshes() {
-    const S = this.scene, T = this.race.track;
+    const S = this.scene;
     for (const h of this.race.hazards) {
+      if (h.kind === 'hut') continue;
+      let actor;
+      if (h.kind === 'fork') actor = forkChef(h, this, blob);
+      else if (h.kind === 'tractor') actor = tractor(h, this);
+      else if (h.kind === 'bowl') actor = rollingEgg(h, blob);
+      else if (h.kind === 'jack') actor = pumpkin(h, this, blob);
+      else if (h.t === 'hurdle') actor = hurdle(h, this);
+      else actor = tourHazard(h, this);
+      if (actor) { S.add(actor.g); this.hz.push({ h, ...actor }); continue; }
       let g = null, up = null;
-      const at = (dy = 0) => { g.position.set(h.x, h.y + dy, h.z); };
-      if (h.kind === 'tractor') { // out of the field, over the road and back again, through gates that open for it
-        g = makeProp('tractor'); const W = h.path.val(h.path.w, h.s) + h.path.val(h.path.sh, h.s), f = h.face ?? 1, side = [-Math.cos(h.yaw) * f, Math.sin(h.yaw) * f];
-        up = (dt) => {
-          at(); const off = smooth(W - 2, W + 4, Math.abs(h.d)); if (off > 0) g.position.y = lerp(h.y, this.world.height(h.x, h.z), off);
-          g.rotation.y = h.yaw - (f * Math.PI) / 2; g.position.y += Math.abs(Math.sin(this.t * 21)) * 0.05;
-          for (const o of this.world.gates ?? []) o.rotation.y = o.userData.yaw + o.userData.way * 1.75 * smooth(h.dc + h.span - 0.5, h.dc + h.span - 5, h.d);
-          if (h.speed > 0.3 && Math.random() < dt * 24) this.puff(h.x + side[0] * 4.2, g.position.y + 9.3, h.z + side[1] * 4.2, [0.3, 0.27, 0.27], 1.1, 0.6, 2.5);
-        };
-      } else if (h.t === 'sails') { // the mill stands over the road with its sails turning in front of the arch
-        const k = h.reach / 25, base = makeProp('windmill'), rotor = makeProp('sails'), yaw = h.yaw + Math.PI, hub = h.y + h.hub; g = new THREE.Group();
+      if (h.t === 'sails') { // the mill stands over the road with its sails turning in front of the arch
+        const k = h.reach / 25, base = makeProp('windmill'), rotor = movingProp('sails'), yaw = h.yaw + Math.PI, hub = h.y + h.hub; g = new THREE.Group();
         base.position.set(h.x + Math.sin(h.yaw) * 9.6, hub - 21.4, h.z + Math.cos(h.yaw) * 9.6); base.rotation.y = yaw;
         rotor.scale.setScalar(k); rotor.position.set(h.x, hub, h.z); rotor.rotation.order = 'YXZ'; rotor.rotation.y = yaw; g.add(base, rotor);
         up = () => { rotor.rotation.z = h.ang + Math.PI / 4; };
-      } else if (h.t === 'roll') { g = makeProp('rolling_pin'); const sp = g; g.scale.set((h.half * 2 + 2) / 17, 1.05, 1.05); up = () => { sp.position.set(h.x, h.y + 2.62, h.z); sp.rotation.order = 'YXZ'; sp.rotation.set(h.spin, h.yaw, 0); }; }
-      else if (h.t === 'stomp' && h.kind === 'fork') { g = makeProp('fork'); g.scale.set(1.7, 1.7, 1.5); up = () => { g.rotation.order = 'YXZ'; g.position.set(h.x, h.y + 18.4 + h.lift * 13 + (h.on ? 0 : Math.sin(this.t * 30) * 0.05), h.z); g.rotation.set(Math.PI / 2, h.yaw + Math.PI / 2, 0); this.warnDisc(h); }; }
-      else if (h.t === 'stomp') { g = makeProp('hut_leg'); up = () => { g.position.set(h.x, h.y + 22 + h.lift * 8.5, h.z); g.rotation.set(-h.lift * 0.32, h.yaw, 0, 'YXZ'); this.warnDisc(h); }; }
-      else if (h.t === 'jet') {
+      } else if (h.t === 'roll') {
+        g = movingProp('rolling_pin');
+        g.scale.set((h.half * 2 + 2) / 17, 1.05, 1.05);
+        const radius = 2.5 * g.scale.y;
+        up = () => { alignToRoad(g, h, radius); g.rotateX(h.travel / radius); };
+      } else if (h.t === 'jet') {
         g = new THREE.Group(); const a = h.kind === 'burner' ? burner() : vent(); g.add(a); const fm = flameMaterial(), f = new THREE.Mesh(new THREE.ConeGeometry(h.r * 0.95, 9, 20, 10, true).translate(0, 4.5, 0), fm), f2 = new THREE.Mesh(new THREE.ConeGeometry(h.r * 0.55, 7, 14, 8, true).translate(0, 3.5, 0), fm); f.renderOrder = f2.renderOrder = 6; g.add(f, f2); let k = 0;
-        up = (dt) => { at(0.05); k += ((h.on ? 1 : h.warn ? 0.16 : 0) - k) * (1 - Math.exp(-dt * 12)); fm.uniforms.k.value = k; f.visible = f2.visible = k > 0.03; if (h.on && Math.random() < dt * 30) this.fx.emit({ cell: 'spark', x: h.x + rand(-1.5, 1.5), y: h.y + rand(2, 6), z: h.z + rand(-1.5, 1.5), vy: rand(4, 9), vx: rand(-2, 2), vz: rand(-2, 2), size: 0.3, life: 0.8, color: [3, 1.3, 0.3], add: 1 }); };
-      } else if (h.t === 'hurdle') { g = makeProp('hurdle'); g.scale.set(0.88, 1, 1); let k = 0; up = (dt) => { at(); const d = h.down > this.race.time; k += ((d ? 1 : 0) - k) * (1 - Math.exp(-dt * (d ? 14 : 4))); g.rotation.set(k * 1.45, h.yaw, 0, 'YXZ'); }; }
-      else if (h.kind === 'bowl') { g = makeProp('bowling'); g.scale.setScalar(2.9); let px = h.x, pz = h.z, r = 0; up = () => { const dx = h.x - px, dz = h.z - pz; px = h.x; pz = h.z; const side = dx * -Math.cos(h.yaw) + dz * Math.sin(h.yaw); r += side / 1.9; g.position.set(h.x, h.y + 1.9, h.z); g.rotation.set(0, h.yaw, r, 'YXZ'); }; }
-      else if (h.kind === 'jack') { g = makeProp('jack'); let px = h.d; up = () => { at(Math.abs(Math.sin(this.t * 6)) * 0.7); const v = h.d - px; px = h.d; g.rotation.set(0, h.yaw + Math.PI, clamp(v * 3, -0.4, 0.4), 'YXZ'); }; }
-      else if (h.kind === 'cow') { g = walkingCow(h, blob); up = g.walk; }
-      else { g = makeProp(h.kind); const k = { hay_round: 0.92, hay_square: 1.05, fried_egg_big: 0.5, sugar: 1.25, grave: 1.05 }[h.kind] ?? 1; g.scale.setScalar(k); at(h.kind === 'fried_egg_big' ? 0.35 : -0.05); g.rotation.y = h.yaw + (h.kind === 'grave' ? Math.PI : h.s % 3); }
+        up = (dt) => { alignToRoad(g, h, 0.05); k += ((h.on ? 1 : h.warn ? 0.16 : 0) - k) * (1 - Math.exp(-dt * 12)); fm.uniforms.k.value = k; f.visible = f2.visible = k > 0.03; if (h.on && Math.random() < dt * 30) this.fx.emit({ cell: 'spark', x: h.x + rand(-1.5, 1.5), y: h.y + rand(2, 6), z: h.z + rand(-1.5, 1.5), vy: rand(4, 9), vx: rand(-2, 2), vz: rand(-2, 2), size: 0.3, life: 0.8, color: [3, 1.3, 0.3], add: 1 }); };
+      } else if (h.kind === 'cow') { g = walkingCow(h, blob); up = g.walk; }
+      else { g = makeProp(h.kind); const k = { hay_round: 0.92, hay_square: 1.05, fried_egg_big: 0.5, sugar: 1.25, grave: 1.05 }[h.kind] ?? 1; g.scale.setScalar(k); alignToRoad(g, h, h.kind === 'fried_egg_big' ? 0.35 : -0.05); g.rotateY(h.kind === 'grave' ? Math.PI : h.s % 3); }
       S.add(g); this.hz.push({ h, g, up });
     }
     // the hut rides on its two legs
     const legs = this.race.hazards.filter((h) => h.kind === 'hut');
-    if (legs.length === 2) { const [a, b] = legs, hut = makeProp('hut'), yaw = a.yaw + 0.1; hut.scale.setScalar(1.35); S.add(hut); const gx = (a.x + b.x) / 2, gz = (a.z + b.z) / 2, y = (a.y + b.y) / 2; const wg = [this.world.glow(gx, y + 33, gz, '#ffb040', 34, null, 0.7)]; this.hz.push({ h: a, g: hut, up: () => { const k = a.lift - b.lift; hut.position.set(gx, y + 20.5 + (a.lift + b.lift) * 1.3 + Math.sin(this.t * 2) * 0.3, gz); hut.rotation.set(Math.sin(this.t * 1.3) * 0.02, yaw + Math.PI, k * 0.09, 'YXZ'); wg[0].position.y = hut.position.y + 12; } }); }
-    void T;
+    if (legs.length === 2) {
+      const hut = walkingHut(legs[0], legs[1], this);
+      S.add(hut.g);
+      this.hz.push(hut);
+    }
   }
 
   /** A growing shadow so you can see what is about to land on you. */
-  warnDisc(h) { h.disc ??= (() => { const m = new THREE.Mesh(new THREE.CircleGeometry(1, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#160a18', transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 })); m.renderOrder = 4; this.scene.add(m); return m; })(); h.disc.position.set(h.x, h.y + 0.12, h.z); h.disc.scale.setScalar(h.r * lerp(1.05, 0.55, h.lift)); h.disc.material.opacity = lerp(0.62, 0.3, h.lift); }
+  warnDisc(h) { h.disc ??= (() => { const m = new THREE.Mesh(new THREE.CircleGeometry(1, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#160a18', transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 })); m.renderOrder = 4; this.scene.add(m); return m; })(); h.disc.position.set(h.x, h.y + 0.12, h.z); h.disc.rotation.set(Math.atan(h.path.val(h.path.ty, h.s)), h.yaw + Math.PI, Math.atan(h.path.val(h.path.b, h.s)), 'YXZ'); h.disc.scale.setScalar(h.r * lerp(1.05, 0.55, h.lift)); h.disc.material.opacity = lerp(0.62, 0.3, h.lift); }
 
   // ---------------------------------------------------------- footprints
   prints() {
     const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); g.strokeStyle = '#000'; g.lineCap = 'round'; g.lineWidth = 6; g.beginPath(); for (const [x, y] of [[32, 6], [10, 16], [54, 16], [32, 58]]) { g.moveTo(32, 40); g.lineTo(x, y); } g.stroke();
-    const n = 700, geo = new THREE.PlaneGeometry(0.62, 0.62).rotateX(-Math.PI / 2), dark = { farm: '#5a3418', kitchen: '#8a3a2a', forest: '#1c1226', stadium: '#6a2f1c', yard: '#5a3418' }[this.race.track.def.theme];
+    const n = 700, geo = new THREE.PlaneGeometry(0.62, 0.62).rotateX(-Math.PI / 2), dark = { farm: '#5a3418', kitchen: '#8a3a2a', forest: '#1c1226', stadium: '#6a2f1c', yard: '#5a3418' }[this.race.track.def.theme] ?? '#2a1f46';
     const m = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), color: dark, transparent: true, opacity: 0.42, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), n);
     m.frustumCulled = false; m.renderOrder = 2; const z = new THREE.Matrix4().makeScale(0, 0, 0); for (let i = 0; i < n; i++) m.setMatrixAt(i, z); this.scene.add(m); this.printM = m; this.printI = 0;
   }
@@ -140,7 +144,7 @@ export class RaceView {
 
   // ---------------------------------------------------------- effects
   puff(x, y, z, color, size = 0.8, life = 0.6, grow = 1.6, v = 1) { this.fx.emit({ cell: 'puff', x, y, z, vx: rand(-1, 1) * v, vy: rand(0.6, 2) * v, vz: rand(-1, 1) * v, size, life: life * rand(0.8, 1.3), grow, color, alpha: 0.7, drag: 2.2 }); }
-  dustColor(r) { const t = this.race.track.def.theme, m = r.path.metaAt(r.s); if (r.g.zone?.t === 'mud') return [0.32, 0.2, 0.12]; if (t === 'farm' || t === 'yard') return r.g.off ? [0.5, 0.62, 0.3] : [0.84, 0.66, 0.44]; if (t === 'kitchen') return m.surf === 2 ? [0.95, 0.85, 0.6] : [1, 0.96, 0.9]; if (t === 'forest') return m.surf ? [0.6, 0.5, 0.6] : [0.42, 0.36, 0.52]; return m.surf ? [0.7, 0.62, 0.86] : [0.86, 0.5, 0.32]; }
+  dustColor(r) { const t = this.race.track.def.theme, m = r.path.metaAt(r.s); if (r.g.zone?.t === 'mud') return [0.32, 0.2, 0.12]; if (t === 'farm' || t === 'yard') return r.g.off ? [0.5, 0.62, 0.3] : [0.84, 0.66, 0.44]; if (t === 'kitchen') return m.surf === 2 ? [0.95, 0.85, 0.6] : [1, 0.96, 0.9]; if (t === 'snow' || t === 'wash') return [0.78, 0.93, 1.0]; if (t === 'ufo') return [0.54, 0.82, 1.0]; if (t === 'golf') return [0.38, 0.65, 0.24]; if (t === 'forest') return m.surf ? [0.6, 0.5, 0.6] : [0.42, 0.36, 0.52]; return m.surf ? [0.7, 0.62, 0.86] : [0.86, 0.5, 0.32]; }
   plume(r, n, pow = 1) { const c = FEATHERS[r.spec.id]; this.fx.burst(n, () => ({ cell: 'feather', x: r.x + rand(-0.4, 0.4), y: r.y + rand(0.4, 1.3), z: r.z + rand(-0.4, 0.4), vx: rand(-5, 5) * pow + Math.sin(r.dir) * r.v * 0.3, vy: rand(2, 7) * pow, vz: rand(-5, 5) * pow + Math.cos(r.dir) * r.v * 0.3, size: rand(0.22, 0.46), life: rand(1.1, 2.2), color: c.map((x) => x * rand(0.8, 1.05)), drag: 2.4, grav: 3.2, spin: rand(-5, 5), flut: 9, floor: r.y + 0.06 })); }
   ring(x, y, z, color, size, life = 0.5) { this.temps.push(ringMesh(this.scene, x, y, z, color, size, life)); }
 
@@ -151,6 +155,15 @@ export class RaceView {
   event(t, e) {
     const r = e.r, me = r && this.camFor(r), fx = this.fx, b = r?.view;
     switch (t) {
+      case 'hoop':
+      case 'prize':
+      case 'putt':
+        if (me) {
+          this.confetti(r, t === 'hoop' && r.hoopCount === 3 ? 60 : 15);
+          if (t === 'prize') this.sound('corn', r, { rate: 1 + (r.stars ?? 0) * 0.14 });
+          if (e.kind === 'star' && r.stars === 3) this.firework();
+        }
+        break;
       case 'hop': b.impulse(3.6); this.sound('hop', r); if (Math.random() < 0.3) this.voice(r, 'cluck'); break;
       case 'launch': b.impulse(3); this.sound('whoosh', r, { v: 0.5 }); break;
       case 'land': { const k = clamp(e.impact / 14, 0, 1.2); b.impulse(-2.4 - k * 5); if (k > 0.35) { const c = this.dustColor(r); fx.burst(Math.round(6 + k * 12), (i) => { const a = (i / 12) * TAU; return { x: r.x, y: r.y + 0.15, z: r.z, vx: Math.cos(a) * rand(2, 6), vz: Math.sin(a) * rand(2, 6), vy: rand(0.3, 1.6), size: 0.5, grow: 2, life: 0.55, color: c, alpha: 0.7, drag: 4 }; }); this.sound('land', r, { v: 0.4 + k * 0.6 }); if (me) this.jolt(r, k * 0.35); } break; }
@@ -188,7 +201,7 @@ export class RaceView {
       case 'clack': this.sound('clack', e.x); break;
       case 'foxnear': this.sound('howl', e.r, { v: 1 }); break;
       case 'stomp': this.sound('stomp', e.h, { v: 1 }); for (const c of this.cams) { const d = Math.hypot(c.r.x - e.h.x, c.r.z - e.h.z); if (d < 45) c.shake = Math.min(1.2, c.shake + 0.8 * (1 - d / 45)); } { const c = this.race.track.def.theme === 'forest' ? [0.45, 0.38, 0.55] : [1, 0.95, 0.88]; fx.burst(18, (i) => { const a = (i / 18) * TAU; return { x: e.h.x + Math.cos(a) * 2, y: e.h.y + 0.3, z: e.h.z + Math.sin(a) * 2, vx: Math.cos(a) * rand(5, 9), vz: Math.sin(a) * rand(5, 9), vy: rand(0.5, 2), size: 1, grow: 3, life: 0.7, color: c, alpha: 0.75, drag: 3 }; }); } break;
-      case 'finish': if (r.human !== null) { this.confetti(r); this.sound('finish', r); } if (this.world.cheer) this.world.cheer.value = 0.8; break;
+      case 'finish': if (r.human !== null) { this.confetti(r); } if (this.world.cheer) this.world.cheer.value = 0.8; break;
       case 'go': if (this.world.cheer) { this.world.cheer.value = 0.8; } break;
     }
     this.hud?.event(t, e);
@@ -249,6 +262,7 @@ export class RaceView {
     const race = this.race;
     for (const c of this.birds) this.bird(c, dt, alpha);
     this.updatePickups(dt);
+    for (const h of this.hoops) h.mesh.rotation.z = this.t * 0.78 + h.bit;
     for (const h of this.hz) h.up?.(dt);
     for (const v of this.items.values()) {
       const { x, g } = v; v.t += dt; g.position.set(x.x, x.y, x.z);

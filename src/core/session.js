@@ -7,6 +7,7 @@ import { World } from '../render/world.js';
 import { ALL } from '../tracks/index.js';
 
 const TICK = 1 / 120;
+export const GHOST_HZ = 15;
 const tracks = {};
 export const getTrack = (id) => (tracks[id] ??= new Track(ALL.find((t) => t.id === id)));
 
@@ -24,6 +25,8 @@ export class RaceSession {
     const track = getTrack(cfg.track);
     s.world = await World.create(track, game.pipe.renderer, game.pipe.quality);
     s.race = new Race(track, { ...cfg, laps: cfg.laps ?? track.def.laps, below: (...a) => s.world.below(...a) });
+    s.world.race = s.race;
+    if (cfg.mode === 'trial') s.recording = [];
     s.view = new RaceView(s.race, s.world, game.audio, { quality: game.pipe.quality });
     await s.view.init();
     s.applyLook();
@@ -53,7 +56,7 @@ export class RaceSession {
     let n = 0;
     while (this.acc >= TICK && n++ < 14) {
       this.acc -= TICK;
-      race.step(TICK, this.inputs);
+      this.tick(this.inputs);
       this.inputs.forEach((x, i) => { if (x) { x.goP = x.hopP = x.item = x.move = false; Object.assign(this.edges[i], { goP: false, hopP: false, item: false, move: false }); } });
     }
     if (n >= 14) this.acc = 0;
@@ -70,8 +73,21 @@ export class RaceSession {
 
   groundAt(x, z) { return this.world.theme.terrain ? this.world.height(x, z) : -1e9; }
 
+  // Sample the simulation clock, including GO. One replay sample every
+  // eight ticks keeps ghost playback independent of rendering speed.
+  tick(inputs) {
+    const R = this.race;
+    R.step(TICK, inputs);
+    if (!this.recording || R.phase !== 'race' || this.recordedFinish) return;
+    const r = R.racers[0];
+    if (!r.done && R.time * GHOST_HZ + 1e-6 < this.recording.length / 5) return;
+    this.recording.push(+r.x.toFixed(2), +r.y.toFixed(2), +r.z.toFixed(2), +r.yaw.toFixed(2),
+      (r.grounded ? 0 : 1) + (r.drift > 0 ? 2 : r.drift < 0 ? 4 : 0) + (r.boostT > 0 ? 8 : 0));
+    this.recordedFinish = r.done;
+  }
+
   /** Jump ahead without drawing, for tests. */
-  skip(sec) { const n = Math.round(sec / TICK); for (let i = 0; i < n; i++) this.race.step(TICK, []); this.view.cams.forEach((c) => { const p = c.r.view.p; p.x = c.r.x; p.y = c.r.y; p.z = c.r.z; p.dir = c.r.dir; p.yaw = c.r.yaw; c.snap(p); }); for (const b of this.view.birds) { const r = b.r; Object.assign(b.p, { x: r.x, y: r.y, z: r.z }); } }
+  skip(sec) { const n = Math.round(sec / TICK); for (let i = 0; i < n; i++) this.tick([]); this.view.cams.forEach((c) => { const p = c.r.view.p; p.x = c.r.x; p.y = c.r.y; p.z = c.r.z; p.dir = c.r.dir; p.yaw = c.r.yaw; c.snap(p); }); for (const b of this.view.birds) { const r = b.r; Object.assign(b.p, { x: r.x, y: r.y, z: r.z }); } }
 
   /** Swoops round the circuit before the start. */
   introCam(cam) {
@@ -83,8 +99,8 @@ export class RaceSession {
   }
 
   pickShots() {
-    const T = this.world.track.main, L = T.len;
-    return [{ s: L * 0.3, ds: [-16, 22], d: 0, h: [11, 7], ahead: 34 }, { s: L * 0.62, ds: [-20, 26], d: 3, h: [5, 13], ahead: 34 }, { s: L - 46, ds: [70, 26], d: 5, h: [3.2, 3.6], ahead: -26, ly: 1.2 }];
+    const T = this.world.track.main, L = this.race.sectors?.at(-1) ?? T.len;
+    return [{ s: L * 0.3, ds: [-16, 22], d: 0, h: [11, 7], ahead: 34 }, { s: L * 0.62, ds: [-20, 26], d: 3, h: [5, 13], ahead: 34 }, { s: T.len - 46, ds: [70, 26], d: 5, h: [3.2, 3.6], ahead: -26, ly: 1.2 }];
   }
 
   startRace() { this.stage = 'race'; this.view.cams.forEach((c) => c.snap(c.r.view.p)); }
@@ -99,7 +115,11 @@ export class RaceSession {
       return {
         scene: world.scene, camera: c.cam, rect: rects[i], sun,
         fx: { boost: clamp((c.boost ?? 0) + (r.golden > 0 ? 0.2 : 0), 0, 1.2) * (this.game.settings?.blur ?? 1), flash: r.golden > 0 ? 0.03 : 0, flashCol: [1, 0.7, 0.1], tilt: n > 1 ? 0.4 : 1 },
-        before: () => { world.focus(c.cam, r.view.root.position); view.lod(c.cam, n); },
+        before: () => {
+          for (const h of view.hoops) h.mesh.visible = !(r.hoops & h.bit);
+          for (const { h, g } of view.hz) if (h.prize) g.visible = h.taken?.[r.i] !== r.lap;
+          world.focus(c.cam, r.view.root.position); view.lod(c.cam, n);
+        },
       };
     });
   }

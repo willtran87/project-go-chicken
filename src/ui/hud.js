@@ -6,43 +6,134 @@ export const ORD = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th'];
 export const clock = (t) => { if (t === null || t === undefined) return '--:--.--'; const c = Math.floor(t * 100 + 1e-6), two = (n) => String(n).padStart(2, '0'); return `${Math.floor(c / 6000)}:${two(Math.floor(c / 100) % 60)}.${two(c % 100)}`; }; // the tiny extra stops 31.22 showing as 31.21
 const el = (h) => { const t = document.createElement('template'); t.innerHTML = h.trim(); return t.content.firstChild; };
 
-/** The circuit seen from above. */
-export function mapSvg(track, cls = 'map') {
-  const M = track.main, X0 = Math.min(...M.x), X1 = Math.max(...M.x), Z0 = Math.min(...M.z), Z1 = Math.max(...M.z), k = 92 / Math.max(X1 - X0, Z1 - Z0), px = (x) => (50 - (x - (X0 + X1) / 2) * k).toFixed(1), py = (z) => (50 - (z - (Z0 + Z1) / 2) * k).toFixed(1);
-  const line = (p) => { let d = ''; for (let i = 0; i < p.N; i += 4) d += `${i ? 'L' : 'M'}${px(p.x[i])} ${py(p.z[i])}`; return d + (p.closed ? 'Z' : ''); }, a = line(M), br = track.branches.map((b) => line(b.path));
-  const s = el(`<svg class="${cls}" viewBox="0 0 100 100">${br.map((d) => `<path d="${d}" stroke="#1d1631" stroke-width="5"/>`).join('')}<path d="${a}" stroke="#1d1631" stroke-width="8.5"/>${br.map((d) => `<path d="${d}" stroke="#d8b98a" stroke-width="2.2"/>`).join('')}<path d="${a}" stroke="#fff2d8" stroke-width="4.6"/><rect x="${px(M.x[0]) - 4.5}" y="${py(M.z[0]) - 1}" width="9" height="2" fill="#d92c2c"/><g></g></svg>`);
-  s.at = (x, z) => [px(x), py(z)]; s.dots = s.querySelector('g'); return s;
+/** Fit the playable route, including forks. A downhill course has a hidden
+ * return spline for the grid, so draw exactly to its last timing gate. */
+export function mapSvg(race, runner = null) {
+  const { track, sectors } = race, M = track.main;
+  const samples = (p, end = p.len) => {
+    const points = [];
+    for (let d = 0; d < end; d += 4) points.push(p.pos(d));
+    points.push(p.pos(end));
+    return points;
+  };
+  const main = samples(M, sectors?.at(-1)), branches = track.branches.map((b) => samples(b.path));
+  const points = main.concat(...branches);
+  const bounds = (axis) => {
+    const a = points.map((p) => p[axis]);
+    return [Math.min(...a), Math.max(...a)];
+  };
+  const [x0, x1] = bounds('x'), [z0, z1] = bounds('z');
+  const k = 84 / Math.max(x1 - x0, z1 - z0);
+  const at = (x, z) => [(50 - (x - (x0 + x1) / 2) * k).toFixed(1), (50 - (z - (z0 + z1) / 2) * k).toFixed(1)];
+  const route = (list, stroke, width) => `<path d="M${list.map((p) => at(p.x, p.z)).join('L')}" stroke="${stroke}" stroke-width="${width}"/>`;
+  const gate = (p, color, width) => `<rect x="-${width / 2}" y="-1.25" width="${width}" height="2.5" rx=".7" fill="${color}" stroke="#1d1631" stroke-width="1.2" transform="translate(${at(p.x, p.z)}) rotate(${-p.yaw * 180 / Math.PI})"/>`;
+  const finish = main.at(-1);
+  const flag = `<g transform="translate(${at(finish.x, finish.z)})">
+    <rect x="-5.4" y="-3.6" width="10.8" height="7.2" rx=".8" fill="#fff" stroke="#1d1631" stroke-width="1.4"/>
+    <rect x="-5.4" y="-3.6" width="3.6" height="3.6"/><rect x="1.8" y="-3.6" width="3.6" height="3.6"/><rect x="-1.8" width="3.6" height="3.6"/>
+  </g>`;
+  const map = el(`<svg class="map" viewBox="0 0 100 100" aria-label="Course map">
+    ${branches.map((b) => route(b, '#231a36', 5.4)).join('')}${route(main, '#231a36', 7.6)}
+    ${branches.map((b) => route(b, '#56e3d1', 2.5)).join('')}${route(main, '#fff2d8', 4)}
+    ${sectors ? gate(main[0], '#f55340', 9) + sectors.slice(0, -1).map((d) => gate(M.pos(d), '#5bd6ff', 8)).join('') : ''}
+    ${flag}
+    ${race.hoops.map((h) => `<g class="map-hoop" transform="translate(${at(h.x, h.z)})"><circle r="4" fill="#271835"/><circle r="2.6" stroke="#ffc52d" stroke-width="1.8" fill="none"/></g>`).join('')}
+    <g class="runners"></g>
+  </svg>`);
+  map.at = at;
+  map.dots = map.querySelector('.runners');
+  map.hoops = [...map.querySelectorAll('.map-hoop')];
+  map.runner = runner;
+  map.downhill = !!sectors;
+  return map;
 }
 
 /** Everything drawn over one player's window. */
 export class Hud {
   constructor(ui, session, i, rect, icons, n, moveKey = () => '') {
     this.s = session; this.r = session.view.cams[i].r; this.i = i; this.icons = icons; this.n = n; this.moveKey = moveKey; this.sig = session.race.useMoves ? MOVES[this.r.spec.id] : null; const race = session.race, split = n > 1;
-    this.root = el(`<div class="hud ${split ? 'split' : ''} ${n === 4 ? 'q' + i : ''}" style="left:${rect[0] * 100}%;top:${rect[1] * 100}%;width:${rect[2] * 100}%;height:${rect[3] * 100}%;--pc:var(--p${i})"><div>
-      <div class="lap sh"><small>LAP</small><span class="n">1/${race.laps}</span><span class="t"></span></div>
+    this.root = el(`<div class="hud ${split ? 'split' : ''} ${n === 4 ? 'q' + i : ''}" style="--pc:var(--p${i})"><div>
+      <div class="lap sh"><small>${race.sectors ? 'SECTOR' : 'LAP'}</small><span class="n">1/${race.laps}</span><span class="t"></span>${race.hoops.length ? '<small class="ring-count">0/3</small>' : ''}</div>
       <div class="slot ${race.useItems || race.mode === 'trial' ? '' : 'none'}"><img alt="" hidden><em class="sh"></em></div>
       <div class="corn sh"><img src="${icons.item.kernel}" alt="Corn"><span class="n">0</span><span class="sig"></span></div>
       <div class="order"></div><div class="place sh"><span class="n"></span><sup></sup></div>
       <div class="msg sh"></div><div class="warn"></div></div></div>`);
-    const q = (s) => this.root.querySelector(s); this.e = { lap: q('.lap .n'), t: q('.lap .t'), slot: q('.slot'), img: q('.slot img'), num: q('.slot em'), corn: q('.corn .n'), purse: q('.corn'), sig: q('.corn .sig'), order: q('.order'), place: q('.place'), pn: q('.place .n'), ps: q('.place sup'), msg: q('.msg'), warn: q('.warn') };
-    if (n < 3) { this.map = mapSvg(race.track); q('.hud > div').append(this.map); this.mapDots(this.map, race); }
+    this.setRect(rect);
+    const q = (s) => this.root.querySelector(s);
+    this.ringCount = q('.ring-count');
+    const stars = race.hazards.filter((h) => h.kind === 'star').length;
+    if (stars || race.hazards.some((h) => h.kind === 'letter')) {
+      const star = '<svg viewBox="0 0 20 20"><path d="M10 1 13 7 19 8 14.5 12.5 16 19 10 16 4 19 5.5 12.5 1 8 7 7Z"/></svg>';
+      const mail = '<svg viewBox="0 0 24 18"><rect x="1" y="1" width="22" height="16" rx="2" fill="currentColor"/><path d="M2 3 12 11 22 3" stroke="#c93437" stroke-width="2.4" fill="none"/></svg>';
+      this.task = el(stars ? '<span class="task stars" aria-label="Jackpot stars">' + star.repeat(stars) + '</span>' : '<span class="task mail" hidden>' + mail + ' Mail</span>');
+      q('.lap').append(this.task);
+    }
+    this.e = { lap: q('.lap .n'), t: q('.lap .t'), slot: q('.slot'), img: q('.slot img'), num: q('.slot em'), corn: q('.corn .n'), purse: q('.corn'), sig: q('.corn .sig'), order: q('.order'), place: q('.place'), pn: q('.place .n'), ps: q('.place sup'), msg: q('.msg'), warn: q('.warn') };
+    if (n < 3) { this.map = mapSvg(race, this.r); q('.hud > div').append(this.map); this.mapDots(this.map, race); }
     if (race.racers.length < 2) { this.e.place.style.display = 'none'; this.e.order.style.display = 'none'; }
     for (const r of race.racers) { const d = el(`<div class="${r === this.r ? 'me' : ''}"><i class="sh"></i><img src="${icons.face[r.spec.id]}" alt=""></div>`); this.e.order.append(d); (this.rows ??= new Map()).set(r, d); }
     ui.append(this.root); this.last = {};
   }
 
-  mapDots(map, race) { map.pts = race.racers.map((r) => { const h = r.human, c = document.createElementNS('http://www.w3.org/2000/svg', 'circle'); c.setAttribute('r', h !== null ? 4.6 : 2.9); c.setAttribute('fill', h !== null ? `var(--p${h})` : r.spec.color); c.setAttribute('stroke', '#1d1631'); c.setAttribute('stroke-width', h !== null ? 1.6 : 1); return [r, c]; }).sort((a, b) => (a[0].human !== null) - (b[0].human !== null)); for (const [, c] of map.pts) map.dots.append(c); }
-  static moveDots(map) { for (const [r, c] of map.pts) { const [x, y] = map.at(r.x, r.z); c.setAttribute('cx', x); c.setAttribute('cy', y); } }
+  setRect([left, top, width, height]) {
+    Object.assign(this.root.style, { left: left * 100 + '%', top: top * 100 + '%', width: width * 100 + '%', height: height * 100 + '%' });
+  }
+
+  mapDots(map, race) {
+    const dot = (r) => {
+      const human = r.human !== null;
+      const icon = document.createElementNS('http://www.w3.org/2000/svg', human ? 'path' : 'circle');
+      if (human) {
+        icon.setAttribute('d', 'M0 -6.5 L4.6 4.3 L0 2.7 L-4.6 4.3 Z');
+        icon.style.fill = 'var(--p' + r.human + ')';
+      } else {
+        icon.setAttribute('r', 2.75);
+        icon.setAttribute('fill', r.spec.color);
+      }
+      icon.setAttribute('stroke', '#1d1631');
+      icon.setAttribute('stroke-width', human ? 1.5 : 1);
+      return [r, icon];
+    };
+    const priority = (r) => r === map.runner ? 2 : r.human !== null ? 1 : 0;
+    map.pts = race.racers.map(dot).sort(([a], [b]) => priority(a) - priority(b));
+    for (const [, icon] of map.pts) map.dots.append(icon);
+  }
+
+  static moveDots(map) {
+    let collected = map.runner?.hoops ?? -1;
+    for (const [r, icon] of map.pts) {
+      if (!map.runner && r.human !== null) collected &= r.hoops;
+      if (r.done) { icon.style.display = 'none'; continue; }
+      const p = map.downhill && r.lap === 0 ? r.track.main.pos(0) : r;
+      const turn = r.human !== null ? ' rotate(' + (-r.dir * 180 / Math.PI).toFixed(1) + ')' : '';
+      icon.setAttribute('transform', 'translate(' + map.at(p.x, p.z) + ')' + turn);
+    }
+    if (map.collected !== collected) {
+      map.collected = collected;
+      map.hoops.forEach((node, i) => { node.style.display = collected & (1 << i) ? 'none' : ''; });
+    }
+  }
   set(k, v, fn) { if (this.last[k] !== v) { this.last[k] = v; fn(v); } }
 
   say(html, cls = 'note', ms = 1700) { const d = el(`<div class="${cls}">${html}</div>`); this.e.msg.replaceChildren(d); clearTimeout(this.tm); if (ms) this.tm = setTimeout(() => d.remove(), ms); }
 
   event(t, e) {
     const me = e.r === this.r, race = this.s.race;
+    if (this.done) return;
     if (t === 'count') this.say(e.n, 'count', 950);
     else if (t === 'go') this.say('GO!', 'count go', 900);
     else if (!me) return;
-    else if (t === 'lap') { const best = Math.min(...this.r.laps), l = this.r.laps.at(-1); this.say(e.last ? 'Final lap!' : `Lap ${e.lap}`, 'note'); this.e.msg.firstChild.append(el(`<small>${clock(l)}${l <= best && this.r.laps.length > 1 ? ', your best so far' : ''}</small>`)); }
+    else if (t === 'hoop') {
+      this.say(this.r.hoopCount === race.hoops.length ? 'All three hoops!' : 'Gold hoop!', 'note', 850);
+    }
+    else if (t === 'prize') {
+      const lines = { letter: 'Mail aboard!<small>Deliver it at the broken bridge</small>', delivery: 'Special delivery!', treasure: 'Treasure! Full corn',
+        star: this.r.stars === 3 ? 'Jackpot!' : `Stars ${this.r.stars}/3` };
+      this.say(lines[e.kind], 'note', 950);
+    }
+    else if (t === 'nofox') this.say('Hold the fox for a rival ahead', 'note', 950);
+    else if (t === 'putt') this.say('Hole in one!', 'note', 950);
+    else if (t === 'lap') { const best = Math.min(...this.r.laps), l = this.r.laps.at(-1); this.say(race.sectors ? `Sector ${e.lap}` : e.last ? 'Final lap!' : `Lap ${e.lap}`, 'note'); this.e.msg.firstChild.append(el(`<small>${clock(l)}${!race.sectors && l <= best && this.r.laps.length > 1 ? ', your best so far' : ''}</small>`)); }
     else if (t === 'itemready' && race.useItems) { const s = this.e.slot; s.classList.remove('pop'); void s.offsetWidth; s.classList.add('pop'); if (!this.seen) this.seen = new Set(); if (!this.seen.has(e.r.item)) { this.seen.add(e.r.item); this.say(`${ITEMS[e.r.item].name}<small>${ITEMS[e.r.item].tip}</small>`, 'note', 1500); } }
     else if (t === 'nomove' && race.phase === 'race' && !this.r.done && this.sig) {
       const p = this.e.purse; p.classList.remove('no'); void p.offsetWidth; p.classList.add('no');
@@ -57,6 +148,16 @@ export class Hud {
 
   update(dt) {
     const r = this.r, race = this.s.race, L = this.last; this.t = (this.t ?? 0) + dt;
+    if (this.ringCount) this.set('hoops', r.hoopCount, (count) => {
+      this.ringCount.textContent = count + '/' + race.hoops.length;
+      this.ringCount.classList.toggle('complete', count === race.hoops.length);
+    });
+    if (this.task) {
+      if (this.task.classList.contains('mail')) this.set('mail', !!r.mail, (v) => { this.task.hidden = !v; });
+      else this.set('stars', r.starLap === r.lap ? r.stars : 0, (n) => {
+        [...this.task.children].forEach((icon, i) => icon.classList.toggle('lit', i < n));
+      });
+    }
     this.set('lap', clamp(r.lap, 1, race.laps), (v) => (this.e.lap.textContent = `${v}/${race.laps}`));
     this.set('t', clock(r.time), (v) => (this.e.t.textContent = v));
     this.set('corn', r.kernels, (v) => (this.e.corn.textContent = v));

@@ -1,4 +1,6 @@
+import { CHEF_LANE } from './classic-actors.js';
 import * as THREE from 'three';
+import { tourThemes } from './tour-themes.js';
 import { smooth } from '../race/path.js';
 import { makeProp } from './assets.js';
 import { cloudSeaMaterial, waterMaterial } from './materials.js';
@@ -145,6 +147,12 @@ const kitchen = {
     const block = (x, z, hx, hz, yaw = 0) => w.taken.push({ x, z, hx, hz, c: Math.cos(yaw), n: Math.sin(yaw) });
     railbirds(w, [[0, 4, -1, 26, 2], [23, 12, -1, 22, 2], [4, 2, 1, 14, 2], [19, 6, 1, 18, 2]]);
     for (const [k, ds, side, len] of [[0, 4, -1, 26], [23, 12, -1, 22], [4, 2, 1, 14], [19, 6, 1, 18]]) for (let a = 1; a < len; a += 4) { const s = M.wrap(M.sAt(k) + ds + a), q = M.pos(s, side * (M.val(M.w, s) + M.val(M.sh, s) + 3)); block(q.x, q.z, 2.2, 2.2, q.yaw); }
+
+    // Leave room for the chefs and the backswing of their elbows.
+    for (const hazard of w.track.def.hazards.filter((h) => h.kind === 'fork')) {
+      const q = w.beside(hazard.at, hazard.ds, CHEF_LANE);
+      block(q.x, q.z, 8, 10, q.yaw);
+    }
 
     // the frying pan, on a cork mat
     const PX = 168, PZ = 33, K = 1.3, pan = makeProp('pan'); pan.position.set(PX, 0.3, PZ); pan.scale.set(K, 0.5, K); w.scene.add(pan); block(PX, PZ, 37, 37);
@@ -342,4 +350,4 @@ const yard = {
   },
 };
 
-export const THEMES = { farm, kitchen, forest, stadium, yard };
+export const THEMES = { farm, kitchen, forest, stadium, yard, ...tourThemes(gantry) };

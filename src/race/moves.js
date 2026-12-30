@@ -31,7 +31,7 @@ export function useMove(race, r) {
   else if (id === 'cotton') { r.endDrift(true); r.grounded = false; r.hopped = false; r.trick = 0; r.airT = 0; r.vy = LEAP.up; r.wind = LEAP.glide; }
   else if (id === 'disco') for (const q of race.racers) {
     const back = r.total - q.total;
-    if (q === r || back <= 0 || back > DAZZLE.reach || Math.hypot(q.x - r.x, q.z - r.z) > DAZZLE.reach || Math.abs(q.y - r.y) > 6) continue;
+    if (q.done || q === r || back <= 0 || back > DAZZLE.reach || Math.hypot(q.x - r.x, q.z - r.z) > DAZZLE.reach || Math.abs(q.y - r.y) > 6) continue;
     if (q.state !== 'run' || q.golden > 0 || q.safe > 0 || q.tiny) continue;
     q.scare = Math.max(q.scare, DAZZLE.time); race.emit('dazzled', { r: q, by: r });
   }
