@@ -136,7 +136,7 @@ export class Game {
     const tabs = CUPS.map((c) => `<button class="ticket" data-k="${c.id}" aria-pressed="${c === selected}">${c.name} Cup</button>`).join('');
     const cards = tracks.map((t, i) => {
       const time = this.records[trial ? 'trial' : 'best']?.[recordKey(t)];
-      const label = trial ? 'Best' : t.sectors || (t.platinum && !t.circuit) ? 'Best run' : 'Best lap';
+      const label = trial ? 'Best' : t.sectors ? 'Best run' : 'Best lap';
       const score = this.records.hoops?.[t.id] ?? 0;
       const badge = t.hoops ? `<span class="badge ${score === 3 ? 'full' : ''}">${score}/3 hoops</span>` : '';
       const tag = cup ? 'div' : 'button';
@@ -231,7 +231,7 @@ export class Game {
   results() {
     if (this.state !== 'race') return; this.state = 'results'; const s = this.session, R = s.race; R.finishAll(); this.hudLayer.style.display = 'none'; const trial = this.mode === 'trial', order = [...R.order]; let head = trial ? 'Your run' : 'Results', rows = '';
     const row = (r, i, extra, more = '') => `<div class="r ${r.human !== null ? 'me' : ''}" style="--pc:var(--p${r.human ?? 0});animation-delay:${i * 0.06}s"><b class="m${i + 1}">${i + 1}</b><img src="${this.icons.face[r.spec.id]}" alt=""><span>${r.spec.name}${r.human !== null && this.players.length > 1 ? ` (P${r.human + 1})` : ''}</span><span>${extra}</span><u>${more}</u></div>`;
-    if (trial) { const r = order[0], T = (this.records.trial ??= {}), key = recordKey(this.track), old = T[key]; if (!old || r.time < old) { T[key] = +r.time.toFixed(3); save('records', this.records); save('ghost.' + key, { id: r.spec.id, d: s.recording }); head = old ? `${(old - r.time).toFixed(2)} seconds faster!` : 'A time to beat'; } else head = `${(r.time - old).toFixed(2)} seconds off your best`; rows = [...r.laps.map((l, i) => `<div class="r"><b>${i + 1}</b><span></span><span>${this.track.platinum && !this.track.circuit ? 'Run' : this.track.sectors ? 'Sector' : 'Lap'} ${i + 1}</span><span>${clock(l)}</span><u></u></div>`), `<div class="r me" style="--pc:var(--p0)"><b></b><img src="${this.icons.face[r.spec.id]}" alt=""><span>Total</span><span>${clock(r.time)}</span><u></u></div>`].join(''); }
+    if (trial) { const r = order[0], T = (this.records.trial ??= {}), key = recordKey(this.track), old = T[key]; if (!old || r.time < old) { T[key] = +r.time.toFixed(3); save('records', this.records); save('ghost.' + key, { id: r.spec.id, d: s.recording }); head = old ? `${(old - r.time).toFixed(2)} seconds faster!` : 'A time to beat'; } else head = `${(r.time - old).toFixed(2)} seconds off your best`; rows = [...r.laps.map((l, i) => `<div class="r"><b>${i + 1}</b><span></span><span>${this.track.sectors ? 'Sector' : 'Lap'} ${i + 1}</span><span>${clock(l)}</span><u></u></div>`), `<div class="r me" style="--pc:var(--p0)"><b></b><img src="${this.icons.face[r.spec.id]}" alt=""><span>Total</span><span>${clock(r.time)}</span><u></u></div>`].join(''); }
     else rows = order.map((r, i) => row(r, i, (r.estimated ? '≈ ' : '') + clock(r.time), this.mode === 'cup' ? `+${POINTS[i]}` : '')).join('');
     if (this.mode === 'cup') { order.forEach((r, i) => { const p = (this.cup.pts[r.spec.id] ??= { id: r.spec.id, human: r.human, pts: 0, wins: 0 }); p.pts += POINTS[i]; if (!i) p.wins++; }); }
     const hoopScore = R.hoops.length ? `<div class="haul">${s.view.humans.map((r) => `<span>${r.spec.name} &nbsp; ${r.hoopCount === R.hoops.length ? 'Gold badge!' : r.hoopCount + '/3 hoops'}</span>`).join('')}</div>` : '';

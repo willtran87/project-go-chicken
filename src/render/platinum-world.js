@@ -14,16 +14,28 @@ import {
   circuit,
   bend,
   incline,
-  forward,
+  mountainAngle,
   altitude,
+  FLIGHT,
+  PEAK,
+  REEF,
+  diveStart,
   DROP,
   nest,
   tide,
+  tideOffset,
   obstacleD,
   obstacleH,
 } from '../tracks/platinum.js';
 
-const R = ARC / PI,
+// Each third of the circuit turns 45 degrees on the ground and 75 in
+// flight. Solve for the two circle centres so their tangents meet exactly.
+const sector = TAU / 3,
+  moonTurn = PI / 4,
+  R = ARC / moonTurn,
+  glideRadius = GAP / (sector - moonTurn),
+  glideCentre = (R - glideRadius) * Math.sin(moonTurn / 2) / Math.sin(sector / 2),
+  moonCentre = glideCentre * Math.cos(sector / 2) - (R - glideRadius) * Math.cos(moonTurn / 2),
   cyan = '+#47eafa',
   yellow = '+#ffbf28',
   pink = '+#fb4380';
@@ -31,27 +43,30 @@ const v = new T.Vector3(),
   q = new T.Quaternion(),
   axis = new T.Vector3(0, 0, 1);
 const haze = { orbit: '#26164d', fall: '#84e2ff', reef: '#127ead', multibawk: '#170c39' };
+export const orbitEye = { height: 5.7, back: 9.6 };
 
-// Each moon is a half great circle. A straight transfer is tangent to
-// both spheres. Roll in open space to meet the reversed magnetic surface.
+// Keep both the runner and the airborne rings in the same course frame.
 export function frameAt(id, s, d, h, p, rot) {
   rot.identity();
   if (id === 'orbit') {
-    const k = clamp(Math.floor(s / LEG), 0, 2),
-      u = s - k * LEG,
-      a = Math.min(u, ARC) / R - PI / 2;
-    const sign = k === 1 ? -1 : 1,
-      turn = k === 2 ? 0 : smooth(ARC + 9, LEG - 9, u);
-    rot.setFromAxisAngle(v.set(1, 0, 0), sign * a);
-    rot.multiply(q.setFromAxisAngle(axis, PI * (k + turn)));
-    p.set(0, (k === 1 ? -GAP : 0) + sign * (Math.cos(a) * R - Math.max(0, u - ARC)), 2 * R * k + Math.sin(a) * R);
+    s = (s % (3 * LEG) + 3 * LEG) % (3 * LEG);
+    const k = Math.floor(s / LEG), u = s - k * LEG, flying = u > ARC;
+    const radius = flying ? glideRadius : R;
+    const centre = flying ? glideCentre : moonCentre;
+    const mid = k * sector + (flying ? sector / 2 : 0);
+    const a = mid + (flying ? u - ARC - GAP / 2 : u - ARC / 2) / radius;
+    rot.setFromAxisAngle(v.set(1, 0, 0), a);
+    const bank = flying ? (k === 1 ? -0.36 : 0.36) * Math.sin(PI * (u - ARC) / GAP) ** 2 : 0;
+    rot.multiply(q.setFromAxisAngle(axis, bank));
+    p.set(0, centre * Math.cos(mid) + radius * Math.cos(a), centre * Math.sin(mid) + radius * Math.sin(a));
     p.add(v.set(-d, h, 0).applyQuaternion(rot));
   } else if (id === 'fall') {
-    const z = forward(s),
-      turn = z / 77;
-    const slope = 0.62 * Math.sin(turn);
-    rot.setFromEuler(new T.Euler(incline(s), Math.atan(slope), -0.14 * Math.cos(turn) * smooth(1110, 960, s), 'YXZ'));
-    p.set(47.74 * (1 - Math.cos(turn)), altitude(s) - DROP, z);
+    const a = mountainAngle(s);
+    const radius = PEAK + 7 * (Math.cos(3 * a) - 1) + 4 * (1 - Math.cos(5 * a));
+    const dr = -21 * Math.sin(3 * a) + 20 * Math.sin(5 * a);
+    const roll = -(0.16 + 0.08 * Math.cos(3 * a)) * smooth(diveStart + 80, diveStart, s);
+    rot.setFromEuler(new T.Euler(incline(s), a - Math.atan2(dr, radius), roll, 'YXZ'));
+    p.set(PEAK - radius * Math.cos(a), altitude(s) - DROP, radius * Math.sin(a));
     p.add(v.set(-d, h, 0).applyQuaternion(rot));
   } else if (id === 'multibawk') {
     const road = circuit.pos(s);
@@ -59,9 +74,9 @@ export function frameAt(id, s, d, h, p, rot) {
     p.set(road.x, road.y, road.z);
     p.add(v.set(-d, h, 0).applyQuaternion(rot));
   } else if (id === 'reef') {
-    const a = s / 122;
-    p.set(-d * Math.cos(a) + 122 * (1 - Math.cos(a)), h - s * 0.27, (122 + d) * Math.sin(a));
-    rot.setFromEuler(new T.Euler(0.264, a, 0, 'YXZ'));
+    const a = TAU * s / REEF, radius = REEF / TAU;
+    p.set(radius - (radius + d) * Math.cos(a), h - 62 * (1 - Math.cos(a)), (radius + d) * Math.sin(a));
+    rot.setFromEuler(new T.Euler(Math.atan(62 * Math.sin(a) / radius), a, 0, 'YXZ'));
   } else p.set(-d, h, s);
 }
 
@@ -80,7 +95,7 @@ export class PlatinumWorld {
     this.rand = rng(729);
     const sky = this.id === 'fall';
     this.scene.background = new T.Color(haze[this.id]);
-    this.scene.fog = new T.Fog(haze[this.id], sky ? 94 : 40, { orbit: 580, reef: 165, fall: 850, multibawk: 370 }[this.id]);
+    this.scene.fog = new T.Fog(haze[this.id], sky ? 94 : 40, { orbit: 580, reef: 165, fall: 1080, multibawk: 370 }[this.id]);
     this.sunDir = new T.Vector3(0.5, 1, -0.5).normalize();
     const sun = new T.DirectionalLight('#fff3d7', 2.22);
     sun.position.copy(this.sunDir);
@@ -187,6 +202,15 @@ export class PlatinumWorld {
       g = this.decor,
       r = this.rand;
     this.stars();
+    // The runway follows a broad spherical cap. Round off the underside
+    // inside the loop so neighbouring moons and the flight lanes stay clear.
+    const profile = [[0, R - 110], [44, R - 104], [78, R - 88], [100, R - 66], [106, R - 47], [102, R - 31]]
+      .map(([x, y]) => new T.Vector2(x, y));
+    for (let i = 24; i >= 0; i--) {
+      const a = (moonTurn / 2 + 0.015) * i / 24;
+      profile.push(new T.Vector2((R - 0.42) * Math.sin(a), (R - 0.42) * Math.cos(a)));
+    }
+    const crust = new T.LatheGeometry(profile, 96);
     const palette = [
       ['#766c9d', '#413c69', cyan],
       ['#e8966e', '#9f5254', yellow],
@@ -194,16 +218,16 @@ export class PlatinumWorld {
     ];
     for (let i = 0; i < 3; i++) {
       const [dust, crater, beacon] = palette[i];
-      const moon = group(g, 0, i === 1 ? -GAP : 0, R * 2 * i);
-      const sphere = new T.Mesh(new T.SphereGeometry(R - 0.42, 80, 56), new T.MeshStandardMaterial({ color: dust, flatShading: true }));
+      const moon = group(g, 0, moonCentre * Math.cos(i * sector), moonCentre * Math.sin(i * sector));
+      moon.rotation.x = i * sector;
+      const sphere = new T.Mesh(crust, new T.MeshStandardMaterial({ color: dust, flatShading: true }));
       sphere.position.copy(moon.position);
+      sphere.quaternion.copy(moon.quaternion);
       this.scene.add(sphere);
       for (let j = 0; j < 135; j++) {
-        const x = (r() * 2 - 1) * R,
-          a = r() * TAU,
-          radius = Math.sqrt(R * R - x * x);
+        const radius = 86 * Math.sqrt(r()), a = r() * TAU, x = radius * Math.sin(a);
         if (Math.abs(x) < 19) continue;
-        const d = group(moon, x, radius * Math.cos(a), radius * Math.sin(a));
+        const d = group(moon, x, Math.sqrt(R * R - radius * radius), radius * Math.cos(a));
         d.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), d.position.clone().normalize());
         const sz = r() * 4.5 + 1;
         K.tube(d, crater, 0, -0.34, 0, sz, 0.35);
@@ -295,9 +319,9 @@ export class PlatinumWorld {
           K.box(gate, j % 4 ? beacon : cream, 18 * Math.sin(angle), 18 * Math.cos(angle), -0.48, 2.34, 0.58, 0.3, 0, 0, -angle);
         }
       }
-      for (let s = i ? 0 : -12; s < ARC; s += 2) {
+      for (let s = 0; s < ARC; s += 2) {
         const a = place(g, this.id, i * LEG + s + 1);
-        K.box(a, s >= 144 ? (s % 4 ? '#f88c30' : '#ffcb45') : s % 8 ? crater : '#545687', 0, -0.19, 0, 23, 0.38, 2.045);
+        K.box(a, s >= 144 ? (s % 4 ? '#f88c30' : '#ffcb45') : s % 8 ? crater : '#545687', 0, -0.19, 0, 23, 0.38, 2.02);
         if (s < 144) {
           for (const k of sides) {
             K.box(a, i === 1 ? '+#ff5c29' : beacon, k * 8.6, 0.045, 0, 0.16, 0.05, 2.07);
@@ -352,34 +376,67 @@ export class PlatinumWorld {
       K.ring(planet, k < 0 ? cyan : yellow, 0, 0, 0, 112, 112, 14, 0.51, 0, k);
       K.ring(planet, '#efceff', 0, 0, 0, 124, 124, 6, 0.51, 0, k);
     }
-    const ship = place(g, this.id, LEG * 3);
-    K.box(ship, '#edf3ff', 0, 5, 18, 38, 21, 20);
-    K.box(ship, ink, 0, 4.5, 7, 24, 13, 4);
-    for (const k of sides) {
-      K.box(ship, cream, k * 14, 5, 1, 4, 19, 17);
-      K.box(ship, cyan, k * 11.9, 5, -7, 0.6, 17, 0.7);
-      K.box(ship, '#d84842', k * 21, 0, 14, 24, 2, 17);
+    const line = place(g, this.id, 0);
+    for (let s = -11; s < 0; s += 2) {
+      const pad = place(g, this.id, s);
+      K.box(pad, '#565285', 0, -0.22, 0, 23, 0.44, 2.06);
+      for (const side of sides) K.box(pad, cyan, 11 * side, 0, 0, 0.42, 0.22, 2.08);
     }
-    // A pressurised hangar with a split hatch and eight docking pads.
-    K.box(ship, '#57608e', 0, -1, -1, 25, 1, 21);
-    for (const k of sides) {
-      K.box(ship, '#59669a', 5.91 * k, 4.4, 4.84, 11.62, 9.72, 0.28);
-      K.box(ship, cyan, 0.22 * k, 4.35, 4.66, 0.13, 9.5, 0.1);
-      K.box(ship, ink, 6 * k, 4.94, 4.64, 9.8, 3.4, 0.18);
-      K.box(ship, '#2579ae', 6 * k, 4.94, 4.51, 9.25, 2.86, 0.14);
-      for (const x of [3.7, 6, 8.3]) K.box(ship, ink, x * k, 4.94, 4.4, 0.18, 3.02, 0.16);
-      for (let j = 0; j < 4; j++) {
-        const x = (j + 0.5) * 2.68 * k;
-        K.ring(ship, cyan, x, -0.47, 2.85, 1.07, 1.07, 0.16, PI / 2);
-        K.box(ship, yellow, x, 1.2, 4.62, 1.85, 0.47, 0.1, 0, 0, k * 0.37);
-        K.box(ship, cyan, x, 7.7, 4.62, 1.7, 0.2, 0.1);
-        K.box(ship, cream, k * 10.8, -0.47, -1.4 - j * 2.7, 0.24, 0.04, 1.7);
+    for (let i = 0; i < 20; i++) for (let j = 0; j < 2; j++)
+      K.box(line, (i + j) % 2 ? cream : ink, (i - 9.5) * 1.1, 0.035, -0.5 - j, 1.1, 0.07, 1);
+    this.finish(line, 0);
+  }
+
+  // Circuits share one arch with a per-camera message. The three flight
+  // lines are fixed to their own altitude, with only the last on the deck.
+  lapBoard(g, deck = false) {
+    this.boards = Array.from({ length: this.race.laps }, (_, i) => {
+      const finish = i === this.race.laps - 1, last = i === this.race.laps - 2;
+      const flyby = deck && !finish;
+      const width = flyby ? 44 : deck ? 11 : 23, height = flyby ? 4.2 : deck ? 1.72 : 2.36;
+      const columns = Math.round(width * 2 / height), w = columns * 64;
+      const label = finish ? 'FINISH' : last ? 'FINAL LAP' : 'LAP ' + (i + 2);
+      const material = paint(w, 128, (c) => {
+        c.fillStyle = ink;
+        c.fillRect(0, 0, w, 128);
+        c.fillStyle = cream;
+        for (let j = 0; j < columns; j++) c.fillRect(64 * j, (j % 2) * 64, 64, 64);
+        c.font = '83px "Bowlby One", sans-serif';
+        const size = c.measureText(label).width + 72;
+        c.fillStyle = ink;
+        c.fillRect((w - size) / 2 - 8, 0, size + 16, 128);
+        c.fillStyle = finish ? '#ffbd24' : last ? '#cb273d' : '#096e86';
+        c.fillRect((w - size) / 2, 0, size, 128);
+        c.fillStyle = finish ? ink : cream;
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.fillText(label, w / 2, 68);
+      }, { unlit: true });
+      const panel = new T.Mesh(new T.PlaneGeometry(width, height), material);
+      panel.name = label;
+      panel.visible = deck || i === 0;
+      if (flyby) {
+        panel.position.copy(this.flybys[i].position).add(v.set(0, 15, -0.4));
+        panel.rotateY(PI);
+        this.scene.add(panel);
+      } else if (deck) {
+        // Use the near edge so the nest and open canopy don't hide the text.
+        panel.position.set(0, 0.04, -5.27);
+        panel.rotation.x = -PI / 2;
+        panel.rotateZ(PI);
+        g.add(panel);
+      } else {
+        panel.position.set(0, 10.575, -0.24).applyQuaternion(g.quaternion).add(g.position);
+        panel.quaternion.copy(g.quaternion);
+        panel.rotateY(PI);
+        this.scene.add(panel);
       }
-    }
-    this.finish(ship, 0);
+      return panel;
+    });
   }
 
   finish(g, y) {
+    this.lapBoard(g);
     const K = this.k;
     for (const k of sides) {
       const x = (this.id === 'multibawk' ? 12.55 : 11.5) * k;
@@ -404,9 +461,9 @@ export class PlatinumWorld {
       K.bulb(sea, i % 3 ? '#81f6f5' : '#0393bf', (r() - 0.5) * 1350, 0.01, (r() - 0.5) * 1350, 1 + r() * 12, 0.1, 0.5 + r() * 1.6);
     for (let j = 0; j < 32; j++) {
       const a = j * 2.4,
-        distance = 90 + r() * 830,
+        distance = 330 + r() * 620,
         size = 13 + r() * 63;
-      const island = group(sea, Math.cos(a) * distance, 0, Math.sin(a) * distance, a);
+      const island = group(sea, PEAK + Math.cos(a) * distance, 0, Math.sin(a) * distance, a);
       K.ball(island, '#51e6da', 0, 0, 0, size * 1.54, 0.32, size);
       K.ball(island, cream, 0, 0, 0, size, 4, size * 0.7);
       K.ball(island, '#74c968', 0, 2, 0, size * 0.84, 5, size * 0.58);
@@ -420,77 +477,136 @@ export class PlatinumWorld {
         }
       }
     }
-    // Stack the limestone pillars from the sea bed to the flight line.
-    // Their long axes stay vertical as the route bends around the headlands.
-    for (let s = 5; s < 1000; s += 22) {
-      const bridge = [93, 357, 709, 885].includes(s);
-      for (const k of sides) {
-        const open = (s > 154 && s < 305) || (s > 454 && s < 652) || s > 900;
-        if (!bridge && (open ? k === 1 || r() < 0.48 : r() < 0.15)) continue;
-        const channel = place(g, this.id, s, k * (bridge ? 45 : 47 + r() * 34), 0);
-        channel.quaternion.identity();
-        const floor = -L - channel.position.y - 4;
-        const top = bridge ? 29 + r() * 18 : -40 + r() * 71;
-        const mid = (floor + top) / 2,
-          width = 14 + r() * 7;
-        K.tube(channel, '#426177', 0, mid, 0, width, top - floor, width * 1.22);
-        for (let n = 0; n < 7; n++) {
-          const a = (n * TAU) / 7 + (k < 0 ? PI : 0),
-            h = top - r() * 36;
-          const x = width * Math.cos(a),
-            z = width * Math.sin(a);
-          const stream = n === 0 && (s % 66 === 5 || bridge);
-          if (stream) continue;
-          K.rock(channel, n % 2 ? '#687d86' : '#789391', x, (h + floor) / 2, z, 7, (h - floor) * 0.5, 8);
-          K.rock(channel, '#537779', x, h - 14, z, 7.5, 9, 7.5);
-          K.ball(channel, '#339065', x, h - 9, z, 6, 2.4, 6);
-        }
-        if (s % 66 === 5 || bridge) {
-          const x = k * (width + 0.32);
-          K.box(channel, '#65d6ef', x, mid, 0, 3, top - floor, 6);
-          for (let j = -1; j <= 1; j++) K.box(channel, '#d2ffff', x + k * 1.55, mid, 2 * j, 0.2, top - floor, 0.44);
-          K.ball(channel, '#b5fdff', x, top, 0, 2, 1.45, 3);
-          for (let j = 0; j < 8; j++) K.ball(channel, '#bffcff', x + k * (j % 3), floor + 2, j - 4, 1.6, 2, 1.3);
-        }
-        K.ball(channel, '#319469', 0, top, 0, width * 1.05, 5, width * 1.21);
-        for (let j = 0; j < 9; j++) {
-          const x = (r() - 0.5) * width * 1.38,
-            z = (r() - 0.5) * width * 1.38;
-          K.ball(channel, j % 2 ? '#67c766' : '#3cac59', x, top + 4, z, 4, 3 + r() * 5, 4);
+    // A single continuous mountainside with snow at the summit, a forest
+    // belt and exposed lower cliffs. Keep the outer ridges inside the flight lane.
+    const peak = group(g, PEAK, -L, 0);
+    const layers = [
+      [-8, 138, '#396b76'], [160, 130, '#507989'], [270, 135, '#709785'],
+      [320, 124, '#48a666'], [390, 119, '#367c69'], [490, 117, '#70859a'],
+      [566, 119, '#90aacc'], [625, 103, '#c3e8fa'], [666, 82, '#eff8ff'],
+      [714, 41, '#e0f0ff'], [745, 22, '#f5fcff'], [760, 0, '#ffffff'],
+    ];
+    const vertices = [], colors = [], ridge = [];
+    const facets = 48;
+    for (let i = 0; i < facets; i++) {
+      const a = TAU * i / facets;
+      const fold = 9 * Math.cos(a * 7) + 6 * Math.sin(a * 11);
+      ridge.push(layers.map(([height, width]) => {
+        const rad = width ? width + fold - r() * 7 : 0;
+        const lean = smooth(620, 760, height);
+        return [PEAK - rad * Math.cos(a) - 26 * lean,
+          (width ? height + r() * (37 + 20 * lean) - 22 : height) - L, rad * Math.sin(a) + lean * 17];
+      }));
+    }
+    for (let i = 0; i < facets; i++) {
+      const left = ridge[i], right = ridge[(i + 1) % facets];
+      for (let j = 1; j < layers.length; j++) {
+        const color = new T.Color(layers[j][2]).multiplyScalar(0.84 + 0.23 * r());
+        vertices.push(...left[j - 1], ...right[j - 1], ...right[j]);
+        if (j < layers.length - 1) vertices.push(...left[j - 1], ...right[j], ...left[j]);
+        while (colors.length < vertices.length) colors.push(color.r, color.g, color.b);
+      }
+    }
+    const cliff = new T.BufferGeometry();
+    cliff.setAttribute('position', new T.Float32BufferAttribute(vertices, 3));
+    cliff.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+    cliff.computeVertexNormals();
+    this.scene.add(new T.Mesh(cliff, new T.MeshStandardMaterial({ vertexColors: true, flatShading: true })));
+    // Crags and snow shelves meet the central massif. The long falls begin
+    // at a spring on a shelf and run all the way down to sea level.
+    for (let i = 0; i < 44; i++) {
+      const a = TAU * i / 44;
+      const ledge = group(peak, -117 * Math.cos(a), 0, 117 * Math.sin(a), a);
+      const snow = i % 3 === 0;
+      const height = snow ? 535 + r() * 103 : 275 + r() * 200;
+      const width = 19 + 8 * r();
+      K.tube(ledge, snow ? '#627b9b' : '#53797c', 0, height / 2 - 3, 0, width, height + 6, 18);
+      for (let y = 95; y < height - 33; y += 54) {
+        const face = y > 500 ? '#a1bed6' : y > 330 ? '#477974' : '#687d92';
+        K.rock(ledge, face, -9, y, 0, 21 + r() * 4, 43 + r() * 12, 18 + r() * 8, 0, r() * 0.4);
+        if (r() > 0.53) {
+          K.rock(ledge, y > 500 ? '#ddf5ff' : '#5aa36a', -14, y + 12, 0, 21, 6, 17);
+          for (const k of sides) K.rock(ledge, face, -19, y - 4, k * 6, 13, 18, 9);
         }
       }
-      if (bridge) {
-        const arch = place(g, this.id, s, 0, 19);
-        arch.quaternion.setFromAxisAngle(v.set(0, 1, 0), Math.atan(0.62 * Math.sin(forward(s) / 77)));
-        K.box(arch, '#607680', 0, 9, 0, 94, 7, 12);
-        for (let j = -6; j <= 6; j++) {
-          K.rock(arch, j % 2 ? '#729780' : '#8d9c8b', j * 6, 5, 0, 6, 6 + r() * 3, 7);
-          K.ball(arch, '#53bc61', j * 6, 14, 0, 7, 4, 7);
-          K.tube(arch, '#2c885b', j * 6, 0, 0, 0.16, 3 + r() * 6);
+      K.rock(ledge, snow ? '#96afc9' : '#759693', 0, height - 22, 0, width + 4, 42, 24);
+      K.ball(ledge, snow ? '#e1f5ff' : '#5eb867', 0, height + 6, 0, width + 1, 12, 20);
+      if (snow) {
+        K.rock(ledge, '#a5bfd7', 9, height + 12, 0, 21, 34, 19, 0, a, -0.25);
+        K.rock(ledge, '#ecf9ff', 10, height + 29, 0, 18, 19, 15, 0, a, -0.25);
+      } else {
+        for (let j = 0; j < 7; j++) {
+          const x = r() * 24 - 12, z = r() * 20 - 10, h = 9 + r() * 14;
+          K.tube(ledge, '#604944', x, height + 15, z, 0.78, 12);
+          K.cone(ledge, '#166656', x, height + 17 + h / 2, z, 5.4, h);
+          K.cone(ledge, '#2c9875', x, height + 21 + h / 2, z, 4.1, h);
+        }
+      }
+      if (i % 9 === 3) {
+        K.ball(ledge, '#6fdaed', -22, height + 11, 0, 17, 4, 7);
+        for (let j = -3; j <= 3; j++) {
+          K.box(ledge, j % 2 ? '#6bd2ee' : '#baf4ff', -37, height / 2 + 2, j * 1.6, 2.2, height + 18, 1.68);
+          K.ball(ledge, '#c1ffff', -37 + r() * 3, 1, j * 2, 5, 3 + r() * 4, 5);
         }
       }
     }
-    for (let i = 0; i < 178; i++) {
-      const s = r() * 1050;
-      const cloud = place(g, this.id, s, (i % 2 ? 1 : -1) * (85 + 310 * r()), r() * 215 - 100);
-      cloud.quaternion.identity();
-      const size = 9 + 22 * r();
-      for (let j = 0; j < 6; j++)
-        K.ball(
-          cloud,
-          i % 4 ? '#ffffff' : '#d4e8ff',
-          (r() - 0.5) * size * 1.5,
-          (r() - 0.5) * size * 0.5,
-          (r() - 0.5) * size,
-          size,
-          0.59 * size,
-          size,
-        );
+    // Stone bridges cross the route at different elevations. Subsequent
+    // passes fly below them, making the descent visible from above and below.
+    for (const s of [242, 785, 1710, 2230, 2824, 3260]) {
+      const a = mountainAngle(s), height = altitude(s) + 31;
+      const pass = group(peak, 0, 0, 0, a);
+      K.tube(pass, '#547180', -240, height / 2 - 4, 0, 17, height + 8, 22);
+      // Buttress both ends of the bridge with staggered rock shelves.
+      for (let y = 0; y < height; y += 39) {
+        const x = -244 + 4 * Math.sin(y * 0.03 + a);
+        const width = 22 + r() * 4;
+        const color = y > 510 ? '#93a9c9' : y > 330 ? '#638a92' : '#637a8e';
+        K.rock(pass, color, x, y, 0, width, 38, 27, 0.12, 0, 0.08);
+        K.rock(pass, '#567280', x - 15, y - 5, 16, 20, 54, 23);
+        if (y < height - 45) {
+          K.rock(pass, y > 510 ? '#e5f8ff' : '#58a764', x - 2, y + 14, -9, width, 7, 27);
+          for (let j = 0; j < 5; j++)
+            K.cone(pass, y > 510 ? '#bad8f7' : '#26795c', x - 14 + j * 6, y + 23, -27, 4, 12 + r() * 11);
+        }
+      }
+      K.rock(pass, '#819296', -240, height - 3, 0, 21, 21, 24);
+      K.ball(pass, height > 530 ? cream : '#46a964', -240, height + 10, 0, 22, 8, 26);
+      K.box(pass, '#557083', -173, height, 0, 154, 8, 15);
+      for (const x of [-129, -237]) K.rock(pass, '#7f949c', x, height - 13, 0, 24, 36, 18);
+      for (let j = 0; j < 15; j++) {
+        const x = -119 - j * 9;
+        K.rock(pass, j % 2 ? '#718a94' : '#8ba0a2', x, height - 1, 0, 9, 7 + r() * 4, 10);
+        K.ball(pass, height > 530 ? '#def2fe' : '#52ae71', x, height + 5, 0, 8, 4, 9);
+      }
     }
-    for (let i = 0; i < 850; i++) {
+    for (let i = 0; i < 96; i++) {
+      const a = i * 2.4, d = 335 + r() * 342;
+      const cloud = group(peak, Math.cos(a) * d, 130 + r() * 490, Math.sin(a) * d);
+      const size = 13 + r() * 32;
+      for (let j = 0; j < 6; j++) K.ball(cloud, i % 4 ? '#ffffff' : '#d4e8ff',
+        (r() - 0.5) * size * 1.5, (r() - 0.5) * size * 0.5, (r() - 0.5) * size, size, 0.59 * size, size);
+    }
+    // The two fly-through banners hang between pairs of festival balloons.
+    this.flybys = [DROP, 2 * DROP].map((s, i) => {
+      const gate = place(g, this.id, s);
+      gate.quaternion.identity();
+      K.box(gate, ink, 0, 15, 0, 45, 4.6, 0.68);
+      for (const side of sides) {
+        const x = side * 22;
+        K.tube(gate, gold, x, -3, 0, 0.36, 2.6, 0.36, 0, 0, PI / 2);
+        K.ball(gate, i ? '#ff5845' : '#21bcca', x, 31, 0, 7.2, 9.7, 7.2);
+        K.tube(gate, cream, x, 31, 0, 7.29, 2.1);
+        K.tube(gate, gold, x, 23, 0, 4.4, 0.88);
+        for (const k of sides) K.pole(gate, ink, [x, 16, 0], [x + 3 * k, 23, 0], 0.14);
+        K.box(gate, i ? '#fc4945' : '#1faac3', x, 5, 0, 2.1, 16, 0.2);
+        for (let j = 0; j < 4; j++) K.box(gate, cream, x, j * 3, -0.12, 2.12, 0.9, 0.08);
+      }
+      return gate;
+    });
+    for (let i = 0; i < 1700; i++) {
       const a = i * 2.399,
         d = 16 + r() * 15;
-      const gust = place(g, this.id, r() * (L - 48), d * Math.cos(a), d * Math.sin(a));
+      const gust = place(g, this.id, r() * (FLIGHT - 48), d * Math.cos(a), d * Math.sin(a));
       K.tube(gust, '+#acfcff', 0, 0, 0, 0.022, 2 + r() * 8, 0.022, PI / 2);
     }
     const barge = (this.barge = group(this.scene, 0, -L, 0));
@@ -522,6 +638,7 @@ export class PlatinumWorld {
     K.ring(barge, cream, 0, 0.13, 0, 2.3, 2.3, 1, PI / 2);
     K.tube(barge, cream, 0, 0.14, 0, 1.1, 0.08);
     K.batch(barge, 'nest barge');
+    this.lapBoard(barge, true);
     // Keep the centre of the deck clear for missed landings and rescues.
     this.deckFans = group(barge);
     this.seats = [];
@@ -540,10 +657,11 @@ export class PlatinumWorld {
     const reef = ['#ff5d61', '#ffa82e', '#eb55ba', '#b666ed', '#56d5cd'];
     const deep = new T.Color('#130e45'),
       shallows = this.scene.background.clone();
-    this.streams = [];
-    for (let s = -20; s < 1300; s += 8) {
+    this.reefCurrents();
+    for (let s = 4; s < REEF; s += 8) {
       const a = place(g, this.id, s, 0, 0);
-      const color = s < 440 ? '#5eb8b0' : s < 870 ? '#3e8898' : '#504291';
+      const shore = Math.min(s, REEF - s);
+      const color = shore < 220 ? '#5eb8b0' : shore < 440 ? '#3e8898' : '#504291';
       K.box(a, color, 0, -14.65, 0, 106, 4, 11);
       for (let j = 0; j < 10; j++) {
         const x = r() * 26 - 13,
@@ -585,15 +703,6 @@ export class PlatinumWorld {
           }
         }
       }
-      if ((s + 20) % 32 === 0) {
-        for (const k of sides) {
-          const a = place(this.scene, this.id, s, 0, k * 4.2);
-          const stripe = group(a);
-          for (const j of sides) for (const l of sides) K.box(stripe, cyan, j * 9 + l * 0.64, 0, 0, 1.81, 0.2, 0.43, 0, l * 0.64);
-          K.batch(stripe, 'tide arrows');
-          this.streams.push({ a, stripe, k });
-        }
-      }
     }
     for (let i = 0; i < 19; i++) {
       const school = place(this.scene, this.id, 22 + i * 67, i % 2 ? -10 : 10, i % 3 ? 4 : -4);
@@ -633,22 +742,86 @@ export class PlatinumWorld {
       K.ball(a, '+#86f5ff', 0, 0, 0, r() * 0.09 + 0.03);
     }
     const goal = (this.egg = place(g, this.id, this.track.len, 0, 0));
-    // Leave room for the swimmers to clear the line in front of the yolk.
-    K.ball(goal, '#ffdf97', 0, 0, 32, 29, 36, 23);
-    K.ball(goal, '#fc7821', 0, 0, 13, 16, 16, 6);
-    K.ring(goal, yellow, 0, 0, 6.8, 14, 14, 8);
+    // The golden arch is open all the way back into the shallows.
+    K.ring(goal, gold, 0, 0, 1.4, 15.2, 16.2, 3);
+    K.ball(goal, '#ffdf97', 0, 16.5, 1.4, 3.6, 4.5, 2);
+    K.ball(goal, yellow, 0, 16.5, -0.35, 2.1, 2.1, 0.7);
     for (let j = 0; j < 24; j++) {
       const angle = (j * TAU) / 24;
-      K.ball(goal, j % 2 ? cyan : cream, 14 * Math.cos(angle), 14 * Math.sin(angle), 6.3, 0.52);
+      K.ball(goal, j % 2 ? cyan : cream, 15.2 * Math.cos(angle), 16.2 * Math.sin(angle), 0.94, 0.52);
     }
     this.finish(goal, 0);
-    this.live.push((t) => {
-      for (const { stripe, k } of this.streams) stripe.rotation.y = ((1 - clamp(tide(t) * k * 5, -1, 1)) * PI) / 2;
-    });
     this.depthTint = (s) => {
-      this.scene.background.copy(shallows).lerp(deep, smooth(385, 1050, s));
+      this.scene.background.copy(shallows).lerp(deep, smooth(100, 580, Math.min(s, REEF - s)));
       this.scene.fog.color.copy(this.scene.background);
     };
+  }
+
+  reefCurrents() {
+    // One mesh for both depths along both banks. Leave the swimming line clear.
+    const positions = [], uv = [], indices = [];
+    const point = new T.Vector3(), rot = new T.Quaternion();
+    for (const side of sides) for (const layer of sides) {
+      for (let s = 0; s <= REEF; s += 4) {
+        for (const edge of sides) {
+          // Angle each band toward swimmers arriving from the opposite depth.
+          frameAt('reef', s, side * (9.4 - layer * edge * 0.85), layer * 4.3 + edge * 2.25, point, rot);
+          positions.push(point.x, point.y, point.z);
+          uv.push(s, layer * 2 + edge);
+        }
+        if (s > 0) {
+          const i = positions.length / 3 - 4;
+          indices.push(i, i + 1, i + 2, i + 1, i + 3, i + 2);
+        }
+      }
+    }
+    const geometry = new T.BufferGeometry();
+    geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+    geometry.setIndex(indices);
+    const flow = { value: 1 }, drift = { value: 0 };
+    const material = new T.ShaderMaterial({
+      transparent: true, depthWrite: false, side: T.DoubleSide, forceSinglePass: true,
+      uniforms: { flow, drift },
+      vertexShader: `
+        varying vec2 coord;
+        varying float depth;
+        void main() {
+          coord = uv;
+          vec4 eye = modelViewMatrix * vec4(position, 1.);
+          depth = -eye.z;
+          gl_Position = projectionMatrix * eye;
+        }`,
+      fragmentShader: `
+        varying vec2 coord;
+        varying float depth;
+        uniform float flow, drift;
+        void main() {
+          float layer = sign(coord.y);
+          float activeFlow = smoothstep(0., .45, layer * flow);
+          float s = coord.x - layer * drift;
+          // Both ripples and chevrons repeat every 20 metres, including at the lap seam.
+          float phase = s * .31415927;
+          float y = coord.y - layer * 2. + .085 * sin(phase) + .05 * sin(2. * phase);
+          float strength = 1. - smoothstep(.2, .95, abs(y));
+          float lines = pow(.5 + .5 * sin(20. * y + .7 * sin(phase + y)), 8.);
+          float foam = lines * (.55 + .45 * sin(phase * 3. + 12. * y));
+          float x = mod(s + 2.8 * abs(y) + 10., 20.) - 10.;
+          float arrows = (1. - smoothstep(.38, .62, abs(abs(x) - 1.05))) * (1. - smoothstep(.52, .65, abs(y)));
+          float fade = smoothstep(2., 8., depth) * (1. - smoothstep(44., 104., depth));
+          vec3 water = mix(vec3(.16, .37, .77), vec3(.01, .96, .77), activeFlow);
+          vec3 light = mix(water, vec3(.82, 1., .98), activeFlow * max(.6 * foam, arrows));
+          float alpha = strength * (.045 + .3 * activeFlow + (.14 + .5 * activeFlow) * foam);
+          gl_FragColor = vec4(light, fade * max(alpha, .96 * activeFlow * arrows));
+        }`,
+    });
+    const mesh = new T.Mesh(geometry, material);
+    mesh.name = 'Tidal currents';
+    this.scene.add(mesh);
+    this.live.push(t => {
+      flow.value = tide(t);
+      drift.value = 18 * tideOffset(t);
+    });
   }
 
   multibawk() {

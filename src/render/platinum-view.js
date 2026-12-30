@@ -4,10 +4,10 @@ import { spectators } from './crowd.js';
 import { Character } from './character.js';
 import { Particles } from './particles.js';
 export { PlatinumWorld } from './platinum-world.js';
-import { frameAt } from './platinum-world.js';
+import { frameAt, orbitEye } from './platinum-world.js';
 import { outfit } from './platinum-suits.js';
 import { smooth } from '../race/path.js';
-import { BUMPERS, KICKERS, paddleLine, circuit, nest } from '../tracks/platinum.js';
+import { BUMPERS, CHUTE, FLIGHT, PEAK, DROP, diveStart, KICKERS, paddleLine, circuit, nest } from '../tracks/platinum.js';
 
 const PI = Math.PI,
   vec = new T.Vector3(),
@@ -34,7 +34,7 @@ function pose(root, id, s, d, h, heading, chute = false) {
     if (id === 'fall' && chute) root.quaternion.identity();
     root.rotateY(heading);
     if (id === 'reef') root.rotateX(0.86);
-    if (id === 'fall' && !chute) root.rotateX(1.18 - 0.39 * smooth(970, 1135, s));
+    if (id === 'fall' && !chute) root.rotateX(1.18 - 0.39 * smooth(diveStart, FLIGHT - CHUTE, s));
   }
 }
 
@@ -79,13 +79,13 @@ class Camera {
         setCamera(cam, [0, -3.6 - 5 * settle, -8 - 4 * settle], [0, 0, 0], 71);
         return;
       }
-      const final = smooth(140, 10, r.track.len - r.s);
+      const final = smooth(140, 10, FLIGHT - r.total);
       const lift = r.chute && !landed ? 4.5 : 0;
-      const dive = smooth(955, 1135, r.s);
+      const dive = smooth(diveStart - 30, FLIGHT - CHUTE, r.total);
       setCamera(
         cam,
         [shake - r.x * 0.17, 2.25 - 5.85 * dive - lift, -rear * (8 + lift)],
-        [-r.dx * 0.13 * (1 - dive), 1.2 * (1 - dive), (12 - 11 * dive) * rear],
+        [(1.65 - r.dx * 0.13) * (1 - dive), 1.2 * (1 - dive), (12 - 11 * dive) * rear],
         68 + this.boost * 6 + final * 3,
       );
       cam.rotateZ(-r.dx * 0.006 * (1 - dive));
@@ -95,9 +95,10 @@ class Camera {
       frameAt(id, r.track.len, r.d * (1 - settle), r.y * (1 - settle), anchor, basis);
       setCamera(cam, [0, 2 + settle, -8 - 6 * settle], [0, 1, 3], 68);
     } else if (id === 'reef') {
-      setCamera(cam, [r.d * 0.27 + shake, 2 - r.y * 0.17, -8 * rear], [0, 1.8, 9 * rear], 68 + this.boost * 7);
+      // Look slightly back toward midwater so the next current stays in view.
+      setCamera(cam, [r.d * 0.27 + shake, 2 + r.y * 0.11, -8 * rear], [0, 1.8 - r.y * 0.25, 9 * rear], 68 + this.boost * 7);
     } else {
-      setCamera(cam, [r.d * 0.14 + shake, 3.1, -7 * rear], [0, 0.7, 9 * rear], 65 + this.boost * 8);
+      setCamera(cam, [r.d * 0.14 + shake, orbitEye.height, -orbitEye.back * rear], [0, -0.5, 10.5 * rear], 62 + this.boost * 8);
     }
   }
 }
@@ -206,7 +207,7 @@ export class PlatinumView {
     const { id, race } = this;
     if (this.updateFans) {
       const { cheer } = this.world;
-      const landing = id === 'fall' && this.humans.some((r) => r.s > r.track.len - 55);
+      const landing = id === 'fall' && this.humans.some((r) => r.total > FLIGHT - 55);
       cheer.value += ((landing || race.order.length ? 0.87 : 0.45) - cheer.value) * dt;
     }
     for (const b of this.birds) {
@@ -225,7 +226,7 @@ export class PlatinumView {
         } else {
           d += ((slot - (race.racers.length - 1) / 2) * 2.68 - d) * t;
           z += 2.8 * t;
-          y += ((id === 'orbit' ? -0.5 : id === 'reef' ? 0.35 * Math.sin(this.t * 2 + slot) : 0) - y) * t;
+          y += ((id === 'reef' ? 0.35 * Math.sin(this.t * 2 + slot) : 0) - y) * t;
           if (id === 'orbit') heading += (PI - heading) * t;
         }
       }
@@ -350,11 +351,12 @@ export class PlatinumView {
   // Bumper states, the landing guide and pickups belong to the active player.
   prepare(cam, r) {
     const w = this.world;
+    if (this.id !== 'fall') w.boards.forEach((panel, i) => { panel.visible = i === r.lap - 1; });
     w.depthTint?.(r.s);
 
     // Don't let a missed gate, pickup or balloon sweep through the chase camera.
     const rear = this.cams.find((c) => c.cam === cam)?.rear;
-    const ahead = (o) => (this.race.platinum.pin ? circuit.delta(o.s, r.s) : o.s - r.z) * (rear ? -1 : 1) > -0.5;
+    const ahead = (o) => this.race.platinum.delta(o.s, r.z) * (rear ? -1 : 1) > -0.5;
     for (const { g, o } of w.frames) g.visible = ahead(o);
     for (const { g, o } of w.actors) g.visible = ahead(o);
     for (const { g, o } of w.pickups) g.visible = ahead(o) && !(o.ready[r.i] > this.race.time);
@@ -368,7 +370,7 @@ export class PlatinumView {
       });
     }
     if (this.landing) {
-      this.landing.visible = r.track.len - r.s < 145 && !r.done && !r.recovery;
+      this.landing.visible = FLIGHT - r.total < 145 && !r.done && !r.recovery;
       this.landing.position.set(r.x, -r.track.len + 0.6, 0);
       this.landing.material.color.set(Math.abs(r.d - nest(this.race.time)) < 3.4 ? '#5dff83' : '#ff5348');
     }
@@ -380,7 +382,7 @@ export class PlatinumView {
       b.setLod(dist < (n > 1 ? 14 : 22));
       b.root.visible = dist < 195 && dist > 2.4;
       if (active && b.r !== active.r) {
-        if (dist < 6.3 || (!b.r.done && b.r.z < active.r.z - 1.3 && !active.rear)) b.root.visible = false;
+        if (dist < 6.3 || (!b.r.done && this.race.platinum.delta(b.r.z, active.r.z) < -1.3 && !active.rear)) b.root.visible = false;
       }
       b.glow.visible = !!active && b.root.visible && !b.r.done && !!(b.r.golden || b.r.shell || b.r.moveT);
       b.spot.visible = !!active && b.root.visible && !b.r.done && ((b.r.grounded && this.id === 'orbit') || this.race.platinum.pin);
@@ -393,8 +395,14 @@ export class PlatinumView {
       a = smooth(3.3, 6.4, t);
     frameAt(this.id, r.z, r.d, 0, anchor, basis);
     if (t < 3.3) setCamera(cam, [-2.1 + 4.2 * u, 1.75, 4.15 + u], [0, 0.66, 0], 40);
-    else {
-      const start = { orbit: 83, fall: 185, reef: 406, multibawk: 250 }[this.id];
+    else if (this.id === 'fall') {
+      const turn = a * 0.83 - 0.5;
+      cam.position.set(PEAK - 505 * Math.cos(turn), 735 - DROP - 115 * a, 505 * Math.sin(turn));
+      cam.up.set(0, 1, 0);
+      cam.lookAt(PEAK - 18, 495 - DROP, 0);
+      cam.fov = 66;
+    } else {
+      const start = { orbit: 83, reef: 406, multibawk: 250 }[this.id];
       frameAt(this.id, start + a * 46, 0, 0, anchor, basis);
       setCamera(cam, [10 - 16 * a, 7, -12], [0, 0, 11], 60);
     }

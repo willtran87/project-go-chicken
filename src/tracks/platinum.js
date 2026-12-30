@@ -6,6 +6,9 @@ export const ARC = 180,
   LEG = ARC + GAP;
 export const CHUTE = 115,
   DROP = 1250,
+  FLIGHT = 3 * DROP,
+  PEAK = 184,
+  REEF = 1240,
   EDGE = 11,
   CIRCUIT = 1150;
 export const BUMPERS = [
@@ -43,27 +46,40 @@ const road = controls.map(([x, y, z]) => [x * scale, y * scale, z * scale, { w: 
 export const circuit = new Path(road, true);
 const camber = circuit.blur(circuit.k, 13);
 export const bend = (s) => clamp(-circuit.val(camber, s) * 9, -0.28, 0.28);
-// A shallow canyon flight followed by a circular pull-over into the final drop.
-const pitch = 0.28,
+// Three descending turns around the same summit. The last flight rolls
+// into a vertical approach, with the deck directly under the lap arches.
+const pitch = 0.118,
   radius = 100;
-export const diveStart = DROP - CHUTE - (Math.PI / 2 - pitch) * radius;
+export const diveStart = FLIGHT - CHUTE - (Math.PI / 2 - pitch) * radius;
 export const incline = (s) => Math.max(pitch, Math.min(Math.PI / 2, pitch + (s - diveStart) / radius));
 export const altitude = (s) =>
   s < diveStart
     ? CHUTE + radius * Math.cos(pitch) + (diveStart - s) * Math.sin(pitch)
-    : s < DROP - CHUTE
+    : s < FLIGHT - CHUTE
       ? CHUTE + radius * Math.cos(incline(s))
-      : DROP - s;
+      : FLIGHT - s;
 export const forward = (s) => radius * (Math.sin(incline(s)) - 1) + Math.min(s - diveStart, 0) * Math.cos(pitch);
+// Recover the horizontal distance lost in the dive gradually on lap three.
+// Match both position and tangent at each crossing.
+const circumference = DROP * Math.cos(pitch);
+const correction = circumference + forward(2 * DROP);
+export function mountainAngle(s) {
+  const t = clamp((s - 2 * DROP) / (diveStart - 2 * DROP), 0, 1);
+  return 2 * Math.PI * (forward(s) - correction * (1 - t * t * (3 - 2 * t))) / circumference;
+}
 export const nest = (time) => 7 * Math.sin(time * 0.74);
 export const gust = (s) => (s < 305 || s > 1000 ? 0 : Math.sin(((s - 305) * Math.PI) / 139) * 4.4);
-export const tide = (time) => Math.cos((time * Math.PI) / 5);
+const tideRate = Math.PI / 5;
+export const tide = (time) => Math.cos(time * tideRate);
+// Integral of the tide, so drifting foam slows to a stop before it reverses.
+export const tideOffset = (time) => Math.sin(time * tideRate) / tideRate;
+const laps = 3;
 export const courses = [
   [
     'orbit',
     'One Small Flap',
     'Moon hopping',
-    'Slingshot across three moons',
+    'Cross all three moons on every lap',
     'Hop on the striped launch pad. Tap again in space to fire your jets. Fly through the high pink ring to recharge your jets!',
     LEG * 3,
     'forest',
@@ -73,8 +89,8 @@ export const courses = [
     'fall',
     'Free-Range Fall',
     'Wingsuit',
-    'Bank through the cliffs, then land on the barge',
-    'Hold Hop to lift. Release to dive for speed. Bank through the canyon, then tap Hop below 115 m to open your chute.',
+    'Circle the mountain twice, then land on lap three',
+    'Hold Hop to lift. Release to dive for speed. Fly through both lap gates, then tap Hop below 115 m on your final descent.',
     DROP,
     'farm',
     3,
@@ -83,17 +99,17 @@ export const courses = [
     'reef',
     'Clucklantis',
     'Deep dive',
-    'Ride the tide to the sunken egg',
-    'Hold Hop to dive, release to rise. Swim with the glowing arrows. The fish turn before the current does!',
-    1240,
+    'Dive through the ruins and climb back to the golden arch',
+    'Follow the turquoise current for speed. Hold Hop to dive, release to rise. The fish turn just before the tide changes!',
+    REEF,
     'forest',
     4,
   ],
   [
     'multibawk',
     'Multibawk!',
-    'Pinball circuit · 2 laps',
-    'Race two laps through the neon hills',
+    'Pinball circuit',
+    'Race three laps through the neon hills',
     'Run inside your ball. Bounce off bumpers and let the paddles fling you forward. Tap Hop on the stripes for a power launch!',
     CIRCUIT,
     'stadium',
@@ -102,14 +118,14 @@ export const courses = [
 ].map(([id, name, format, tag, tip, length, music, difficulty]) => ({
   id,
   name,
-  format,
+  format: format + ' · ' + laps + ' laps',
   tag,
   tip,
   music,
   difficulty,
   platinum: true,
-  recordId: { fall: 'fall.wingsuit', multibawk: 'multibawk.circuit' }[id],
-  laps: id === 'multibawk' ? 2 : 1,
+  recordId: ({ orbit: 'orbit.loop', fall: 'fall.mountain', reef: 'reef.loop' }[id] ?? id) + '.' + laps + 'laps',
+  laps,
   circuit: id === 'multibawk',
   main: id === 'multibawk' ? road : [
     [0, 0, 0],
@@ -140,16 +156,17 @@ export function layoutFor(id) {
       gate(a + 303, sign * 3, 1.5, 4.2);
       if (i) hazard('rock', a + 266, 1, 1.8, 2.1, 4);
     }
-  if (id === 'fall')
-    for (let i = 0; i < 6; i++) {
-      const a = 40 + i * 176,
+  if (id === 'fall') {
+    for (let i = 0; i < 20; i++) {
+      const a = 40 + Math.floor(i / 7) * DROP + (i % 7) * 176,
         sign = i % 2 ? 1 : -1;
-      const lift = i < 5 ? 4.2 : 0;
+      const lift = i < 19 ? 4.2 : 0;
       gate(a + 23, sign * 6, lift, 5.1);
       row(a + 40, sign * 6, lift);
-      hazard(i === 2 || i === 3 ? 'storm' : 'balloon', a + 84, sign * 2.5, 1, 3.6, 2);
+      hazard(i % 7 === 2 || i % 7 === 3 ? 'storm' : 'balloon', a + 84, sign * 2.5, 1, 3.6, 2);
       gate(a + 128, -sign * 7, -lift, 5);
     }
+  }
   if (id === 'reef')
     for (let i = 0; i < 9; i++) {
       const a = i * 132,

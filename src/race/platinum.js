@@ -5,6 +5,7 @@ import {
   ARC,
   LEG,
   CHUTE,
+  FLIGHT,
   BUMPERS,
   KICKERS,
   ARM_ZONE,
@@ -54,27 +55,31 @@ export class Platinum {
 
   describe(r) {
     const time = this.race.time;
+    const s = this.id === 'fall' ? r.total : r.s;
     const info = {
       hint: this.hint(r),
+      laps: this.race.laps,
+      splits: r.laps,
+      toLine: Math.max(0, r.track.len - r.s),
+      left: Math.max(0, this.race.laps * r.track.len - r.total),
       coordinates: 'd right, h up, s forward',
       d: r.d,
       h: r.y,
-      s: r.z,
+      s,
       boost: r.boostT,
       item: r.item,
       state: r.state,
     };
-    if (this.pin) return { ...info, bumpers: BUMPERS, lit: r.lit, launches: KICKERS, armed: r.armed, left: this.race.laps * r.track.len - r.total };
+    if (this.pin) return { ...info, bumpers: BUMPERS, lit: r.lit, launches: KICKERS, armed: r.armed };
     return {
       ...info,
-      left: this.race.track.len - r.s,
       chute: r.chute,
       jet: r.jet,
       tide: r.current,
-      nest: this.id === 'fall' ? nest(time) : undefined,
-      gates: this.gates.filter((g) => g.s > r.s).slice(0, 2),
-      threats: this.obstacles.filter((o) => o.s > r.s && o.s < r.s + 90).map((o) => [o.kind, o.s, obstacleD(o, time), obstacleH(o, time)]),
-      loot: this.loot.filter((o) => o.s > r.s && o.s < r.s + 45).map((o) => [o.kind, o.s, o.d, o.h]),
+      nest: this.id === 'fall' && r.lap === this.race.laps ? nest(time) : undefined,
+      gates: this.gates.filter((g) => g.s > s).slice(0, 2),
+      threats: this.obstacles.filter((o) => o.s > s && o.s < s + 90).map((o) => [o.kind, o.s, obstacleD(o, time), obstacleH(o, time)]),
+      loot: this.loot.filter((o) => o.s > s && o.s < s + 45).map((o) => [o.kind, o.s, o.d, o.h]),
     };
   }
 
@@ -93,14 +98,21 @@ export class Platinum {
       ];
     }
     if (this.id === 'reef') {
+      // Give the player half a second to start crossing to the other depth.
       const high = tide(this.race.time + 0.5) > 0;
+      const turning = high !== (tide(this.race.time - 0.5) > 0);
+      const riding = !turning && r.current > 0.25;
+      const direction = high ? '↑ ' : '↓ ';
+      const depth = high ? 'high' : 'low';
+      const status = (turning ? 'Switching ' : riding ? 'Riding ' : 'Current ') + depth;
+      const action = high ? 'Release Hop' : 'Hold Hop';
       return [
         Math.min(100, Math.max(0, Math.floor((r.s / this.race.track.len) * 100))) + '%',
-        high ? '↑  Release Hop · Ride high' : '↓  Hold Hop · Dive deep',
+        direction + status + ' · ' + action + (riding ? '' : high ? ' to rise' : ' to dive'),
       ];
     }
-    const left = Math.max(0, Math.ceil(this.race.track.len - r.s));
     if (this.id === 'fall') {
+      const left = FLIGHT - r.total;
       if (r.recovery > 0)
         return ['0 m', r.rescue ? 'Lifebuoy inbound!' : r.d > nest(this.race.time) ? '← Run to the nest' : 'Run to the nest →'];
       const wind = gust(r.s);
@@ -115,7 +127,7 @@ export class Platinum {
               : r.flap
                 ? 'Release Hop · Dive'
                 : 'Hold Hop · Lift';
-      return [Math.ceil(Math.max(0, altitude(r.s) + r.y)) + ' m', hint];
+      return [Math.ceil(Math.max(0, altitude(r.total) + r.y)) + ' m', hint];
     }
     const u = r.s % LEG;
     return [
@@ -136,7 +148,7 @@ export class Platinum {
     const R = this.race,
       sk = r.ai.skill,
       t = R.time,
-      s = r.s;
+      s = this.id === 'fall' ? r.total : r.s;
     const error = (1 - sk) * Math.sin(t * 2.4 + r.ai.wobble);
     const c = {
       go: 1,
@@ -166,9 +178,9 @@ export class Platinum {
       const h = next && next.s - s < 28 ? next.h : Math.sign(tide(t + sk * 0.45)) * 4;
       c.hop = r.y + r.vy * 0.15 > h + error * 4;
     } else {
-      if (R.track.len - s < 142) {
-        d = nest(t + Math.min(0.5, (R.track.len - s) / 22)) + error * 4;
-        c.hopP = R.track.len - s < 36 + r.i * 2 + error * 15 && !r.chute;
+      if (FLIGHT - s < 142) {
+        d = nest(t + Math.min(0.5, (FLIGHT - s) / 22)) + error * 4;
+        c.hopP = FLIGHT - s < 36 + r.i * 2 + error * 15 && !r.chute;
       } else c.hop = r.y + r.vy * 0.3 < (next?.h ?? 0) + error * 2;
     }
     c.steer = clamp((d - r.d - r.dx * 0.14) * 0.48, -1, 1);
@@ -200,16 +212,18 @@ export class Platinum {
       if (r.moveT > 0 && r.spec.id === 'scorch') breathe(R, r);
       r.steer = r.busy ? 0 : c.steer || 0;
       this.fly(r, c, dt);
+      // Only s wraps. The flight, race order and ghost use continuous distance.
+      r.total = r.z = (r.lap - 1) * R.track.len + r.s;
       this.collect(r);
       if (r.s >= R.track.len) {
         R.lapCheck(r);
-        if (this.pin && !r.done) {
-          // Wrap only local road position. Keep progress and ghost samples
-          // continuous through the stripe, and reset this player's playfield.
+        if (!r.done) {
           r.s -= R.track.len;
-          r.lit = r.lamps = r.nextPaddle = 0;
-          r.bounce = r.flip = null;
-          r.armed = false;
+          if (this.pin) {
+            r.lit = r.lamps = r.nextPaddle = 0;
+            r.bounce = r.flip = null;
+            r.armed = false;
+          }
         }
       }
     }
@@ -219,9 +233,10 @@ export class Platinum {
 
   fly(r, c, dt) {
     const R = this.race,
-      left = R.track.len - r.s,
       water = this.id === 'reef',
-      sky = this.id === 'fall';
+      sky = this.id === 'fall',
+      offset = sky ? (r.lap - 1) * R.track.len : 0,
+      left = FLIGHT - (offset + r.s);
     const powered = r.boostT > 0 || r.golden > 0;
     const steering = 0.85 + r.spec.turn * 0.055;
     let speed = r.top * R.pace * r.speedMul * (1 + r.kernels * 0.006);
@@ -262,7 +277,7 @@ export class Platinum {
         r.x = -r.d;
         if (r.recovery <= 0) {
           r.recovery = 0;
-          r.s = r.z = r.total = R.track.len;
+          r.s = R.track.len;
           r.x = -(r.d = target);
         }
         return;
@@ -368,7 +383,7 @@ export class Platinum {
     // unless the driver steers in, making the racing line matter.
     const radiusFactor = this.pin ? clamp(1 + r.d * r.path.val(r.path.k, r.s), 0.72, 1.35) : 1;
     r.s += (r.v * dt) / radiusFactor;
-    r.total = r.z = r.s + (r.lap - 1) * R.track.len;
+    const along = offset + r.s;
     r.x = -r.d;
     if (this.pin) {
       this.ricochet(r);
@@ -380,7 +395,7 @@ export class Platinum {
       }
     }
     for (const g of this.gates)
-      if (prev < g.s && r.s >= g.s) {
+      if (prev + offset < g.s && along >= g.s) {
         if (g.high !== undefined && g.high !== !!r.sling) continue;
         if (Math.hypot(r.d - g.d, r.y + (this.id === 'orbit' ? 0.85 : 0) - g.h) <= g.size && !r.busy) {
           r.streak++;
@@ -391,16 +406,16 @@ export class Platinum {
         } else r.streak = 0;
       }
     for (const o of this.obstacles) {
-      if (Math.abs(o.s - r.s) > o.size + 1 || r.busy || r.fluffy) continue;
+      if (Math.abs(o.s - along) > o.size + 1 || r.busy || r.fluffy) continue;
       const d = r.d - obstacleD(o, R.time);
-      if (Math.hypot(o.s - r.s, d, r.y + (sky || water ? 0 : 1) - obstacleH(o, R.time)) < o.size + 0.57) {
+      if (Math.hypot(o.s - along, d, r.y + (sky || water ? 0 : 1) - obstacleH(o, R.time)) < o.size + 0.57) {
         if (r.hit('swat', o, 0.7)) {
           r.kx = -Math.sign(d) * 10;
           r.streak = 0;
         }
       }
     }
-    if (sky && r.s >= R.track.len) {
+    if (sky && along >= FLIGHT) {
       const miss = Math.abs(r.d - nest(R.time));
       if (miss > 3.4 || !r.chute || r.v > 26 || r.opened < 18) {
         const hard = !r.chute || r.v > 26 || r.opened < 18;
@@ -408,7 +423,7 @@ export class Platinum {
         r.rescue = miss > 9;
         r.landingTime = r.recovery;
         r.miss = r.d - nest(R.time);
-        r.total = r.s = r.z = R.track.len - 0.1;
+        r.s = Math.max(prev, R.track.len - 0.1);
         r.grounded = true;
         r.v = 0;
         note(r, miss > 9 ? 'Lifebuoy rescue!' : hard ? 'Hard landing!' : 'Waddle to the nest!');
@@ -419,9 +434,9 @@ export class Platinum {
 
   collect(r) {
     if (r.busy) return;
-    const R = this.race;
+    const R = this.race, s = this.id === 'fall' ? r.total : r.s;
     for (const o of this.loot) {
-      if (o.ready[r.i] > R.time || Math.abs(o.s - r.s) > 2 || Math.hypot(r.d - o.d, r.y - o.h) > 2.4) continue;
+      if (o.ready[r.i] > R.time || Math.abs(o.s - s) > 2 || Math.hypot(r.d - o.d, r.y - o.h) > 2.4) continue;
       o.ready[r.i] = R.time + 5;
       if (o.kind === 'box') {
         if (!r.item && r.roll <= 0) {
@@ -470,13 +485,20 @@ export class Platinum {
     }
   }
 
+  // Neighbours can straddle the stripe. The flight passes over the same
+  // point at different altitudes, so only its full distance is meaningful.
+  delta(a, b) {
+    const d = a - b, length = this.race.track.len;
+    return this.id === 'fall' ? d : d - length * Math.round(d / length);
+  }
+
   contacts() {
     const R = this.race;
     for (const a of R.racers)
       for (const b of R.racers) {
         if (a.i >= b.i || a.done || b.done || a.tiny || b.tiny || a.recovery || b.recovery) continue;
         const dx = a.d - b.d,
-          dz = this.pin ? a.path.delta(a.s, b.s) : a.z - b.z,
+          dz = this.delta(a.z, b.z),
           dist = Math.hypot(dx, dz, a.y - b.y);
         if (dist > (this.pin ? 2.3 : 1.65) || (!this.pin && dist < 0.0001)) continue;
         if (a.mighty || a.golden) b.hit('bump', a, 0.6);

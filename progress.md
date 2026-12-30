@@ -38,3 +38,21 @@ Original prompt: can you do both cups, and make sure to make them interesting an
 - Finished the spectator update for the new circuit. Multibawk now seats 72 fans on braced, illuminated terraces along the finish straight. They track the balls in world space on both laps and react to launches, bumper hits and the flag. The barge crew adjusts to each camera’s elevation. Added handrails on eight tour roads. The final count is 952 new spectators across ten courses. The earlier performance comparison used the smaller gallery on the old route.
 - Verified the production build, npm test, all ten course audits, seating, clearance, shadows, cheers, four-player stadium rendering and keyboard controls. Inspected close-ups and racing views at all ten venues. Updated local preview at test-results/life/Spectators.mp4.
 - The Silver Egg, Golden Feather and Platinum browser runs all reached their podiums and saved standings with accelerated race finishes. No browser errors in those runs.
+
+## Three full laps in Platinum Cup
+
+- Replaced the initial section-based timing with three complete runs on all four courses. The clock advances only at the hangar, nest, sunken egg or pinball stripe. An open course returns the racer to the start twice. Landing recovery counts toward that lap. Each new flight resets the chute, and each circuit reactivates the bumpers.
+- Kept lap splits, the final-lap cue and the meter. Each player's camera sees the correct lap board. Checked the prompt positions with full corn and the original touch layout. A separate record key for each three-lap event keeps the old short runs and ghosts intact. Replays interpolate total distance before wrapping the pose.
+- The production build, npm test, all four track audits, the championship through the podium and four three-lap time trials passed. Verified ghost saves and playback across both returns, two to four player views, and keyboard input crossing into lap three. Inspected test-results/life/Platinum-Three-Laps.png. The deck panel sits on the near edge so the canopy clears the lettering. When checking the finish, verify the return effect stays off on lap three.
+
+## Continuous Platinum routes
+
+- Replaced the hangar and lap returns with continuous geometry. Three tangent arcs and their transfers form the moon circuit. Clucklantis descends and rises back to its open golden arch. Both of those and Multibawk use three complete rounds of their respective loops.
+- The flight uses all 3,750 course units in a single descent around one peak. Cross the two balloon banners in flight. Only the last approach enables the chute, landing target and missed-landing recovery. The route, hazard placement, camera and ghost use cumulative distance. Local lap distance is still used by the progress meter. Changed course record keys to preserve older ghosts separately.
+- Checked the updated wing camera, course card, altitude, clean and missed landings and both crossings on all courses. The production build, npm test, four track audits, browser cup through the podium, keyboard and touch checks, ghost playback and split-screen checks passed. Future flight tests should use cumulative distance for the final approach. The attached local preview is test-results/life/Continuous-Platinum.png.
+
+## Platinum sightlines and tides
+
+- Each moon now turns 45 degrees over the runway and the next 75 in the transfer. The revised camera and curved surface keep at least 40 metres of runway in sight where that much remains. The segments still meet tangentially. Flight and running distances, lap timing and records are unchanged.
+- Clucklantis shows the fast depth with flowing turquoise streaks and white chevrons. The tide controls their brightness and motion. The camera keeps both depths in view, and the guide warns of an upcoming change and shows the strength of the current at the swimmer's depth. Amber means swimming against it.
+- The production build, npm test, both course audits and a full browser championship passed. Checked keyboard, touch layout, split screen, time trials and replay crossings. Tests cover visibility on each moon and the timing of the water cues. For future camera work, check both depths near the reef columns and the three moon approaches. Compare the old view on the left with the new one on the right in test-results/life/Platinum-before-and-after.png.

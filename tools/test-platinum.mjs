@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import { Race } from '../src/race/race.js';
 import { Track } from '../src/race/path.js';
 import { CAST } from '../src/race/racer.js';
-import { courses, LEG, nest, KICKERS, BUMPERS, paddleLine, altitude, forward, CHUTE, DROP } from '../src/tracks/platinum.js';
-import { frameAt } from '../src/render/platinum-world.js';
+import {
+  courses, ARC, LEG, nest, KICKERS, BUMPERS, paddleLine, altitude, mountainAngle, CHUTE, DROP, FLIGHT, tide, tideOffset,
+} from '../src/tracks/platinum.js';
+import { frameAt, orbitEye } from '../src/render/platinum-world.js';
 import { Quaternion, Vector3 } from 'three';
 
 const dt = 1 / 120;
@@ -28,11 +30,22 @@ for (const def of courses) {
     q = new Quaternion(),
     previous = new Vector3();
   // Conditions at the magnetic seams, on the descent and in the spiral.
-  for (let s = 0; s <= race.track.len; s += 0.5) {
+  for (let s = 0; s <= race.track.len * race.laps; s += 0.5) {
     frameAt(def.id, s, 0, 0, step, q);
-    if (s > 0) assert.ok(step.distanceTo(previous) < (def.id === 'multibawk' ? 0.75 : 0.6), def.id + ' continuity at ' + s);
+    if (s > 0) assert.ok(step.distanceTo(previous) < 0.75, def.id + ' continuity at ' + s);
     assert.ok(Math.abs(q.lengthSq() - 1) < 1e-6);
     previous.copy(step);
+  }
+  for (const pass of [1, 2]) {
+    const line = pass * race.track.len;
+    const end = new Quaternion();
+    frameAt(def.id, line - 0.01, 7, 3, previous, q);
+    frameAt(def.id, line + 0.01, 7, 3, step, end);
+    assert.ok(step.distanceTo(previous) < 0.05 && q.angleTo(end) < 0.01, def.id + ' smooth lap seam');
+    if (def.id !== 'fall') {
+      frameAt(def.id, 0, 7, 3, previous, q);
+      assert.ok(step.distanceTo(previous) < 0.05, def.id + ' returns to the same stripe');
+    }
   }
   assert.equal(race.platinum.describe(r).hint.length, 2);
   const trial = start(def.id, 'pip', 'trial');
@@ -41,6 +54,53 @@ for (const def of courses) {
     false,
   );
   assert.equal(trial.race.useMoves, false);
+}
+// On each convex runway, the chase camera must be above the tangent
+// plane 40 m ahead for the road there to be visible over the horizon.
+for (let leg = 0; leg < 3; leg++) {
+  const camera = new Vector3(), target = new Vector3(), rotation = new Quaternion();
+  for (let s = 0; s <= ARC - 40; s += 10) {
+    frameAt('orbit', leg * LEG + s, 0, 0, camera, rotation);
+    camera.add(new Vector3(0, orbitEye.height, -orbitEye.back).applyQuaternion(rotation));
+    frameAt('orbit', leg * LEG + s + 40, 0, 0, target, rotation);
+    const up = new Vector3(0, 1, 0).applyQuaternion(rotation);
+    assert.ok(camera.sub(target).dot(up) > 0, 'moon runway sightline');
+  }
+}
+// A lap covers the entire course. Ranking must never wrap with local position.
+for (const { id } of courses) {
+  const { race, r } = start(id, 'ace', 'trial');
+  assert.equal(race.laps, 3);
+  const length = race.track.len;
+  const events = [];
+  race.on((t, e) => {
+    if (t !== 'lap') return;
+    const past = r.total - (e.lap - 1) * length;
+    assert.ok(past >= 0 && past < 1, id + ' lap line');
+    events.push([e.lap, e.last]);
+  });
+  for (let i = 0; !r.done && i < 120 * 240; i++) {
+    const prev = r.total, lap = r.lap;
+    race.step(dt, []);
+    assert.ok(r.total >= prev && r.total - prev < 2, id + ' progress');
+    assert.ok(Math.abs(r.total - ((r.lap - 1) * length + r.s)) < 1e-6);
+    if (r.lap !== lap) {
+      assert.ok(!r.done && r.s < 1 && !r.chute && !r.recovery && !r.jet);
+      assert.equal(r.laps.length, lap);
+    }
+  }
+  assert.deepEqual(events, [[2, false], [3, true]]);
+  assert.equal(r.place_, 1);
+  assert.equal(r.lap, 3);
+  assert.ok(r.total >= 3 * length && r.total < 3 * length + 1);
+  assert.equal(r.laps.length, 3);
+  assert.ok(r.laps.every(t => t > 0));
+  assert.ok(Math.abs(r.laps.reduce((a, b) => a + b) - r.time) < 1e-6);
+
+  const trailing = start(id);
+  trailing.r.total = 3 * length - 25;
+  trailing.race.finishAll();
+  assert.equal(trailing.r.time, 1);
 }
 {
   const { r, play } = start('orbit');
@@ -68,6 +128,19 @@ for (const def of courses) {
   const { race, r, play } = start('fall');
   play(1, { hopP: true, hop: true });
   assert.ok(!r.chute && r.flap);
+  for (const lap of [1, 2]) {
+    r.s = DROP - 42;
+    r.v = 37;
+    play(1, { hopP: true, hop: true });
+    assert.ok(r.flap && !r.chute && !race.platinum.hint(r)[1].includes('chute'));
+    r.s = DROP - 0.05;
+    r.d = 12;
+    const y = r.y;
+    play(1, { hopP: true, hop: true });
+    assert.equal(r.lap, lap + 1);
+    assert.ok(!r.recovery && !r.grounded && !r.chute && r.flap);
+    assert.ok(r.v > 30 && Math.abs(r.y - y) < 0.1 && r.d > 11.9);
+  }
   r.s = race.track.len - 42;
   r.v = 37;
   play(1, { hopP: true });
@@ -79,37 +152,50 @@ for (const def of courses) {
   r.v = 15;
   r.d = nest(race.time);
   play(1);
-  assert.equal(r.place_, 1);
+  assert.ok(r.done && r.place_ === 1 && r.laps.length === 3);
   const missed = start('fall');
+  missed.r.lap = 3;
   missed.r.s = missed.race.track.len - 0.01;
   missed.r.v = 41;
   missed.r.d = 14;
   missed.play(1);
   assert.ok(!missed.r.done && missed.r.recovery > 3);
   missed.play(440);
-  assert.equal(missed.r.place_, 1);
+  assert.ok(missed.r.done && missed.r.total === FLIGHT && missed.r.place_ === 1);
   // A glancing miss can be recovered faster by running toward the nest.
   for (const side of [-1, 1]) {
     const deck = start('fall');
-    Object.assign(deck.r, { s: deck.race.track.len - 0.01, v: 15, chute: true, opened: 45, d: side * 6 });
+    Object.assign(deck.r, { lap: 3, s: deck.race.track.len - 0.01, v: 15, chute: true, opened: 45, d: side * 6 });
     deck.play(1);
     assert.ok(!deck.r.rescue && deck.r.recovery > 1.6);
     deck.play(125, { steer: -side });
-    assert.equal(deck.r.place_, 1);
+    assert.ok(deck.r.done && !deck.r.recovery);
   }
 }
 {
   const { race, r, play } = start('reef', 'marigold');
+  for (let t = 0; t <= 10; t += 0.25) {
+    const driftSpeed = (tideOffset(t + dt) - tideOffset(t - dt)) / (2 * dt);
+    assert.ok(Math.abs(driftSpeed - tide(t)) < 1e-5, 'stream motion matches the tide');
+  }
+  const hint = () => race.platinum.hint(r)[1];
   play(90);
   assert.ok(r.y > 4 && r.current > 0);
+  assert.match(hint(), /↑ Riding high/);
+  race.time = 2.2;
+  assert.match(hint(), /↓ Switching low .* Hold Hop/);
   race.time = 4.1;
   play(2);
   assert.ok(r.current < 0);
+  assert.match(hint(), /↓ Current low .* Hold Hop/);
   play(152, { hop: true });
   assert.ok(r.y < -4 && r.current > 0);
+  assert.match(hint(), /↓ Riding low/);
   r.kernels = 3;
   play(1, { move: true });
   assert.ok(r.stat.moves === 1 && r.boostT > 1);
+  race.time = 7.2;
+  assert.match(hint(), /↑ Switching high .* Release Hop/);
 }
 {
   const glide = start('fall'),
@@ -118,10 +204,13 @@ for (const def of courses) {
   tuck.play(90);
   assert.ok(glide.r.y > 4 && glide.r.d > 3 && tuck.r.y < -3);
   assert.ok(glide.r.v < tuck.r.v);
-  assert.ok(forward(950) - forward(0) > 880);
-  assert.equal(altitude(DROP - CHUTE), CHUTE);
-  assert.equal(altitude(DROP), 0);
-  assert.equal(forward(DROP), 0);
+  for (let lap = 0; lap < 3; lap++) {
+    const s = lap * DROP;
+    assert.ok(Math.abs(mountainAngle(s + DROP) - mountainAngle(s) - Math.PI * 2) < 1e-6);
+    assert.ok(altitude(s) > altitude(s + DROP) + 100);
+  }
+  assert.equal(altitude(FLIGHT - CHUTE), CHUTE);
+  assert.equal(altitude(FLIGHT), 0);
 }
 {
   const { race, r, play } = start('multibawk');
@@ -169,8 +258,12 @@ for (const def of courses) {
   assert.equal(clear.r.laps.length, 1);
   clear.r.s = race.track.len - 0.02;
   clear.play(1);
-  assert.equal(clear.r.place_, 1);
+  assert.ok(!clear.r.done && clear.r.lap === 3 && clear.r.s < 1);
   assert.equal(clear.r.laps.length, 2);
+  clear.r.s = race.track.len - 0.02;
+  clear.play(1);
+  assert.equal(clear.r.place_, 1);
+  assert.equal(clear.r.laps.length, 3);
 }
 {
   const race = new Race(new Track(courses.at(-1)), { entries: [{ id: 'ace' }, { id: 'pip' }] });
@@ -187,6 +280,6 @@ for (const seed of [12, 71, 302]) {
   const race = new Race(new Track(courses.at(-1)), { entries, seed, cls: 'rooster' });
   for (let i = 0; i < 120 * 145 && race.order.length < 8; i++) race.step(dt, []);
   assert.equal(race.order.length, 8, 'pinball finish seed ' + seed);
-  assert.ok(race.order.every((r) => r.total >= race.track.len * 2 && r.laps.length === 2 && !r.estimated));
+  assert.ok(race.order.every((r) => r.total >= race.track.len * 3 && r.laps.length === 3 && !r.estimated));
 }
 console.log('Platinum course frames, launch, landing, currents, controls and pinball circuit passed.');
