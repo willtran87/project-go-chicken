@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Race } from '../src/race/race.js';
 import { Track } from '../src/race/path.js';
 import { CAST } from '../src/race/racer.js';
-import { courses, LEG, nest, KICKERS, BUMPERS, altitude, forward, CHUTE, DROP } from '../src/tracks/platinum.js';
+import { courses, LEG, nest, KICKERS, BUMPERS, paddleLine, altitude, forward, CHUTE, DROP } from '../src/tracks/platinum.js';
 import { frameAt } from '../src/render/platinum-world.js';
 import { Quaternion, Vector3 } from 'three';
 
@@ -131,20 +131,47 @@ for (const def of courses) {
   Object.assign(r, { d, s: s - 3.3, v: 31 });
   play(1);
   assert.equal(r.lamps, 1);
-  assert.ok(r.boostT > 1 && r.dx > 0);
-  play(8);
+  assert.ok(r.boostT > 1 && r.dx >= 46 && r.v > 42);
+  play(23);
   assert.equal(r.lamps, 1);
-  r.s = KICKERS[0] - 14;
-  play(1, { hopP: true });
-  assert.ok(!r.grounded && r.vy > 12 && r.boostT > 1.7);
-  play(150);
-  assert.ok(r.grounded);
+  assert.ok(r.d > d + 4, 'bumper sends the ball across a lane');
+  play(34, { steer: -1 });
+  assert.ok(r.dx < 0, 'driver can steer out of a kick');
+  for (const power of [false, true]) for (const lane of [-8, 0, 8]) {
+    const shot = start('multibawk');
+    const ball = shot.r;
+    Object.assign(ball, { d: lane, s: KICKERS[0] - 16, v: 31 });
+    shot.play(1, { hopP: power });
+    assert.ok(ball.grounded && ball.armed === power, 'stripes charge a grounded ball');
+    for (let i = 0; i < 110 && ball.grounded; i++) shot.play(1);
+    const offset = ball.s - paddleLine(KICKERS[0], ball.d);
+    assert.ok(offset >= 0 && offset < 0.7, 'paddle fires at the contact line');
+    assert.equal(ball.flip.power, power);
+    assert.ok(!ball.grounded && !ball.armed && ball.vy > (power ? 14 : 8));
+    assert.ok(ball.v > (power ? 55 : 44));
+    if (lane) assert.ok(ball.dx * lane < 0, 'outside paddle redirects toward the centre');
+    shot.play(155);
+    assert.ok(ball.grounded && ball.nextPaddle === 1);
+  }
+  const jump = start('multibawk');
+  jump.play(1, { hopP: true });
+  assert.ok(!jump.r.grounded && !jump.r.armed && !jump.r.flip);
   // A clean drive without collecting any bonuses can also finish.
   const clear = start('multibawk');
   clear.r.s = race.track.len - 0.02;
   clear.r.v = 29;
   clear.play(1);
   assert.equal(clear.r.place_, 1);
+}
+{
+  const race = new Race(new Track(courses.at(-1)), { entries: [{ id: 'ace' }, { id: 'pip' }] });
+  const [a, b] = race.racers;
+  a.d = 11;
+  b.d = 10.5;
+  b.dx = 16;
+  race.platinum.contacts();
+  assert.ok(a.d <= 11 && a.d - b.d >= 2.29 && b.dx < 0);
+  assert.ok(a.x === -a.d && b.x === -b.d);
 }
 for (const seed of [12, 71, 302]) {
   const entries = CAST.map((_, i) => ({ id: CAST[(i + seed) % 8].id }));

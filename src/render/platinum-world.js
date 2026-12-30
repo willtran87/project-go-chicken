@@ -8,6 +8,8 @@ import {
   LEG,
   BUMPERS,
   KICKERS,
+  FLIP_ANGLE,
+  PIVOT,
   CIRCUIT,
   bend,
   incline,
@@ -761,7 +763,7 @@ export class PlatinumWorld {
         for (let j = -5; j <= 5; j++) K.ball(frame, cream, 14.1 * Math.sin(j * 0.28), 15.7 * Math.cos(j * 0.28), -0.82, 0.28);
       }
     }
-    // Flippers spring up beside the lane. The striped approach is the input window.
+    // Both arms sweep forward from fixed pivots. Each view shows its own charge and release.
     this.paddles = KICKERS.map((s, i) => {
       for (let j = 0; j < 6; j++) {
         const a = track(s - j * 3.6 - 1);
@@ -769,26 +771,43 @@ export class PlatinumWorld {
       }
       const pair = place(this.scene, this.id, s);
       const arms = sides.map((k) => {
-        const arm = group(pair, k * 11.7, 0.14, 0);
+        const pivot = group(pair, k * PIVOT, 0.21, 0);
+        const arm = group(pivot);
+        K.tube(track(s, -k * PIVOT), ink, 0, 0.11, 0, 1.5, 0.28);
         arm.scale.y = 0.55;
         K.tube(arm, cream, 0, 0, 0, 1.5, 1.22);
         K.tube(arm, pink, 0, 0.66, 0, 1.26, 0.24);
-        K.box(arm, '#ed1647', -k * 4.85, 0, 0, 9.7, 0.86, 2.15);
-        K.box(arm, cream, -k * 4.85, 0.46, 0, 8, 0.12, 0.9);
-        K.tube(arm, gold, -k * 9.7, 0, 0, 1.08, 0.88);
+        K.box(arm, '#ed1647', -k * 5.3, 0, 0, 10.6, 0.96, 2.12);
+        K.box(arm, cream, -k * 5.35, 0.5, 0, 8.4, 0.12, 1.36);
+        K.tube(arm, gold, -k * 10.6, 0, 0, 1.06, 1);
+        K.tube(arm, cream, -k * 10.6, 0.54, 0, 0.72, 0.12);
         K.batch(arm, 'flipper');
-        return arm;
+        const charge = group(arm);
+        for (let j = 0; j < 5; j++)
+          K.box(charge, cyan, -k * (2.1 + j * 1.6), 0.62, 0, 1.29, 0.12, 1.14);
+        K.batch(charge, 'paddle lights');
+        charge.visible = false;
+        pivot.rotation.y = -k * FLIP_ANGLE;
+        return { pivot, charge, k };
       });
       const gate = track(s + 7);
       for (const k of sides) K.tube(gate, ink, k * 13, 6, 0, 0.58, 12);
       K.box(gate, ink, 0, 12, 0, 27, 2.4, 1.6);
       K.box(gate, i % 2 ? cyan : pink, 0, 11, 0, 27, 0.25, 1.8);
       for (let j = -8; j <= 8; j++) K.ball(gate, j % 2 ? yellow : cream, j * 1.52, 12, -0.82, 0.36);
-      this.live.push(() => {
-        const kick = Math.max(0, 1 - (this.t - (pair.userData.flip ?? -1)) * 2.4);
-        arms.forEach((arm, j) => (arm.rotation.y = sides[j] * (-0.28 + kick * 0.76)));
-      });
-      return pair;
+      return (r, time) => {
+        // Show rivals' launches in the distance. Reset before this ball arrives.
+        const flip = r.flip?.kicker === i ? r.flip : this.race.racers.find(
+          (other) => other.flip?.kicker === i && time - other.flip.time < 0.52,
+        )?.flip;
+        const age = flip ? time - flip.time : 1;
+        const strength = flip === r.flip ? 1 : smooth(6, 17, s - r.s);
+        const kick = smooth(0, 0.105, age) * (1 - smooth(0.17, 0.52, age)) * (flip?.power ? 1 : 0.7) * strength;
+        for (const { pivot, charge, k } of arms) {
+          pivot.rotation.set(0, k * (-FLIP_ANGLE + kick * 0.94), -k * kick * 0.125, 'YXZ');
+          charge.visible = (r.nextPaddle === i && r.armed) || (flip?.power && age < 0.23 && strength > 0.5);
+        }
+      };
     });
     const goal = track(CIRCUIT);
     this.finish(goal, 0);

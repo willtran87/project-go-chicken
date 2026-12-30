@@ -71,13 +71,26 @@ export function outfit(bird, id) {
     }
   };
   if (id === 'multibawk') {
-    // The stripe spins with the shell. The suspended seat stays upright.
-    const shell = group(bird.root, 0, 0.83, 0);
-    glass(shell, 0, 0, 0, 1.11, '#adf5ff');
+    // Keep every sphere the same size. Only the tyres roll around the runner.
+    bird.root.scale.setScalar(1);
+    bird.tilt.scale.setScalar(Math.min(1, bird.spec.scale));
+    const shell = group(bird.root, 0, 1, 0);
+    glass(shell, 0, 0, 0, 1.13, '#adf5ff');
     const rim = group(shell);
-    ring(rim, color, 0, 0, 0, 1.09, 1.09, 0.44);
-    for (const k of sides) ball(rim, trim, k * 1.1, 0, 0, 0.105);
-    batch(rim, 'spinner');
+    for (const k of sides) {
+      // A clear centre keeps the feet visible through an entire revolution.
+      ring(rim, color, k * 0.8, 0, 0, 0.77, 0.77, 0.67, 0, PI / 2);
+      for (let j = 0; j < 6; j++) {
+        const a = (j * TAU) / 6;
+        ball(rim, j % 2 ? white : trim, k * 0.8, 0.81 * Math.cos(a), 0.81 * Math.sin(a), 0.058, 0.054, 0.115, a);
+      }
+      const shoe = mount(k > 0 ? 'footR' : 'footL');
+      ball(shoe, color, 0, 0.024, 0.056, 0.13, 0.095, 0.19);
+      ball(shoe, white, 0, -0.034, 0.075, 0.135, 0.05, 0.208);
+      box(shoe, trim, 0, 0.038, -0.12, 0.16, 0.074, 0.045);
+      batch(shoe, 'running shoe');
+    }
+    batch(rim, 'roller tracks');
     ball(face, color, 0, head * 1.24, 0, head * 1.29, head * 0.73, head * 1.39);
     box(face, trim, 0, head * 1.82, 0, 0.09, 0.084, head * 2);
     for (const k of sides) ball(face, trim, k * head, head * 0.62, 0, head * 0.39);

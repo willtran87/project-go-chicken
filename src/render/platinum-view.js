@@ -5,7 +5,7 @@ export { PlatinumWorld } from './platinum-world.js';
 import { frameAt } from './platinum-world.js';
 import { outfit } from './platinum-suits.js';
 import { smooth } from '../race/path.js';
-import { BUMPERS, KICKERS, nest } from '../tracks/platinum.js';
+import { BUMPERS, KICKERS, paddleLine, nest } from '../tracks/platinum.js';
 
 const PI = Math.PI,
   vec = new T.Vector3(),
@@ -23,10 +23,9 @@ function setCamera(cam, eye, target, fov) {
 function pose(root, id, s, d, h, heading, chute = false) {
   frameAt(id, s, d, h, root.position, root.quaternion);
   if (id === 'multibawk') {
-    // Roll over the flipper deck even when the player misses the jump.
-    const pad = KICKERS.find(k => Math.abs(s-k) < 10);
-    const height = pad ? 0.63*smooth(10,4,Math.abs(s-pad)) : 0;
-    root.translateY(0.34 + Math.max(0, height-h));
+    const pad = KICKERS.find((k) => Math.abs(s - k) < 6);
+    const height = pad ? 0.55 * smooth(3.4, 0.8, Math.abs(s - paddleLine(pad, d))) : 0;
+    root.translateY(0.14 + Math.max(0, height - h));
     root.rotateY(heading);
   } else {
     if (id === 'fall' && chute) root.quaternion.identity();
@@ -88,7 +87,7 @@ class Camera {
       );
       cam.rotateZ(-r.dx * 0.006 * (1 - dive));
     } else if (id === 'multibawk' && !r.done) {
-      setCamera(cam, [r.d * 0.25 + shake, 5.2 - r.y * 0.5, -rear * 9], [r.d * 0.12, 1.1 - r.y * 0.65, 10 * rear], 67 + this.boost * 6);
+      setCamera(cam, [r.d * 0.22 + shake, 3.65 - r.y * 0.28, -rear * 7], [r.d * 0.12, 1.75 - r.y * 0.6, 10 * rear], 64 + this.boost * 9);
     } else if (r.done) {
       frameAt(id, r.track.len, r.d * (1 - settle), r.y * (1 - settle), anchor, basis);
       setCamera(cam, [0, 2 + settle, -8 - 6 * settle], [0, 1, 3], 68);
@@ -150,7 +149,6 @@ export class PlatinumView {
     const r = e.r;
     if (!r) return;
     const b = r.view;
-    if (type === 'launch' && this.race.platinum.pin) this.world.paddles[e.kicker].userData.flip = this.world.t;
     const sounds = {
       launch: 'whoosh',
       boost: 'boost',
@@ -168,18 +166,20 @@ export class PlatinumView {
     };
     if (sounds[type])
       this.audio.at(sounds[type], r, this.cams, { v: r.human !== null ? 0.78 : 0.19, rate: type === 'lamp' ? 0.92 + Math.min(5, r.lamps) * 0.1 : 1 });
-    if (type === 'move' || type === 'boost' || type === 'lamp' || type === 'hit' || type === 'finish') {
-      b.impulse(type === 'hit' ? -4 : 3.5);
+    if (this.race.platinum.pin && type === 'boost' && e.kind === 'pad') return;
+    const flip = this.race.platinum.pin && type === 'launch';
+    if (flip || type === 'move' || type === 'boost' || type === 'lamp' || type === 'hit' || type === 'finish') {
+      b.impulse(type === 'hit' ? -4 : this.race.platinum.pin ? 1.65 : 3.5);
       const cam = this.cams.find((c) => c.r === r);
-      if (cam) cam.shake = type === 'hit' ? 0.52 : 0.16;
+      if (cam) cam.shake = type === 'hit' ? 0.52 : flip || type === 'lamp' ? 0.27 : 0.16;
       const { x, y, z } = b.root.position;
-      this.fx.burst(type === 'finish' ? 90 : 20, (i, rnd) => ({
+      this.fx.burst(type === 'finish' ? 90 : flip || type === 'lamp' ? 38 : 20, (i, rnd) => ({
         cell: i % 2 ? 'star' : 'spark',
         x,
         y,
         z,
         vx: 18 * rnd() - 9,
-        vy: 18 * rnd() - 7,
+        vy: flip ? 18 * rnd() : 18 * rnd() - 7,
         vz: 18 * rnd() - 9,
         size: 0.61,
         life: 0.7,
@@ -233,8 +233,8 @@ export class PlatinumView {
         b.buoy.position.y = 0.56;
       }
       if (id === 'multibawk') {
-        gear.rim.rotation.x += dt * r.v * (1 - t) * 0.77;
-        gear.rim.rotation.z -= dt * r.dx * 0.47;
+        // Rotate in the direction of travel while the runner stays upright.
+        gear.rim.rotation.x += (dt * Math.hypot(r.v, r.dx) * (1 - t)) / 1.13;
       }
       if (gear.canopy) {
         gear.sail.visible = !r.chute && !landed;
@@ -259,12 +259,18 @@ export class PlatinumView {
         safe: r.safe,
         shell: r.shell,
         ready: race.phase === 'count',
-        speed: r.v * (1 - t),
-        boost: !r.done && r.boostT > 0,
+        // Keep the runner's strides distinct even at launch speed.
+        speed: (race.platinum.pin ? Math.min(25, Math.hypot(r.v, r.dx) * 0.52) : r.v) * (1 - t),
+        boost: !race.platinum.pin && !r.done && r.boostT > 0,
         spin: r.hitSpin,
-        grounded: r.grounded || landed || (id === 'orbit' && t > 0.5),
+        grounded: race.platinum.pin || r.grounded || landed || (id === 'orbit' && t > 0.5),
         vy: id === 'orbit' ? r.vy : 0,
       });
+      if (race.platinum.pin && r.state === 'run') {
+        // Keep the crown above the tail in the chase view, even during a boost.
+        b.add('neck', -0.19);
+        b.add('head', -0.09);
+      }
       if (id === 'reef' || (id === 'fall' && !r.chute && !landed)) {
         b.add('neck', -0.43);
         b.add('head', -0.38);
@@ -292,9 +298,9 @@ export class PlatinumView {
         this.fx.emit({
           cell: 'spark',
           x: root.position.x,
-          y: root.position.y + 0.66,
+          y: root.position.y + 0.1,
           z: root.position.z,
-          size: 0.51,
+          size: 0.31,
           grow: 0.11,
           color: [red * 2 + 0.15, green * 2 + 0.15, blue * 2 + 0.15],
           life: 0.33,
@@ -336,9 +342,11 @@ export class PlatinumView {
     for (const { g, o } of w.actors) g.visible = ahead(o);
     for (const { g, o } of w.pickups) g.visible = ahead(o) && !(o.ready[r.i] > this.race.time);
     if (w.bumpers) {
+      for (const update of w.paddles) update(r, this.race.time);
       w.bumpers.forEach((bumper, i) => {
         const hit = !!(r.lit & (1 << i));
-        bumper.scale.y = hit ? 0.07 : 1;
+        const age = r.bounce?.index === i ? this.race.time - r.bounce.time : 1;
+        bumper.scale.y = hit ? 1 - 0.93 * smooth(0, 0.049, age) : 1;
         bumper.visible = r.s < BUMPERS[i][1] + 3 || rear;
       });
     }

@@ -25,6 +25,9 @@ export const BUMPERS = [
   [6, 1063],
 ];
 export const KICKERS = [208, 393, 627, 853, 1100];
+// Ball centres cross the paddle at the same angle as its resting face.
+export const FLIP_ANGLE = 0.21, PIVOT = 11.7, ARM_ZONE = 22;
+export const paddleLine = (s, d) => s - (PIVOT - Math.abs(d)) * Math.tan(FLIP_ANGLE);
 export const bend = (s) => 0.17 * Math.sin(s / 72) - 0.12 * Math.sin(s / 43);
 // A shallow canyon flight followed by a circular pull-over into the final drop.
 const pitch = 0.28,
@@ -77,7 +80,7 @@ export const courses = [
     'Multibawk!',
     'Pinball rally',
     'Chain bumper boosts on a neon speedway',
-    'Graze the bright bumpers for speed. Tap Hop in the striped zones for a flipper launch. Race to the yolk!',
+    'Run inside your ball. Bounce off bumpers and let the paddles fling you forward. Tap Hop on the stripes for a power launch!',
     CIRCUIT,
     'stadium',
     4,

@@ -7,6 +7,8 @@ import {
   CHUTE,
   BUMPERS,
   KICKERS,
+  ARM_ZONE,
+  paddleLine,
   EDGE,
   bend,
   altitude,
@@ -40,6 +42,11 @@ export class Platinum {
       r.d = race.racers.length === 1 ? 0 : ((i % 4) - 1.5) * 3.8;
       r.x = -r.d;
       r.y = r.dx = r.lit = r.lamps = r.streak = r.recovery = r.skillT = 0;
+      if (this.pin) {
+        r.nextPaddle = 0;
+        r.armed = false;
+        r.kickT = 0;
+      }
       r.grounded = this.id === 'orbit' || this.pin;
       r.save();
     });
@@ -57,7 +64,7 @@ export class Platinum {
       item: r.item,
       state: r.state,
     };
-    if (this.pin) return { ...info, bumpers: BUMPERS, lit: r.lit, launches: KICKERS, left: r.track.len - r.s };
+    if (this.pin) return { ...info, bumpers: BUMPERS, lit: r.lit, launches: KICKERS, armed: r.armed, left: r.track.len - r.s };
     return {
       ...info,
       left: this.race.track.len - r.s,
@@ -73,16 +80,16 @@ export class Platinum {
 
   hint(r) {
     if (this.pin) {
-      const distance = KICKERS.find((s) => s >= r.s) - r.s;
+      const distance = KICKERS[r.nextPaddle] - r.s;
       return [
         Math.floor(clamp(r.s / r.track.len, 0, 1) * 100) + '%',
-        distance <= 22 && r.grounded
-          ? 'Tap Hop · Launch!'
+        distance <= ARM_ZONE && r.grounded
+          ? (r.armed ? 'Power launch ready!' : 'Tap Hop · Power up!')
           : distance < 84
             ? 'Hop on the stripes'
             : r.s > KICKERS.at(-1)
               ? 'Race to the yolk!'
-              : 'Graze bumpers · ' + r.lamps + ' lit',
+              : 'Hit bumpers · ' + r.lamps + ' lit',
       ];
     }
     if (this.id === 'reef') {
@@ -144,7 +151,7 @@ export class Platinum {
       const target = BUMPERS.find(([, s0]) => s0 > s + 3);
       const lane = target && target[1] - s < 60 ? target[0] + (r.i % 2 ? 1.4 : -1.4) : 0;
       c.steer = clamp((lane - r.d - r.dx * 0.19 + 6 * error) * 0.36, -1, 1);
-      c.hopP = r.grounded && KICKERS.some((k) => k > s && k - s < 12 + error * 11);
+      c.hopP = r.grounded && !r.armed && KICKERS[r.nextPaddle] - s < 8 + error * 13;
       return c;
     }
     const next = this.gates.find((g) => g.s > s + 2 && (g.high === undefined || g.high === !!r.sling));
@@ -212,15 +219,15 @@ export class Platinum {
       limit = EDGE;
       lateral = 18;
       speed *= c.go ? 1.18 : 0.82;
-      const kicker = KICKERS.findIndex((s) => s >= r.s && s - r.s <= 22);
+      r.kickT = Math.max(0, r.kickT - dt);
       if (c.hopP && r.grounded && !r.busy) {
-        r.grounded = false;
-        r.vy = kicker >= 0 ? 14 : 7.6;
-        if (kicker >= 0) {
-          r.boost(1.8, 0.53, 'pad');
-          r.emit('launch', { kicker });
-          note(r, 'Flipper launch!');
-        } else r.emit('hop');
+        // Bank the button press. Only contact with the paddle launches a ball.
+        if (KICKERS[r.nextPaddle] - r.s <= ARM_ZONE) r.armed = true;
+        else {
+          r.grounded = false;
+          r.vy = 7.6;
+          r.emit('hop');
+        }
       }
       r.vy -= 26 * dt;
       r.y = Math.max(0, r.y + r.vy * dt);
@@ -332,23 +339,31 @@ export class Platinum {
     if (r.busy || r.scare > 0) speed *= 0.43;
     else if (powered || r.boostT > 0 || r.fluffy) speed *= 1 + (r.golden > 0 ? 0.47 : r.fluffy ? 0.36 : r.boostP);
     r.v = pull(r.v, speed, sky && r.chute ? 3.1 : 2.4 + r.spec.acc * 0.25, dt);
-    r.dx = pull(r.dx, r.steer * lateral * steering, water ? 4.8 : 7, dt);
+    r.dx = pull(r.dx, r.steer * lateral * steering, water ? 4.8 : r.kickT > 0 ? 4.6 : 7, dt);
     const drift = sky ? gust(r.s) : this.pin ? bend(r.s) * r.v * 0.85 : 0;
     r.d = clamp(r.d + (r.dx - r.kx + drift) * dt, -limit, limit);
     if (this.pin && Math.abs(r.d) >= limit && r.dx * r.d > 0) {
       if (Math.abs(r.dx) > 5) {
-        r.v *= 0.84;
+        r.v *= r.kickT > 0 ? 0.98 : 0.84;
         r.emit('wall', { into: Math.abs(r.dx) });
       }
       r.dx *= -0.83;
     }
-    r.dir = -r.dx * 0.027;
+    r.dir = this.pin ? -Math.atan2(r.dx, Math.max(18, r.v)) : -r.dx * 0.027;
     r.kx *= 1 - dt * 4;
     const prev = r.s;
     r.s += r.v * dt;
     r.total = r.z = r.s;
     r.x = -r.d;
-    if (this.pin) this.ricochet(r);
+    if (this.pin) {
+      this.ricochet(r);
+      const k = r.nextPaddle;
+      if (k < KICKERS.length && r.s >= paddleLine(KICKERS[k], r.d)) {
+        if (r.grounded && !r.busy) this.flip(r, k);
+        r.nextPaddle++;
+        r.armed = false;
+      }
+    }
     for (const g of this.gates)
       if (prev < g.s && r.s >= g.s) {
         if (g.high !== undefined && g.high !== !!r.sling) continue;
@@ -406,6 +421,22 @@ export class Platinum {
     }
   }
 
+  flip(r, kicker) {
+    const power = r.armed;
+    // The two flippers push toward the middle. Steer to aim the exit.
+    const inward = clamp(-r.d / 4, -1, 1);
+    r.dx = inward * (power ? 29 : 21) + r.steer * 13;
+    r.kickT = 0.28;
+    r.grounded = false;
+    r.y = 0.55;
+    r.vy = power ? 15.4 : 9.4;
+    r.boost(power ? 1.48 : 0.78, power ? 0.74 : 0.43, 'pad');
+    r.v = Math.max(r.v, r.top * this.race.pace * (power ? 2.52 : 1.94));
+    r.flip = { kicker, power, time: this.race.time };
+    r.emit('launch', { kicker, power });
+    note(r, power ? 'Power launch!' : 'Paddle pop!');
+  }
+
   ricochet(r) {
     for (let i = 0; i < BUMPERS.length; i++) {
       const [d, s] = BUMPERS[i];
@@ -414,8 +445,11 @@ export class Platinum {
       r.lamps++;
       r.kernels = Math.min(10, r.kernels + 1);
       const away = Math.abs(r.d - d) < 0.5 ? -Math.sign(d) : Math.sign(r.d - d);
-      r.dx = 27 * away;
-      r.boost(1.28, 0.36, 'pad');
+      r.dx = (46 + Math.min(8, Math.abs(r.dx) * 0.35)) * away;
+      r.kickT = 0.24;
+      r.bounce = { index: i, time: this.race.time };
+      r.boost(1.14, 0.5, 'pad');
+      r.v = Math.max(r.v, r.top * this.race.pace * 1.98);
       r.emit('lamp', { index: i });
       note(r, 'Ricochet ×' + r.lamps);
     }
@@ -429,14 +463,24 @@ export class Platinum {
         const dx = a.d - b.d,
           dz = a.z - b.z,
           dist = Math.hypot(dx, dz, a.y - b.y);
-        if (dist > (this.pin ? 2.3 : 1.65) || dist < 0.0001) continue;
+        if (dist > (this.pin ? 2.3 : 1.65) || (!this.pin && dist < 0.0001)) continue;
         if (a.mighty || a.golden) b.hit('bump', a, 0.6);
         if (b.mighty || b.golden) a.hit('bump', b, 0.6);
         if (this.pin) {
           const side = Math.sign(dx) || 1;
-          const impulse = Math.max(0, (b.dx - a.dx) * side) * 1.3 + (2.3 - dist) * 0.35;
-          a.dx += (side * impulse * b.mass) / (a.mass + b.mass);
-          b.dx -= (side * impulse * a.mass) / (a.mass + b.mass);
+          // Let a faster ball pass to one side without driving through another
+          // shell or pushing it over the finish line. Give way near a rail.
+          const gap = Math.sqrt(Math.max(0, 2.3 ** 2 - dz ** 2 - (a.y - b.y) ** 2));
+          const shift = Math.max(0, gap - Math.abs(dx));
+          const share = clamp(shift * b.mass / (a.mass + b.mass), shift - EDGE - side * b.d, EDGE - side * a.d);
+          a.d += side * share;
+          b.d -= side * (shift - share);
+          a.x = -a.d;
+          b.x = -b.d;
+          const impulse = Math.max(0, (b.dx - a.dx) * side) * 1.55 + shift * 0.35;
+          const fraction = shift > 0 ? share / shift : b.mass / (a.mass + b.mass);
+          a.dx += side * impulse * fraction;
+          b.dx -= side * impulse * (1 - fraction);
         } else {
           a.kx -= Math.sign(dx || 1) * 0.3 * b.mass;
           b.kx += Math.sign(dx || 1) * 0.3 * a.mass;
