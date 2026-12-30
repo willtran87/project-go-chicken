@@ -27,7 +27,7 @@ export function handoff(session, champion) {
   let arms, button, plunger;
   for (const b of birds) {
     stage.add(b.root);
-    if (b.gear.canopy) b.gear.canopy.visible = false;
+    if (b.gear.canopy) b.gear.canopy.visible = b.gear.sail.visible = false;
     if (b.buoy) b.buoy.visible = false;
     b.pose = null;
   }

@@ -16,6 +16,8 @@ import { ACTIONS, Controls, SETS, isPad, kbd, plain, refused } from './controls.
 import { Input } from './input.js';
 import { GHOST_HZ, layout, RaceSession } from './session.js';
 
+// Keep previous bests and ghosts intact when a course changes its route.
+const recordKey = (track) => track.recordId ?? track.id;
 const el = (h) => { const t = document.createElement('template'); t.innerHTML = h.trim(); return t.content.firstChild; }, wait = (ms) => new Promise((r) => setTimeout(r, ms)), esc = (s) => String(s);
 const TIPS = ['Hold hop through a corner to slide. The longer the slide, the bigger the boost.', 'Hold hop in the air to flap. It will carry you over most mistakes.', 'Hop off a ramp for a trick, and a boost when you land.', 'Corn makes you faster. Ten kernels is the most you can carry.', 'Press run just before GO for a flying start. Too early and you will fluster.', 'Tap run as your egg cracks to hatch at full speed.', 'Boosting? You can run straight over the grass and the mud.'];
 const RACE_TIPS = ['Every bird has a signature move, paid for in corn. The counter glows when you have enough.', 'Corn makes you faster until you spend it. Pick your moment.', 'Run close behind another bird to catch their slipstream.', 'A fried egg dropped behind you also stops a bowling egg.', 'The fox only wants whoever is in first. Consider second.']; // no use against the clock
@@ -133,8 +135,8 @@ export class Game {
     const selected = this.tour ?? CUPS[0], tracks = selected.tracks;
     const tabs = CUPS.map((c) => `<button class="ticket" data-k="${c.id}" aria-pressed="${c === selected}">${c.name} Cup</button>`).join('');
     const cards = tracks.map((t, i) => {
-      const time = this.records[trial ? 'trial' : 'best']?.[t.id];
-      const label = trial ? 'Best' : t.sectors || t.platinum ? 'Best run' : 'Best lap';
+      const time = this.records[trial ? 'trial' : 'best']?.[recordKey(t)];
+      const label = trial ? 'Best' : t.sectors || (t.platinum && !t.circuit) ? 'Best run' : 'Best lap';
       const score = this.records.hoops?.[t.id] ?? 0;
       const badge = t.hoops ? `<span class="badge ${score === 3 ? 'full' : ''}">${score}/3 hoops</span>` : '';
       const tag = cup ? 'div' : 'button';
@@ -181,7 +183,7 @@ export class Game {
 
   hudUp() {
     const s = this.session, n = s.view.cams.length, rects = layout(n, this.settings.split === 'side'); this.show(''); this.huds = s.view.cams.map((c, i) => new Hud(this.hudLayer, s, i, rects[i], this.icons, n, () => this.moveKey(i)));
-    if (n > 2 && !s.race.platinum) { const h = n === 3 ? el('<div class="shared" style="left:50%;top:50%;width:50%;height:50%"></div>') : el('<div class="hub"></div>'); this.bigMap = mapSvg(s.race); this.huds[0].mapDots(this.bigMap, s.race); h.append(this.bigMap); this.hudLayer.append(h); }
+    if (n > 2 && (!s.race.platinum || s.race.platinum.pin)) { const h = n === 3 ? el('<div class="shared" style="left:50%;top:50%;width:50%;height:50%"></div>') : el('<div class="hub"></div>'); this.bigMap = mapSvg(s.race); this.huds[0].mapDots(this.bigMap, s.race); h.append(this.bigMap); this.hudLayer.append(h); }
     s.view.hud = { event: (t, e) => this.huds?.forEach((h) => h.event(t, e)) };
   }
 
@@ -201,7 +203,7 @@ export class Game {
       }
       this.best(this.track.sectors ? r.time : r.laps.at(-1)); A.duck(0.12, 3.6); A.play('finish', { v: 0.7 }); if (this.players.length === 1 || !this.jingled) { this.jingled = true; setTimeout(() => A.jingle?.(e.place <= 3 || this.mode === 'trial' ? 'win' : 'lose'), 350); } }
   }
-  best(t) { const b = (this.records.best ??= {}), id = this.track.id; if (t && (!b[id] || t < b[id])) { b[id] = t; save('records', this.records); } }
+  best(t) { const b = (this.records.best ??= {}), id = recordKey(this.track); if (t && (!b[id] || t < b[id])) { b[id] = t; save('records', this.records); } }
 
   raceStep(dt) {
     const s = this.session, I = this.input;
@@ -222,14 +224,14 @@ export class Game {
   endRace() { this.huds?.forEach((h) => h.remove()); this.huds = null; this.bigMap = null; this.hudLayer.replaceChildren(); this.ghost?.dispose(); this.ghost = null; this.jingled = false; this.session?.dispose(); this.session = null; }
 
   // ------------------------------------------------------------ ghosts
-  async loadGhost(track) { const g = load('ghost.' + track.id, null); this.ghost = null; if (!g || !CAST.some((x) => x.id === g.id) || !Array.isArray(g.d) || g.d.length % 5 || !g.d.every(Number.isFinite)) return; const c = await Character.create(CAST.find((x) => x.id === g.id), { rich: false, shadow: false, rim: '#9fe8ff', rimPower: 2.2 }); for (const m of Object.values(c.mats)) { m.transparent = true; m.opacity = 0.32; m.depthWrite = false; } this.session.world.scene.add(c.root); c.data = g.d; this.ghost = c; c.setLod(false); }
+  async loadGhost(track) { const g = load('ghost.' + recordKey(track), null); this.ghost = null; if (!g || !CAST.some((x) => x.id === g.id) || !Array.isArray(g.d) || g.d.length % 5 || !g.d.every(Number.isFinite)) return; const c = await Character.create(CAST.find((x) => x.id === g.id), { rich: false, shadow: false, rim: '#9fe8ff', rimPower: 2.2 }); for (const m of Object.values(c.mats)) { m.transparent = true; m.opacity = 0.32; m.depthWrite = false; } this.session.world.scene.add(c.root); c.data = g.d; this.ghost = c; c.setLod(false); }
   ghostStep(dt) { const g = this.ghost, R = this.session.race; if (!g) return; const k = Math.max(0, R.phase === 'race' ? R.time * GHOST_HZ : 0), i = Math.floor(k), f = k - i, d = g.data, n = d.length / 5; g.root.visible = i < n - 1; if (!g.root.visible) return; const a = i * 5, b = a + 5, q = d[a + 4], x = lerp(d[a], d[b], f), z = lerp(d[a + 2], d[b + 2], f), sp = Math.hypot(d[b] - d[a], d[b + 2] - d[a + 2]) * GHOST_HZ; g.root.position.set(x, lerp(d[a + 1], d[b + 1], f), z); g.root.rotation.y = d[a + 3] + wrapPi(d[b + 3] - d[a + 3]) * f; this.session.view.ghost?.(g,x,g.root.position.y,z,d[a+3]+wrapPi(d[b+3]-d[a+3])*f,q); g.update(dt, { state: 'run', speed: sp, grounded: !(q & 1), drift: q & 2 ? 1 : q & 4 ? -1 : 0, boost: !!(q & 8), steer: 0 }); }
 
   // ------------------------------------------------------------ afterwards
   results() {
     if (this.state !== 'race') return; this.state = 'results'; const s = this.session, R = s.race; R.finishAll(); this.hudLayer.style.display = 'none'; const trial = this.mode === 'trial', order = [...R.order]; let head = trial ? 'Your run' : 'Results', rows = '';
     const row = (r, i, extra, more = '') => `<div class="r ${r.human !== null ? 'me' : ''}" style="--pc:var(--p${r.human ?? 0});animation-delay:${i * 0.06}s"><b class="m${i + 1}">${i + 1}</b><img src="${this.icons.face[r.spec.id]}" alt=""><span>${r.spec.name}${r.human !== null && this.players.length > 1 ? ` (P${r.human + 1})` : ''}</span><span>${extra}</span><u>${more}</u></div>`;
-    if (trial) { const r = order[0], T = (this.records.trial ??= {}), old = T[this.track.id]; if (!old || r.time < old) { T[this.track.id] = +r.time.toFixed(3); save('records', this.records); save('ghost.' + this.track.id, { id: r.spec.id, d: s.recording }); head = old ? `${(old - r.time).toFixed(2)} seconds faster!` : 'A time to beat'; } else head = `${(r.time - old).toFixed(2)} seconds off your best`; rows = [...r.laps.map((l, i) => `<div class="r"><b>${i + 1}</b><span></span><span>${this.track.platinum ? 'Run' : this.track.sectors ? 'Sector' : 'Lap'} ${i + 1}</span><span>${clock(l)}</span><u></u></div>`), `<div class="r me" style="--pc:var(--p0)"><b></b><img src="${this.icons.face[r.spec.id]}" alt=""><span>Total</span><span>${clock(r.time)}</span><u></u></div>`].join(''); }
+    if (trial) { const r = order[0], T = (this.records.trial ??= {}), key = recordKey(this.track), old = T[key]; if (!old || r.time < old) { T[key] = +r.time.toFixed(3); save('records', this.records); save('ghost.' + key, { id: r.spec.id, d: s.recording }); head = old ? `${(old - r.time).toFixed(2)} seconds faster!` : 'A time to beat'; } else head = `${(r.time - old).toFixed(2)} seconds off your best`; rows = [...r.laps.map((l, i) => `<div class="r"><b>${i + 1}</b><span></span><span>${this.track.platinum && !this.track.circuit ? 'Run' : this.track.sectors ? 'Sector' : 'Lap'} ${i + 1}</span><span>${clock(l)}</span><u></u></div>`), `<div class="r me" style="--pc:var(--p0)"><b></b><img src="${this.icons.face[r.spec.id]}" alt=""><span>Total</span><span>${clock(r.time)}</span><u></u></div>`].join(''); }
     else rows = order.map((r, i) => row(r, i, (r.estimated ? '≈ ' : '') + clock(r.time), this.mode === 'cup' ? `+${POINTS[i]}` : '')).join('');
     if (this.mode === 'cup') { order.forEach((r, i) => { const p = (this.cup.pts[r.spec.id] ??= { id: r.spec.id, human: r.human, pts: 0, wins: 0 }); p.pts += POINTS[i]; if (!i) p.wins++; }); }
     const hoopScore = R.hoops.length ? `<div class="haul">${s.view.humans.map((r) => `<span>${r.spec.name} &nbsp; ${r.hoopCount === R.hoops.length ? 'Gold badge!' : r.hoopCount + '/3 hoops'}</span>`).join('')}</div>` : '';

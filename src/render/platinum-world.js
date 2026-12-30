@@ -2,7 +2,26 @@ import * as T from 'three';
 import { group, kit, sides, ink, cream, gold, TAU, PI, paint } from './tour-kit.js';
 import { release } from './assets.js';
 import { clamp, rng, smooth } from '../race/path.js';
-import { ARC, GAP, LEG, BUMPERS, BOARD, nest, tide, obstacleD, obstacleH } from '../tracks/platinum.js';
+import {
+  ARC,
+  GAP,
+  LEG,
+  BUMPERS,
+  KICKERS,
+  FLIP_ANGLE,
+  PIVOT,
+  CIRCUIT,
+  circuit,
+  bend,
+  incline,
+  forward,
+  altitude,
+  DROP,
+  nest,
+  tide,
+  obstacleD,
+  obstacleH,
+} from '../tracks/platinum.js';
 
 const R = ARC / PI,
   cyan = '+#47eafa',
@@ -28,8 +47,17 @@ export function frameAt(id, s, d, h, p, rot) {
     p.set(0, (k === 1 ? -GAP : 0) + sign * (Math.cos(a) * R - Math.max(0, u - ARC)), 2 * R * k + Math.sin(a) * R);
     p.add(v.set(-d, h, 0).applyQuaternion(rot));
   } else if (id === 'fall') {
-    rot.setFromAxisAngle(v.set(1, 0, 0), PI / 2);
-    p.set(-d, -s, h);
+    const z = forward(s),
+      turn = z / 77;
+    const slope = 0.62 * Math.sin(turn);
+    rot.setFromEuler(new T.Euler(incline(s), Math.atan(slope), -0.14 * Math.cos(turn) * smooth(1110, 960, s), 'YXZ'));
+    p.set(47.74 * (1 - Math.cos(turn)), altitude(s) - DROP, z);
+    p.add(v.set(-d, h, 0).applyQuaternion(rot));
+  } else if (id === 'multibawk') {
+    const road = circuit.pos(s);
+    rot.setFromEuler(new T.Euler(-Math.atan(circuit.val(circuit.ty, s)), road.yaw, bend(s), 'YXZ'));
+    p.set(road.x, road.y, road.z);
+    p.add(v.set(-d, h, 0).applyQuaternion(rot));
   } else if (id === 'reef') {
     const a = s / 122;
     p.set(-d * Math.cos(a) + 122 * (1 - Math.cos(a)), h - s * 0.27, (122 + d) * Math.sin(a));
@@ -52,7 +80,7 @@ export class PlatinumWorld {
     this.rand = rng(729);
     const sky = this.id === 'fall';
     this.scene.background = new T.Color(haze[this.id]);
-    this.scene.fog = new T.Fog(haze[this.id], sky ? 350 : 40, { orbit: 580, reef: 165, fall: 2150, multibawk: 170 }[this.id]);
+    this.scene.fog = new T.Fog(haze[this.id], sky ? 94 : 40, { orbit: 580, reef: 165, fall: 850, multibawk: 370 }[this.id]);
     this.sunDir = new T.Vector3(0.5, 1, -0.5).normalize();
     const sun = new T.DirectionalLight('#fff3d7', 2.22);
     sun.position.copy(this.sunDir);
@@ -105,7 +133,7 @@ export class PlatinumWorld {
       K.rock(a, '#976882', 0, 0, 0, 1.09);
       for (let i = 0; i < 10; i++) K.rock(a, i % 3 ? '#673f66' : '#d5a7aa', r() - 0.5, r() - 0.5, -0.78, 0.27);
     } else if (o.kind === 'balloon') {
-      a.rotation.x = -PI / 2;
+      a.rotation.x = -incline(o.s);
       K.ball(a, '#ff3855', 0, 0, 0, 1, 1.25, 1);
       for (let i = 0; i < 6; i++) K.ball(a, cream, 0, 0, 0, 0.14, 1.3, 1.03, 0, (i * PI) / 6);
       K.box(a, '#c37840', 0, -1.69, 0, 0.62, 0.55, 0.62);
@@ -181,9 +209,102 @@ export class PlatinumWorld {
         K.tube(d, crater, 0, -0.34, 0, sz, 0.35);
         K.tire(d, dust, 0, -0.41, 0, sz, sz, 1.9, PI / 2);
       }
+      // Keep the surface installations radial to each moon. Place their
+      // foundations on the sphere at the actual distance from the runway.
+      for (let n = 0; n < 8; n++)
+        for (const k of sides) {
+          const s = i * LEG + 12 + n * 21;
+          const dist = 17 + r() * 5;
+          const seat = place(g, this.id, s, k * dist, Math.sqrt((R - 0.6) ** 2 - dist ** 2) - R);
+          seat.rotateZ(k * Math.asin(dist / R));
+          if (i === 0) {
+            K.tube(seat, ink, 0, 0, 0, 4.7, 2.5);
+            K.tire(seat, cyan, 0, 1, 0, 4.1, 4.1, 1.3, PI / 2);
+            if ((n + k + 1) % 3) {
+              K.ball(seat, '#e1e6ff', 0, 1, 0, 4.2, 4.6, 4.2);
+              K.tube(seat, '#2e428a', 0, 2.2, 0, 4.18, 1.35);
+              for (let j = 0; j < 14; j++) K.ball(seat, cyan, 4.15 * Math.sin((j * TAU) / 14), 2.2, 4.15 * Math.cos((j * TAU) / 14), 0.31);
+              K.tube(seat, gold, 0, 6, 0, 0.16, 4);
+              K.ball(seat, pink, 0, 8, 0, 0.49);
+            } else {
+              K.tube(seat, '#8d92bb', 0, 4, 0, 1.36, 8);
+              const dish = place(this.scene, this.id, s, k * dist, Math.sqrt((R - 0.6) ** 2 - dist ** 2) - R);
+              dish.quaternion.copy(seat.quaternion);
+              dish.translateY(8);
+              const base = dish.quaternion.clone();
+              K.ball(dish, '#deebff', 0, 0, 0, 5.2, 1.06, 5.2);
+              K.tire(dish, cyan, 0, 0.14, 0, 5, 5, 1.2, PI / 2);
+              for (const l of sides) K.pole(dish, ink, [l * 3, 0.65, 0], [0, 4.1, 0], 0.11);
+              K.ball(dish, gold, 0, 4.1, 0, 0.56);
+              K.batch(dish, 'tracking dish');
+              this.live.push((time) => {
+                dish.quaternion.copy(base);
+                dish.rotateY(time * 0.6 + n);
+                dish.rotateX(0.84);
+              });
+            }
+          } else if (i === 1) {
+            const height = 6 + 13 * r();
+            K.cone(seat, '#763843', 0, height * 0.32, 0, 7, height * 0.9);
+            for (let j = 0; j < 8; j++) {
+              const angle = (j * PI) / 4;
+              K.rock(seat, j % 2 ? '#4e2947' : '#994330', Math.sin(angle) * 4, 1.7, Math.cos(angle) * 4, 2.4, 5 + r() * 4, 3);
+              K.pole(seat, '+#fa5e17', [Math.sin(angle) * 5, 1, Math.cos(angle) * 5], [0, height * 0.79, 0], 0.28);
+            }
+            K.tire(seat, '+#ff4216', 0, height * 0.74, 0, 1.7, 1.7, 2, PI / 2);
+            K.ball(seat, yellow, 0, height * 0.76, 0, 1.52, 1, 1.52);
+            const sparks = group(this.scene);
+            sparks.position.copy(seat.position);
+            sparks.quaternion.copy(seat.quaternion);
+            for (let j = 0; j < 12; j++) K.ball(sparks, j % 3 ? yellow : pink, 2 * r() - 1, r() * 4, 2 * r() - 1, 0.16 + r() * 0.26);
+            K.batch(sparks, 'lava spray');
+            this.live.push((time) => {
+              const u = (time * 0.52 + n * 0.37 + k * 0.2) % 1;
+              sparks.position.copy(seat.position);
+              sparks.translateY(height * 0.76 + 21 * u * (1 - u));
+              sparks.scale.set(1 + 2 * u, 0.3 + Math.sin(u * PI), 1 + 2 * u);
+            });
+          } else {
+            for (let j = -2; j <= 2; j++) {
+              const h = 6 + 16 * r();
+              const shard = group(seat, k * (2 - r() * 2), -0.85, j * 2.25);
+              shard.rotation.z = -k * (0.07 + r() * 0.34);
+              K.tube(shard, j % 2 ? '#7f7cef' : '#60dbed', 0, h * 0.5, 0, 1.87, h);
+              K.cone(shard, '#b9faff', 0, h + 2, 0, 1.87, 4);
+              K.tube(shard, j % 2 ? pink : cyan, 0, h * 0.8, 0, 1.9, 0.36);
+            }
+          }
+        }
+      // Two twisting strings of guide lights make the gravity change visible
+      // across the gap even when there is no other runner in sight.
+      for (const k of sides) {
+        const points = [];
+        for (let j = 0; j <= 60; j++) {
+          const p = new T.Vector3();
+          frameAt(this.id, i * LEG + ARC + (j * GAP) / 60, k * 11.4, -0.48, p, new T.Quaternion());
+          points.push(p);
+        }
+        const line = new T.TubeGeometry(new T.CatmullRomCurve3(points), 100, 0.095, 6);
+        this.scene.add(new T.Mesh(line, new T.MeshBasicMaterial({ color: beacon.slice(1) })));
+      }
+      for (const s of [198, 218, 263, 288]) {
+        const gate = place(g, this.id, i * LEG + s, 0, 4.6);
+        K.ring(gate, ink, 0, 0, 0, 18, 18, 5);
+        for (let j = 0; j < 32; j++) {
+          const angle = (j * TAU) / 32;
+          K.box(gate, j % 4 ? beacon : cream, 18 * Math.sin(angle), 18 * Math.cos(angle), -0.48, 2.34, 0.58, 0.3, 0, 0, -angle);
+        }
+      }
       for (let s = i ? 0 : -12; s < ARC; s += 2) {
         const a = place(g, this.id, i * LEG + s + 1);
         K.box(a, s >= 144 ? (s % 4 ? '#f88c30' : '#ffcb45') : s % 8 ? crater : '#545687', 0, -0.19, 0, 23, 0.38, 2.045);
+        if (s < 144) {
+          for (const k of sides) {
+            K.box(a, i === 1 ? '+#ff5c29' : beacon, k * 8.6, 0.045, 0, 0.16, 0.05, 2.07);
+            if (!(s % 10)) K.box(a, cream, k * 7.8, 0.05, 0, 1.4, 0.07, 0.33);
+            if (!(s % 18)) K.box(a, '#ddd9fa', k * 1.2, 0.06, 0, 2.72, 0.08, 0.38, 0, k * 0.54);
+          }
+        }
         for (const k of sides) {
           K.box(a, ink, k * 11, 0, 0, 0.85, 0.53, 2.04);
           if (!(s % 4)) K.box(a, beacon, k * 11, 0.32, 0, 0.55, 0.18, 1.84);
@@ -194,8 +315,8 @@ export class PlatinumWorld {
         const a = place(g, this.id, i * LEG + s);
         for (const k of sides) K.ball(a, beacon, k * 11, -0.25, 0, 0.18, 0.18, 0.65);
       }
-      for (let j = 0; j < 6; j++) {
-        const sat = place(g, this.id, i * LEG + 25 + j * 42, j % 2 ? -26 : 32, 15 + r() * 20);
+      for (let j = 0; j < 3; j++) {
+        const sat = place(this.scene, this.id, i * LEG + 26 + j * 91, j % 2 ? -35 : 34, 22 + r() * 20);
         sat.rotateZ(r() * PI);
         K.tube(sat, cream, 0, 0, 0, 1.4, 5);
         K.tube(sat, gold, 0, 2.4, 0, 1.46, 0.62);
@@ -203,6 +324,15 @@ export class PlatinumWorld {
           K.box(sat, '#dadbee', k * 6, 0, 0, 10, 3.5, 0.29);
           for (let b = 0; b < 5; b++) K.box(sat, '#2952ad', k * (2 + b * 1.97), 0, 0, 1.84, 3.22, 0.31);
         }
+        K.batch(sat, 'orbiter');
+        const attitude = sat.quaternion.clone(),
+          home = sat.position.clone();
+        this.live.push((time) => {
+          sat.quaternion.copy(attitude);
+          sat.position.copy(home);
+          sat.translateY(Math.sin(time * 0.45 + j) * 4);
+          sat.rotateY(time * 0.3);
+        });
       }
     }
     for (let i = 0; i < 290; i++)
@@ -233,17 +363,17 @@ export class PlatinumWorld {
     // A pressurised hangar with a split hatch and eight docking pads.
     K.box(ship, '#57608e', 0, -1, -1, 25, 1, 21);
     for (const k of sides) {
-      K.box(ship, '#59669a', 5.91*k, 4.4, 4.84, 11.62, 9.72, 0.28);
-      K.box(ship, cyan, 0.22*k, 4.35, 4.66, 0.13, 9.5, 0.1);
-      K.box(ship, ink, 6*k, 4.94, 4.64, 9.8, 3.4, 0.18);
-      K.box(ship, '#2579ae', 6*k, 4.94, 4.51, 9.25, 2.86, 0.14);
-      for (const x of [3.7, 6, 8.3]) K.box(ship, ink, x*k, 4.94, 4.4, 0.18, 3.02, 0.16);
+      K.box(ship, '#59669a', 5.91 * k, 4.4, 4.84, 11.62, 9.72, 0.28);
+      K.box(ship, cyan, 0.22 * k, 4.35, 4.66, 0.13, 9.5, 0.1);
+      K.box(ship, ink, 6 * k, 4.94, 4.64, 9.8, 3.4, 0.18);
+      K.box(ship, '#2579ae', 6 * k, 4.94, 4.51, 9.25, 2.86, 0.14);
+      for (const x of [3.7, 6, 8.3]) K.box(ship, ink, x * k, 4.94, 4.4, 0.18, 3.02, 0.16);
       for (let j = 0; j < 4; j++) {
-        const x = (j + 0.5)*2.68*k;
-        K.ring(ship, cyan, x, -0.47, 2.85, 1.07, 1.07, 0.16, PI/2);
-        K.box(ship, yellow, x, 1.2, 4.62, 1.85, 0.47, 0.1, 0, 0, k*0.37);
+        const x = (j + 0.5) * 2.68 * k;
+        K.ring(ship, cyan, x, -0.47, 2.85, 1.07, 1.07, 0.16, PI / 2);
+        K.box(ship, yellow, x, 1.2, 4.62, 1.85, 0.47, 0.1, 0, 0, k * 0.37);
         K.box(ship, cyan, x, 7.7, 4.62, 1.7, 0.2, 0.1);
-        K.box(ship, cream, k*10.8, -0.47, -1.4-j*2.7, 0.24, 0.04, 1.7);
+        K.box(ship, cream, k * 10.8, -0.47, -1.4 - j * 2.7, 0.24, 0.04, 1.7);
       }
     }
     this.finish(ship, 0);
@@ -252,7 +382,7 @@ export class PlatinumWorld {
   finish(g, y) {
     const K = this.k;
     for (const k of sides) {
-      const x = 11.5 * k;
+      const x = (this.id === 'multibawk' ? 12.55 : 11.5) * k;
       K.tube(g, gold, x, y + 5, 0, 0.35, 12);
       if (this.id === 'reef') {
         K.tube(g, '#84bcb7', x, -7.2, 0, 1.04, 14.5);
@@ -290,27 +420,78 @@ export class PlatinumWorld {
         }
       }
     }
-    for (let i = 0; i < 155; i++) {
-      const a = i * 2.4,
-        d = 45 + r() * 360;
-      const cloud = group(g, d * Math.cos(a), -r() * (L - 150), d * Math.sin(a));
-      const size = Math.min(d * 0.26, 36);
-      for (let j = 0; j < 7; j++)
+    // Stack the limestone pillars from the sea bed to the flight line.
+    // Their long axes stay vertical as the route bends around the headlands.
+    for (let s = 5; s < 1000; s += 22) {
+      const bridge = [93, 357, 709, 885].includes(s);
+      for (const k of sides) {
+        const open = (s > 154 && s < 305) || (s > 454 && s < 652) || s > 900;
+        if (!bridge && (open ? k === 1 || r() < 0.48 : r() < 0.15)) continue;
+        const channel = place(g, this.id, s, k * (bridge ? 45 : 47 + r() * 34), 0);
+        channel.quaternion.identity();
+        const floor = -L - channel.position.y - 4;
+        const top = bridge ? 29 + r() * 18 : -40 + r() * 71;
+        const mid = (floor + top) / 2,
+          width = 14 + r() * 7;
+        K.tube(channel, '#426177', 0, mid, 0, width, top - floor, width * 1.22);
+        for (let n = 0; n < 7; n++) {
+          const a = (n * TAU) / 7 + (k < 0 ? PI : 0),
+            h = top - r() * 36;
+          const x = width * Math.cos(a),
+            z = width * Math.sin(a);
+          const stream = n === 0 && (s % 66 === 5 || bridge);
+          if (stream) continue;
+          K.rock(channel, n % 2 ? '#687d86' : '#789391', x, (h + floor) / 2, z, 7, (h - floor) * 0.5, 8);
+          K.rock(channel, '#537779', x, h - 14, z, 7.5, 9, 7.5);
+          K.ball(channel, '#339065', x, h - 9, z, 6, 2.4, 6);
+        }
+        if (s % 66 === 5 || bridge) {
+          const x = k * (width + 0.32);
+          K.box(channel, '#65d6ef', x, mid, 0, 3, top - floor, 6);
+          for (let j = -1; j <= 1; j++) K.box(channel, '#d2ffff', x + k * 1.55, mid, 2 * j, 0.2, top - floor, 0.44);
+          K.ball(channel, '#b5fdff', x, top, 0, 2, 1.45, 3);
+          for (let j = 0; j < 8; j++) K.ball(channel, '#bffcff', x + k * (j % 3), floor + 2, j - 4, 1.6, 2, 1.3);
+        }
+        K.ball(channel, '#319469', 0, top, 0, width * 1.05, 5, width * 1.21);
+        for (let j = 0; j < 9; j++) {
+          const x = (r() - 0.5) * width * 1.38,
+            z = (r() - 0.5) * width * 1.38;
+          K.ball(channel, j % 2 ? '#67c766' : '#3cac59', x, top + 4, z, 4, 3 + r() * 5, 4);
+        }
+      }
+      if (bridge) {
+        const arch = place(g, this.id, s, 0, 19);
+        arch.quaternion.setFromAxisAngle(v.set(0, 1, 0), Math.atan(0.62 * Math.sin(forward(s) / 77)));
+        K.box(arch, '#607680', 0, 9, 0, 94, 7, 12);
+        for (let j = -6; j <= 6; j++) {
+          K.rock(arch, j % 2 ? '#729780' : '#8d9c8b', j * 6, 5, 0, 6, 6 + r() * 3, 7);
+          K.ball(arch, '#53bc61', j * 6, 14, 0, 7, 4, 7);
+          K.tube(arch, '#2c885b', j * 6, 0, 0, 0.16, 3 + r() * 6);
+        }
+      }
+    }
+    for (let i = 0; i < 178; i++) {
+      const s = r() * 1050;
+      const cloud = place(g, this.id, s, (i % 2 ? 1 : -1) * (85 + 310 * r()), r() * 215 - 100);
+      cloud.quaternion.identity();
+      const size = 9 + 22 * r();
+      for (let j = 0; j < 6; j++)
         K.ball(
           cloud,
           i % 4 ? '#ffffff' : '#d4e8ff',
-          (r() - 0.5) * size * 2.4,
-          (r() - 0.5) * size * 0.67,
-          (r() - 0.5) * size * 1.2,
+          (r() - 0.5) * size * 1.5,
+          (r() - 0.5) * size * 0.5,
+          (r() - 0.5) * size,
           size,
-          size * (0.5 + r() * 0.5),
+          0.59 * size,
           size,
         );
     }
-    for (let i = 0; i < 630; i++) {
+    for (let i = 0; i < 850; i++) {
       const a = i * 2.399,
-        d = 17 + r() * 32;
-      K.tube(g, '#d6faff', d * Math.cos(a), -r() * (L - 32), d * Math.sin(a), 0.035, 2 + r() * 6);
+        d = 16 + r() * 15;
+      const gust = place(g, this.id, r() * (L - 48), d * Math.cos(a), d * Math.sin(a));
+      K.tube(gust, '+#acfcff', 0, 0, 0, 0.022, 2 + r() * 8, 0.022, PI / 2);
     }
     const barge = (this.barge = group(this.scene, 0, -L, 0));
     K.box(barge, '#a23739', 0, -1.56, 0, 20, 2.45, 13);
@@ -465,139 +646,208 @@ export class PlatinumWorld {
   }
 
   multibawk() {
-    const K = this.k,
-      g = this.decor;
+    const g = this.decor,
+      K = this.k,
+      r = this.rand;
     this.stars();
-    const enamel = paint(1152, 1344, (c) => {
-      const grad = c.createRadialGradient(576, 595, 12, 576, 595, 850);
-      grad.addColorStop(0, '#77298a');
-      grad.addColorStop(1, '#1c1249');
-      c.fillStyle = grad;
-      c.fillRect(0, 0, 1152, 1344);
-      c.translate(576, 1312);
-      c.scale(32, -32);
-      c.lineCap = 'round';
-      c.lineJoin = 'round';
-      const path = (points, color, width) => {
-        c.strokeStyle = color;
-        c.lineWidth = width;
+    const track = (s, d = 0, h = 0) => place(g, this.id, s, d, h);
+    const tunnels = [[284, 384, cyan], [751, 844, yellow]];
+    const inTunnel = (s) => tunnels.some(([start, end]) => s > start - 5 && s < end + 5);
+    // Extrude the enamel playfield and both guide rails on the same banked curve.
+    const enamel = paint(768, 1024, (c) => {
+      const shade = c.createLinearGradient(0, 0, 768, 0);
+      shade.addColorStop(0, '#321544');
+      shade.addColorStop(0.5, '#803786');
+      shade.addColorStop(1, '#321544');
+      c.fillStyle = shade;
+      c.fillRect(0, 0, 768, 1024);
+      for (let i = 0; i < 160; i++) {
+        c.fillStyle = i % 2 ? '#ad538f' : '#bc7196';
         c.beginPath();
-        for (const [x, y] of points) c.lineTo(x, y);
-        c.stroke();
-      };
-      for (let j = 0; j < 120; j++) {
-        const x = this.rand() * 36 - 18,
-          z = this.rand() * 42 - 1;
-        path(
-          [
-            [x - 0.14, z],
-            [x + 0.14, z],
-          ],
-          '#ab68d4',
-          0.06,
-        );
-        path(
-          [
-            [x, z - 0.14],
-            [x, z + 0.14],
-          ],
-          '#ab68d4',
-          0.06,
-        );
+        c.arc(r() * 768, r() * 1024, 1 + r() * 2, 0, TAU);
+        c.fill();
       }
       for (const k of sides) {
-        for (let i = 0; i < 3; i++)
-          path(
-            [
-              [k * (1 + i), 0],
-              [k * (16 - i), 9],
-              [k * (16 - i), 31],
-              [k * (9 - i), 38],
-              [0, 38],
-            ],
-            ['#ff6950', '#ffc847', '#ee2c89'][i],
-            0.26,
-          );
-        for (let j = 0; j < 3; j++)
-          path(
-            [
-              [k * 7, 24 + j * 2],
-              [k * 9, 25 + j * 2],
-              [k * 11, 24 + j * 2],
-            ],
-            '#ffcb5e',
-            0.62,
-          );
-      }
-      for (const [x, z] of BUMPERS)
-        for (let j = 0; j < 2; j++) {
-          c.strokeStyle = j ? '#ff5887' : '#ffa449';
-          c.lineWidth = j ? 0.14 : 0.33;
-          c.beginPath();
-          c.arc(x, z, 3.55 + j * 0.55, 0, TAU);
-          c.stroke();
+        c.save();
+        c.translate(384, 0);
+        c.scale(k, 1);
+        for (let i = 0; i < 3; i++) {
+          c.fillStyle = ['#ff5390', '#ff913c', '#ffd956'][i];
+          c.fillRect(348 - 13 * i, 0, 8, 1024);
         }
-      c.scale(1, -1);
-      c.textAlign = 'center';
-      c.font = '3px "Bowlby One"';
-      c.fillStyle = '#220958';
-      c.strokeStyle = '#220958';
-      c.lineWidth = 0.55;
-      c.strokeText('MULTIBAWK!', 0, -7.7, 19);
-      c.fillStyle = '#ffe899';
-      c.fillText('MULTIBAWK!', 0, -7.7, 19);
-    });
-    const field = new T.Mesh(new T.PlaneGeometry(36, 42), enamel);
-    field.position.set(0, 0, 20);
-    field.rotation.set(-PI / 2, 0, PI);
-    this.scene.add(field);
-    K.box(g, '#4b255e', 0, -1.7, 20, 39, 3.3, 45);
-    for (const side of sides) {
-      K.box(g, ink, side * 18.5, 0, 20, 1.5, 3, 44);
-      K.box(g, pink, side * 18.5, 1.52, 20, 0.44, 0.13, 44);
-      for (let i = 0; i < 23; i++) K.ball(g, i % 2 ? yellow : cream, side * 19.38, 0.8, i * 1.83, 0.4);
-      for (let i = 0; i < 2; i++) {
-        const rail = new T.CatmullRomCurve3(
-          [
-            [side * 17.5, 0, 1],
-            [side * 19.4, 1.6, 6],
-            [side * 22.3, 3 + i, 12],
-            [side * 21, 3 + i, 23],
-            [side * 27, 2, 32],
-            [side * 20, 1, 42],
-            [side * 6, 1, 42],
-          ].map(([x, y, z]) => new T.Vector3(x, y, z)),
-        );
-        this.scene.add(
-          new T.Mesh(new T.TubeGeometry(rail, 90, 0.34, 9), new T.MeshStandardMaterial({ color: '#dad6ff', roughness: 0.24 })),
-        );
+        for (let j = 0; j < 4; j++) {
+          c.save();
+          c.translate(0, 256 * j);
+          c.fillStyle = '#ffe36b';
+          c.beginPath();
+          c.moveTo(270, 30);
+          c.lineTo(298, 65);
+          c.lineTo(298, 102);
+          c.lineTo(270, 67);
+          c.lineTo(242, 102);
+          c.lineTo(242, 65);
+          c.fill();
+          c.restore();
+        }
+        c.restore();
       }
-      K.pole(g, '#ff8040', [side * 18, 1, 41], [side * 4.5, 1, 41], 1);
-      for (let i = 0; i < 8; i++) K.cone(g, cream, side * (5.7 + i * 1.68), 2.2, 42, 1.47, 3 + this.rand() * 4);
+      c.strokeStyle = '#cc689a';
+      c.lineWidth = 4;
+      c.beginPath();
+      c.arc(384, 512, 176, 0, TAU);
+      c.stroke();
+      c.fillStyle = '#ac508f';
+      c.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const a = (i * PI) / 5,
+          l = i % 2 ? 68 : 148;
+        c.lineTo(384 + l * Math.sin(a), 512 - l * Math.cos(a));
+      }
+      c.fill();
+    });
+    enamel.map.wrapT = T.RepeatWrapping;
+    const positions = [],
+      uv = [],
+      idx = [],
+      rails = [[], []];
+    for (let s = 0; s <= CIRCUIT; s += 2) {
+      const n = positions.length / 3;
+      if (n) idx.push(n - 2, n - 1, n, n, n - 1, n + 1);
+      for (const k of sides) {
+        const p = new T.Vector3(),
+          rotation = new T.Quaternion();
+        frameAt(this.id, s, k * 12.4, 0, p, rotation);
+        positions.push(...p.toArray());
+        uv.push((k + 1) / 2, (s / CIRCUIT) * 34);
+        if (s === CIRCUIT) continue;
+        rails[k < 0 ? 0 : 1].push(p.clone().add(v.set(0, 1.36, 0).applyQuaternion(rotation)));
+        // Track d points right, while the local X axis points left.
+        const a = track(s + 1, -k * 12.45);
+        K.box(a, ink, 0, -0.33, 0, 1.08, 3.3, 2.5 + 26 * Math.abs(circuit.val(circuit.k, s)));
+        const turn = bend(s);
+        if (Math.abs(turn) > 0.064) {
+          // Painted inside kerbs and chevrons on the outside of the bend.
+          if (turn * k < 0) {
+            const span = 2 * (1 - Math.abs(circuit.val(circuit.k, s)) * 11.28);
+            K.box(a, s % 4 ? cream : '#f22654', -k * 1.17, 0.04, 0, 1.3, 0.08, span);
+          }
+          else if (s % 12 === 0 && !inTunnel(s) && !KICKERS.some((p) => Math.abs(s - p - 7) < 4)) {
+            const sign = group(a, k * 1.88, 3.12, 0, -k * 0.96);
+            K.tube(a, ink, k * 1.88, 0.6, 0, 0.26, 3.4);
+            K.box(a, ink, k * 0.9, 0.25, 0, 2.2, 0.6, 0.6);
+            K.box(sign, ink, 0, 0, 0, 0.32, 3.68, 4.56);
+            for (const j of sides)
+              K.box(sign, yellow, -k * 0.18, j * 0.59, 0, 0.1, 0.58, 2.1, j * 0.68);
+          }
+        }
+        if (s % 6 === 0) K.ball(a, s % 12 ? yellow : cream, 0, 1.64, 0, 0.34);
+      }
     }
-    this.paddles = sides.map((k) => {
-      const arm = group(this.scene, k * 15, 0.55, 2.29);
-      K.box(arm, '#cf193f', -k * 7, 0, 0, 14, 0.96, 2.25);
-      K.box(arm, '#ff8b4f', -k * 7, 0.49, 0, 14, 0.16, 1.86);
-      K.box(arm, cream, -k * 7, 0.58, 0.2, 12, 0.13, 0.28);
-      K.tube(arm, '#ef2145', 0, 0, 0, 1.77, 1.19);
-      K.tube(arm, cream, 0, 0.68, 0, 1.15, 0.33);
-      K.tube(arm, '#f9394e', -k * 14, 0, 0, 1.17, 1.1);
-      K.batch(arm, 'flipper');
-      return arm;
+    const deck = new T.BufferGeometry();
+    deck.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
+    deck.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+    deck.setIndex(idx);
+    deck.computeVertexNormals();
+    this.scene.add(new T.Mesh(deck, enamel));
+    for (const points of rails) {
+      const path = new T.CatmullRomCurve3(points, true);
+      this.scene.add(new T.Mesh(new T.TubeGeometry(path, 640, 0.26, 8, true), new T.MeshBasicMaterial({ color: '#ff2879' })));
+    }
+    for (let s = 4; s < CIRCUIT; s += 22) {
+      const a = track(s);
+      for (const k of sides) {
+        const h = 8 + 42 * r(),
+          x = k * (29 + 32 * r());
+        const tower = circuit.pos(s, -x);
+        if (circuit.find(tower.x, tower.z).dist > 29) {
+          const building = group(g, tower.x, tower.y, tower.z, tower.yaw);
+          K.box(building, s < 390 ? '#26164c' : s < 790 ? '#183665' : '#451e53', 0, -22, 0, 13, h * 2, 15);
+          for (let i = 0; i < 6; i++)
+            K.box(building, i % 3 ? (s < 390 ? pink : s < 790 ? cyan : yellow) : cream, 0, h - 24 - 3 * i, 0, 13.35, 0.48, 15.33);
+        }
+        K.tube(a, ink, k * 13.8, -20, 0, 1.6, 43);
+        K.box(a, gold, k * 14, -0.12, 0, 3.6, 1.4, 3);
+        if (s % 44 === 4 && !inTunnel(s) && Math.abs(bend(s)) < 0.065) {
+          const coil = group(a, k * 14, 2, 0);
+          K.tube(coil, '#ce3158', 0, 2, 0, 1.04, 7);
+          for (let i = 0; i < 5; i++) K.tire(coil, cream, 0, i, 0, 1, 1, 0.64, PI / 2);
+          K.ball(coil, yellow, 0, 5.5, 0, 1.5);
+        }
+      }
+    }
+    // Two enclosed runs break up the open city skyline.
+    for (const [start, end, accent] of tunnels) {
+      for (let s = start; s <= end; s += 7) {
+        const frame = track(s);
+        K.ring(frame, ink, 0, 0, 0, 14.4, 16, 8);
+        K.ring(frame, accent, 0, 0, -0.68, 14.36, 16, 1.4);
+        for (let j = -5; j <= 5; j++) K.ball(frame, cream, 14.1 * Math.sin(j * 0.28), 15.7 * Math.cos(j * 0.28), -0.82, 0.28);
+      }
+    }
+    // Both arms sweep forward from fixed pivots. Each view shows its own charge and release.
+    this.paddles = KICKERS.map((s, i) => {
+      for (let j = 0; j < 6; j++) {
+        const a = track(s - j * 3.6 - 1);
+        for (const k of sides) K.box(a, j % 2 ? yellow : cyan, k * 4.8, 0.054, 0, 10.3, 0.055, 1.05, 0, k * 0.35);
+      }
+      const pair = place(this.scene, this.id, s);
+      const arms = sides.map((k) => {
+        const pivot = group(pair, k * PIVOT, 0.21, 0);
+        const arm = group(pivot);
+        K.tube(track(s, -k * PIVOT), ink, 0, 0.11, 0, 1.5, 0.28);
+        arm.scale.y = 0.55;
+        K.tube(arm, cream, 0, 0, 0, 1.5, 1.22);
+        K.tube(arm, pink, 0, 0.66, 0, 1.26, 0.24);
+        K.box(arm, '#ed1647', -k * 5.3, 0, 0, 10.6, 0.96, 2.12);
+        K.box(arm, cream, -k * 5.35, 0.5, 0, 8.4, 0.12, 1.36);
+        K.tube(arm, gold, -k * 10.6, 0, 0, 1.06, 1);
+        K.tube(arm, cream, -k * 10.6, 0.54, 0, 0.72, 0.12);
+        K.batch(arm, 'flipper');
+        const charge = group(arm);
+        for (let j = 0; j < 5; j++)
+          K.box(charge, cyan, -k * (2.1 + j * 1.6), 0.62, 0, 1.29, 0.12, 1.14);
+        K.batch(charge, 'paddle lights');
+        charge.visible = false;
+        pivot.rotation.y = -k * FLIP_ANGLE;
+        return { pivot, charge, k };
+      });
+      const gate = track(s + 7);
+      for (const k of sides) K.tube(gate, ink, k * 13, 6, 0, 0.58, 12);
+      K.box(gate, ink, 0, 12, 0, 27, 2.4, 1.6);
+      K.box(gate, i % 2 ? cyan : pink, 0, 11, 0, 27, 0.25, 1.8);
+      for (let j = -8; j <= 8; j++) K.ball(gate, j % 2 ? yellow : cream, j * 1.52, 12, -0.82, 0.36);
+      return (r, time) => {
+        // Show rivals' launches in the distance. Reset before this ball arrives.
+        const flip = r.flip?.kicker === i ? r.flip : this.race.racers.find(
+          (other) => other.flip?.kicker === i && time - other.flip.time < 0.52,
+        )?.flip;
+        const age = flip ? time - flip.time : 1;
+        const strength = flip === r.flip ? 1 : smooth(6, 17, s - r.s);
+        const kick = smooth(0, 0.105, age) * (1 - smooth(0.17, 0.52, age)) * (flip?.power ? 1 : 0.7) * strength;
+        for (const { pivot, charge, k } of arms) {
+          pivot.rotation.set(0, k * (-FLIP_ANGLE + kick * 0.94), -k * kick * 0.125, 'YXZ');
+          charge.visible = (r.nextPaddle === i && r.armed) || (flip?.power && age < 0.23 && strength > 0.5);
+        }
+      };
     });
-    this.lights = BUMPERS.map(([d, s]) => {
-      const disc = group(this.scene, -d, 0.03, s);
-      K.tube(disc, '#20887e', 0, 0, 0, 3.2, 0.05);
-      K.ring(disc, cyan, 0, 0.09, 0, 3, 3, 0.58, PI / 2);
-      K.box(disc, cream, 0.97, 0.15, -0.37, 1.94, 0.08, 0.51, 0, -0.79);
-      K.box(disc, cream, -0.45, 0.15, 0.05, 3.18, 0.08, 0.51, 0, 0.79);
-      K.batch(disc, 'lit');
-      return disc;
-    });
+    const goal = track(CIRCUIT);
+    this.finish(goal, 0);
+    K.box(goal, ink, 0, 10.55, 0.36, 25.6, 2.5, 0.52);
+    K.ring(goal, gold, 0, 13.3, 0, 2.3, 2.3, 2.8);
+    K.ball(goal, yellow, 0, 13.3, 0, 1.86);
+    for (let i = 0; i < 24; i++) {
+      for (let j = 0; j < 2; j++)
+        K.box(goal, (i + j) % 2 ? cream : ink, i - 11.5, 0.04, j - 0.5, 1, 0.07, 1);
+    }
+    for (let row = 0; row < 2; row++) for (let col = 0; col < 4; col++) {
+      const mark = track(-row * 4 - 1.55, (col - 1.5) * 3.8);
+      K.box(mark, yellow, 0, 0.046, 0, 2.8, 0.06, 0.2);
+      for (const k of sides) K.box(mark, yellow, 1.3 * k, 0.046, 0.45, 0.2, 0.06, 0.9);
+    }
     this.bumpers = BUMPERS.map(([d, s], i) => {
-      const g = group(this.scene, -d, 0, s);
-      const color = ['#ec355c', '#1aadd7', '#9448eb'][i];
+      const g = place(this.scene, this.id, s, d);
+      g.scale.set(0.69, 1, 0.69);
+      const color = ['#ec355c', '#1aadd7', '#9448eb'][i % 3];
       K.tube(g, ink, 0, 0.25, 0, 3.19, 0.48);
       K.tube(g, cream, 0, 0.93, 0, 2.2, 1.4);
       K.tube(g, color, 0, 1.86, 0, 3, 0.73);
@@ -608,14 +858,6 @@ export class PlatinumWorld {
       K.batch(g, 'mushroom');
       return g;
     });
-    this.yolk = group(this.scene, 0, 0, BOARD);
-    K.ball(this.yolk, yellow, 0, 1.8, 2.8, 4.8, 4.9, 3.6);
-    K.ring(this.yolk, cream, 0, 1.6, 1, 5, 5, 5);
-    K.batch(this.yolk, 'yolk');
-    this.lock = group(this.scene, 0, 0.7, 39.5);
-    K.box(this.lock, '#d5214a', 0, 0.55, 0, 9.4, 1.44, 1.75);
-    for (let i = -2; i <= 2; i++) K.box(this.lock, cream, i * 1.82, 1.32, 0, 0.88, 0.1, 1.78, 0, 0.34);
-    K.batch(this.lock, 'lock');
   }
 
   update(dt) {

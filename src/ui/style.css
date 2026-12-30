@@ -203,6 +203,7 @@ kbd { font: 800 .88em/1 var(--txt); display: inline-block; min-width: 1.75em; te
 .platinum .guide { position:absolute;width:auto; top:1.3em; right:1.2em; background:#1d1631ec; color:var(--cream); border-left:.32em solid var(--yolk); padding:.45em .8em; border-radius:.18em; font:800 1.24em/1.05 var(--txt); max-width:36%; }
 .platinum .guide:empty {display:none}
 .platinum .msg .note {font-size:1.58em}
+.platinum.multibawk .map {top:4.6em}
 .platinum.multibawk .slot { left:1.4em; top:4.7em; margin:0; width:4.8em; height:4.8em; }
 .platinum.multibawk .msg {top:5%}
 .platinum.multibawk .msg .count {font-size:4.5em}

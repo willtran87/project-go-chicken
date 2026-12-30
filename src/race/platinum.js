@@ -1,59 +1,26 @@
 import { clamp, lerp } from './path.js';
 import { useMove, breathe, MOVES } from './moves.js';
-import { gust, ARC, LEG, CHUTE, BUMPERS, BOARD, EDGE, nest, tide, layoutFor, obstacleD, obstacleH } from '../tracks/platinum.js';
+import {
+  gust,
+  ARC,
+  LEG,
+  CHUTE,
+  BUMPERS,
+  KICKERS,
+  ARM_ZONE,
+  paddleLine,
+  EDGE,
+  bend,
+  altitude,
+  nest,
+  tide,
+  layoutFor,
+  obstacleD,
+  obstacleH,
+} from '../tracks/platinum.js';
 
 const pull = (x, target, rate, dt) => lerp(x, target, 1 - Math.exp(-rate * dt));
 const items = ['shell', 'pepper', 'crow', 'pepper3', 'golden'];
-const shotSpeed = 38,
-  gravity = 17;
-const drag = 0.32,
-  travel = (t) => (1 - Math.exp(-drag * t)) / drag;
-export const shotX = (r) => r.aim * 38;
-export const shotAt = (r, t) => [r.d + shotX(r) * travel(t), 4 + shotSpeed * t - (gravity * t * t) / 2];
-export const targetFor = (r) => {
-  let best = [0, BOARD],
-    distance = Infinity;
-  BUMPERS.forEach(([x, z], i) => {
-    const cost = Math.abs(x - r.d) + (i === 2 ? 5 : 0);
-    if (!(r.lit & (1 << i)) && cost < distance) {
-      best = [x, z];
-      distance = cost;
-    }
-  });
-  return best;
-};
-function aimFor(r, x, z) {
-  const t = (shotSpeed - Math.sqrt(shotSpeed ** 2 - 2 * gravity * (z - 4))) / gravity;
-  return clamp((x - r.d) / (38 * travel(t)), -1, 1);
-}
-// Reserve a resting spot on a flipper. Prefer the inside slots so the
-// opposite bumper stays within reach, without stacking balls at the centre.
-function returnSlot(r) {
-  if (r.race.racers.length === 1) return 0;
-  const side = r.d < 0 ? -1 : 1;
-  for (let i = 0; i < 4; i++) {
-    for (const sign of [side, -side]) {
-      const d = sign * (i + 0.5) * 3.7;
-      if (!r.race.racers.some((q) => q !== r && q.caught && q.slot === d)) return d;
-    }
-  }
-  return 0;
-}
-function cradle(r) {
-  r.caught = true;
-  r.catchT = 0;
-  r.z = 4;
-  r.d = clamp(r.d, -14, 14);
-  r.slot = r.shots ? returnSlot(r) : r.d;
-  r.x = -r.d;
-  r.dx = r.dz = 0;
-  r.held = false;
-  r.aim = r.human === null || !r.shots ? aimFor(r, ...targetFor(r)) * 0.72 : 0;
-  if (r.lamps === 3 && ++r.finalTries >= 3) {
-    r.safeShot = true;
-    note(r, 'Clear shot!');
-  }
-}
 function note(r, text) {
   r.emit('skill', { text });
 }
@@ -71,12 +38,16 @@ export class Platinum {
     race.racers.forEach((r, i) => {
       r.path = race.track.main;
       r.lap = 1;
-      r.s = r.total = r.z = this.pin ? 0 : -Math.floor(i / 4) * 4;
-      r.d = race.racers.length === 1 ? 0 : this.pin ? (i - 3.5) * 3.7 : ((i % 4) - 1.5) * 3.8;
+      r.s = r.total = r.z = -Math.floor(i / 4) * 4;
+      r.d = race.racers.length === 1 ? 0 : ((i % 4) - 1.5) * 3.8;
       r.x = -r.d;
-      r.y = r.dx = r.dz = r.lit = r.lamps = r.finalTries = r.streak = r.recovery = r.skillT = 0;
-      r.grounded = this.id === 'orbit';
-      if (this.pin) cradle(r);
+      r.y = r.dx = r.lit = r.lamps = r.streak = r.recovery = r.skillT = 0;
+      if (this.pin) {
+        r.nextPaddle = 0;
+        r.armed = false;
+        r.kickT = 0;
+      }
+      r.grounded = this.id === 'orbit' || this.pin;
       r.save();
     });
   }
@@ -93,8 +64,7 @@ export class Platinum {
       item: r.item,
       state: r.state,
     };
-    if (this.pin)
-      return { ...info, caught: r.caught, aim: r.aim, bumpers: BUMPERS, lit: r.lit, yolk: r.lamps === 3, velocity: [r.dx, r.dz] };
+    if (this.pin) return { ...info, bumpers: BUMPERS, lit: r.lit, launches: KICKERS, armed: r.armed, left: this.race.laps * r.track.len - r.total };
     return {
       ...info,
       left: this.race.track.len - r.s,
@@ -109,18 +79,19 @@ export class Platinum {
   }
 
   hint(r) {
-    if (this.pin && r.caught && r.lamps === 3) return ['3/3', r.held ? 'Aim at the yolk · Release to fire' : 'Hold Hop · Aim at the yolk'];
-    if (this.pin)
+    if (this.pin) {
+      const distance = KICKERS[r.nextPaddle] - r.s;
       return [
-        r.lamps + '/3',
-        r.caught
-          ? r.held
-            ? 'Steer to aim · Release to fire'
-            : 'Tap Hop to shoot · Hold to aim'
-          : r.lamps === 3
-            ? 'Shoot the yolk!'
-            : 'Steer to nudge · Hit the bumpers',
+        Math.min(this.race.laps, r.lap) + '/' + this.race.laps,
+        distance <= ARM_ZONE && r.grounded
+          ? (r.armed ? 'Power launch ready!' : 'Tap Hop · Power up!')
+          : distance < 84
+            ? 'Hop on the stripes'
+            : r.s > KICKERS.at(-1)
+              ? (r.lap === this.race.laps ? 'Finish straight!' : 'Cross the line!')
+              : 'Hit bumpers · ' + r.lamps + ' lit',
       ];
+    }
     if (this.id === 'reef') {
       const high = tide(this.race.time + 0.5) > 0;
       return [
@@ -140,14 +111,24 @@ export class Platinum {
           : left < 240
             ? 'Chute unlocks at 115 m'
             : Math.abs(wind) > 3.2
-              ? (wind > 0 ? 'Wind →' : '← Wind') + ' · Hold Hop to turn'
-              : 'Hold Hop · Glide to steer';
-      return [left + ' m', hint];
+              ? (wind > 0 ? 'Wind →' : '← Wind') + ' · Bank to steer'
+              : r.flap
+                ? 'Release Hop · Dive'
+                : 'Hold Hop · Lift';
+      return [Math.ceil(Math.max(0, altitude(r.s) + r.y)) + ' m', hint];
     }
     const u = r.s % LEG;
     return [
       clamp(Math.floor(r.s / LEG) + 1, 1, 3) + '/3',
-      u >= ARC ? (r.jet ? 'Tap Hop · Fire jets' : 'Steer through the rings') : u >= ARC - 35 ? 'Hop now!' : 'Hop on the stripes',
+      u >= ARC
+        ? r.jet
+          ? 'Tap Hop · Fire jets'
+          : u < 239 && r.sling
+            ? 'Pink ring · Recharge jets'
+            : 'Steer through the rings'
+        : u >= ARC - 35
+          ? 'Hop now!'
+          : ['Relay Base', 'Ember Ridge', 'Crystal Peak'][clamp(Math.floor(r.s / LEG), 0, 2)] + ' · Hop on stripes',
     ];
   }
 
@@ -163,15 +144,16 @@ export class Platinum {
       brake: 0,
       hop: false,
       hopP: false,
-      item: t > 3.25 && r.item && !r.caught,
-      move: t > 3.3 + r.i * 0.12 && R.useMoves && r.kernels >= MOVES[r.spec.id].corn && r.moveT <= 0 && !r.caught,
+      item: t > 3.25 && r.item,
+      move: t > 3.3 + r.i * 0.12 && R.useMoves && r.kernels >= MOVES[r.spec.id].corn && r.moveT <= 0,
     };
     if (this.pin) {
-      let [x, z] = targetFor(r);
-      if (r.lamps === 3) x = (r.i - 3.5) * 0.89;
-      const aim = aimFor(r, x, z) + error * 0.35;
-      c.steer = r.caught ? clamp((aim - r.aim) * 7, -1, 1) : clamp((x - r.d) * 0.45 - r.dx * 0.17 + error, -1, 1);
-      c.hop = r.catchT < 1.22 + r.i * 0.19 + (1 - sk) * 2.2;
+      const target = BUMPERS.find(([, s0]) => s0 > s + 3);
+      const lane = target && target[1] - s < 47
+        ? target[0] + (r.i % 2 ? 1.4 : -1.4)
+        : r.path.val(r.path.line, s + 8) * 0.8;
+      c.steer = clamp((lane - r.d - r.dx * 0.19 + 6 * error) * 0.36, -1, 1);
+      c.hopP = r.grounded && !r.armed && KICKERS[r.nextPaddle] - s < 8 + error * 13;
       return c;
     }
     const next = this.gates.find((g) => g.s > s + 2 && (g.high === undefined || g.high === !!r.sling));
@@ -187,7 +169,7 @@ export class Platinum {
       if (R.track.len - s < 142) {
         d = nest(t + Math.min(0.5, (R.track.len - s) / 22)) + error * 4;
         c.hopP = R.track.len - s < 36 + r.i * 2 + error * 15 && !r.chute;
-      } else c.hop = Math.abs(r.d - d) > 8;
+      } else c.hop = r.y + r.vy * 0.3 < (next?.h ?? 0) + error * 2;
     }
     c.steer = clamp((d - r.d - r.dx * 0.14) * 0.48, -1, 1);
     return c;
@@ -203,8 +185,7 @@ export class Platinum {
       r.save();
       r.time += dt;
       r.lapT += dt;
-      for (const key of ['boostT', 'moveT', 'golden', 'shell', 'safe', 'scare', 'roast', 'squash', 'skillT'])
-        r[key] = Math.max(0, r[key] - dt);
+      for (const key of ['boostT', 'moveT', 'golden', 'shell', 'safe', 'scare', 'roast', 'squash', 'skillT']) r[key] = Math.max(0, r[key] - dt);
       if (r.busy && (r.stateT += dt) >= r.stateLen) {
         r.state = 'run';
         r.safe = Math.max(r.safe, 1.3);
@@ -218,10 +199,19 @@ export class Platinum {
       if (c.move && R.useMoves) useMove(R, r);
       if (r.moveT > 0 && r.spec.id === 'scorch') breathe(R, r);
       r.steer = r.busy ? 0 : c.steer || 0;
-      if (this.pin) this.table(r, c, dt, r.human !== null && !!inputs[r.human]);
-      else this.fly(r, c, dt);
+      this.fly(r, c, dt);
       this.collect(r);
-      if (r.total >= R.track.len) R.lapCheck(r);
+      if (r.s >= R.track.len) {
+        R.lapCheck(r);
+        if (this.pin && !r.done) {
+          // Wrap only local road position. Keep progress and ghost samples
+          // continuous through the stripe, and reset this player's playfield.
+          r.s -= R.track.len;
+          r.lit = r.lamps = r.nextPaddle = 0;
+          r.bounce = r.flip = null;
+          r.armed = false;
+        }
+      }
     }
     this.contacts();
     R.rank();
@@ -237,7 +227,28 @@ export class Platinum {
     let speed = r.top * R.pace * r.speedMul * (1 + r.kernels * 0.006);
     let lateral = 14,
       limit = 10;
-    if (sky) {
+    if (this.pin) {
+      limit = EDGE;
+      lateral = 18;
+      speed *= c.go ? 1.18 : 0.82;
+      r.kickT = Math.max(0, r.kickT - dt);
+      if (c.hopP && r.grounded && !r.busy) {
+        // Bank the button press. Only contact with the paddle launches a ball.
+        if (KICKERS[r.nextPaddle] - r.s <= ARM_ZONE) r.armed = true;
+        else {
+          r.grounded = false;
+          r.vy = 7.6;
+          r.emit('hop');
+        }
+      }
+      r.vy -= 26 * dt;
+      r.y = Math.max(0, r.y + r.vy * dt);
+      if (!r.y) {
+        if (!r.grounded) r.emit('land', { impact: -r.vy });
+        r.grounded = true;
+        r.vy = 0;
+      }
+    } else if (sky) {
       limit = 14;
       if (r.recovery > 0) {
         r.recovery -= dt;
@@ -263,8 +274,14 @@ export class Platinum {
         note(r, left < 18 ? 'Brace for impact!' : 'Chute open!');
       }
       r.flap = !r.chute && left > CHUTE && c.hop;
-      speed *= r.chute ? 0.52 : r.flap ? 0.91 : c.go ? 1.48 : 1.2;
-      lateral = r.chute ? 18 : r.flap ? 24 : 10;
+      // The wingsuit trades descent speed for lift. Blend back to the landing
+      // line during the pull-over so altitude and the chute prompt agree.
+      const glide = clamp((left - CHUTE - 20) / 95, 0, 1);
+      r.vy = pull(r.vy, glide * (r.flap ? 10.5 : -8), 4.6, dt);
+      r.y = clamp(r.y + r.vy * dt, -6 * glide, 7 * glide);
+      if (Math.abs(r.y) >= (r.y < 0 ? 6 : 7) * glide) r.vy = 0;
+      speed *= r.chute ? 0.52 : r.flap ? 1.14 : c.go ? 1.51 : 1.24;
+      lateral = r.chute ? 18 : r.flap ? 24 : 18;
       if (left < CHUTE && !r.chute) lateral = 5;
     } else if (water) {
       const flow = tide(R.time);
@@ -304,7 +321,7 @@ export class Platinum {
         }
         if (c.hopP && r.jet) {
           r.jet = false;
-          r.dx += r.steer * 10;
+          r.dx += r.steer * 14;
           r.boost(1.35, 0.49, 'jet');
           note(r, 'Jet burst!');
         }
@@ -334,20 +351,41 @@ export class Platinum {
     if (r.busy || r.scare > 0) speed *= 0.43;
     else if (powered || r.boostT > 0 || r.fluffy) speed *= 1 + (r.golden > 0 ? 0.47 : r.fluffy ? 0.36 : r.boostP);
     r.v = pull(r.v, speed, sky && r.chute ? 3.1 : 2.4 + r.spec.acc * 0.25, dt);
-    r.dx = pull(r.dx, r.steer * lateral * steering, water ? 4.8 : 7, dt);
-    r.d = clamp(r.d + (r.dx - r.kx + (sky ? gust(r.s) : 0)) * dt, -limit, limit);
-    r.dir = -r.dx * 0.027;
+    r.dx = pull(r.dx, r.steer * lateral * steering, water ? 4.8 : r.kickT > 0 ? 4.6 : 7, dt);
+    const drift = sky ? gust(r.s) : this.pin ? -bend(r.s) * r.v * 0.81 : 0;
+    r.d = clamp(r.d + (r.dx - r.kx + drift) * dt, -limit, limit);
+    if (this.pin && Math.abs(r.d) >= limit && r.dx * r.d > 0) {
+      if (Math.abs(r.dx) > 5) {
+        r.v *= r.kickT > 0 ? 0.98 : 0.84;
+        r.emit('wall', { into: Math.abs(r.dx) });
+      }
+      r.dx *= -0.83;
+    }
+    r.dir = this.pin ? -Math.atan2(r.dx, Math.max(18, r.v)) : -r.dx * 0.027;
     r.kx *= 1 - dt * 4;
     const prev = r.s;
-    r.s += r.v * dt;
-    r.total = r.z = r.s;
+    // The inside of a hairpin is shorter. The bank pulls a fast ball wide
+    // unless the driver steers in, making the racing line matter.
+    const radiusFactor = this.pin ? clamp(1 + r.d * r.path.val(r.path.k, r.s), 0.72, 1.35) : 1;
+    r.s += (r.v * dt) / radiusFactor;
+    r.total = r.z = r.s + (r.lap - 1) * R.track.len;
     r.x = -r.d;
+    if (this.pin) {
+      this.ricochet(r);
+      const k = r.nextPaddle;
+      if (k < KICKERS.length && r.s >= paddleLine(KICKERS[k], r.d)) {
+        if (r.grounded && !r.busy) this.flip(r, k);
+        r.nextPaddle++;
+        r.armed = false;
+      }
+    }
     for (const g of this.gates)
       if (prev < g.s && r.s >= g.s) {
         if (g.high !== undefined && g.high !== !!r.sling) continue;
         if (Math.hypot(r.d - g.d, r.y + (this.id === 'orbit' ? 0.85 : 0) - g.h) <= g.size && !r.busy) {
           r.streak++;
           r.kernels = Math.min(10, r.kernels + 1);
+          if (g.high && !r.jet) r.jet = true;
           r.boost(g.high ? 1.85 : 1.15, 0.28 + Math.min(3, r.streak) * 0.085, 'pad');
           note(r, g.high ? 'High orbit!' : r.streak > 1 ? 'Ring chain ×' + r.streak : 'Gold ring!');
         } else r.streak = 0;
@@ -383,7 +421,7 @@ export class Platinum {
     if (r.busy) return;
     const R = this.race;
     for (const o of this.loot) {
-      if (o.ready[r.i] > R.time || Math.abs(o.s - r.z) > 2 || Math.hypot(r.d - o.d, r.y - o.h) > 2.4) continue;
+      if (o.ready[r.i] > R.time || Math.abs(o.s - r.s) > 2 || Math.hypot(r.d - o.d, r.y - o.h) > 2.4) continue;
       o.ready[r.i] = R.time + 5;
       if (o.kind === 'box') {
         if (!r.item && r.roll <= 0) {
@@ -398,111 +436,66 @@ export class Platinum {
     }
   }
 
-  table(r, c, dt, manual) {
-    const R = this.race;
-    if (r.caught) {
-      r.catchT += dt;
-      if (r.shots && !c.brake) {
-        r.d = pull(r.d, r.slot, 6.5, dt);
-        r.x = -r.d;
-      }
-      r.aim = clamp(r.aim + r.steer * dt * 1.09, -1, 1);
-      r.held ||= !!(c.hopP || c.goP || c.hop);
-      if (c.hop || r.catchT < 0.16 || (manual && !r.held)) {
-        r.v = 0;
-        return;
-      }
-      r.caught = false;
-      r.shots = (r.shots ?? 0) + 1;
-      r.dz = shotSpeed;
-      r.dx = shotX(r);
-      r.emit('launch');
-    }
-    const hot = r.boostT > 0 || r.golden > 0 || r.fluffy;
-    const steer = r.steer * (hot ? 72 : 39 + r.spec.turn * 2);
-    const tick = 0.48 * dt * R.pace * (r.scare > 0 || r.busy ? 0.62 : 1);
-    r.dx = clamp(r.dx + (steer - r.dx * drag) * tick, -43, 43);
-    r.dz -= gravity * tick;
-    if (hot && r.dz > 0) r.dz = Math.min(45, r.dz + 14 * tick);
-    if (c.brake) r.dz -= 14 * tick;
+  flip(r, kicker) {
+    const power = r.armed;
+    // The two flippers push toward the middle. Steer to aim the exit.
+    const inward = clamp(-r.d / 4, -1, 1);
+    r.dx = inward * (power ? 29 : 21) + r.steer * 13;
+    r.kickT = 0.28;
+    r.grounded = false;
+    r.y = 0.55;
+    r.vy = power ? 15.4 : 9.4;
+    r.boost(power ? 1.48 : 0.78, power ? 0.74 : 0.43, 'pad');
+    r.v = Math.max(r.v, r.top * this.race.pace * (power ? 2.52 : 1.94));
+    r.flip = { kicker, power, time: this.race.time };
+    r.emit('launch', { kicker, power });
+    note(r, power ? 'Power launch!' : 'Paddle pop!');
+  }
 
-    r.d += (r.dx - r.kx) * tick;
-    r.z += (r.dz + r.kz) * tick;
-    r.kx *= 1 - dt * 4;
-    r.kz *= 1 - dt * 4;
-    if (Math.abs(r.d) > EDGE) {
-      r.d = Math.sign(r.d) * EDGE;
-      r.dx *= -0.94;
-      r.emit('wall', { into: Math.abs(r.dx) });
-    }
-    if (r.z > BOARD - 1) {
-      if (r.lamps === 3 && Math.abs(r.d) < 4.4) {
-        r.x = -r.d;
-        r.s = r.total = R.track.len;
-        return;
-      }
-      r.z = BOARD - 1;
-      r.dz = -Math.abs(r.dz) * 0.85;
-      r.emit('wall', { into: 15 });
-    }
-    if (r.z < 4) cradle(r);
+  ricochet(r) {
     for (let i = 0; i < BUMPERS.length; i++) {
-      const [x, z] = BUMPERS[i],
-        dx = r.d - x,
-        dz = r.z - z,
-        dist = Math.hypot(dx, dz);
-      if (dist > 4.05 || r.lit & (1 << i)) continue;
+      const [d, s] = BUMPERS[i];
+      if (r.lit & (1 << i) || r.y > 2.5 || Math.hypot(d - r.d, s - r.s) > 3.22) continue;
       r.lit |= 1 << i;
       r.lamps++;
-      r.kernels = Math.min(10, r.kernels + 2);
-      const dot = (r.dx * dx + r.dz * dz) / (dist * dist || 1);
-      r.dx -= 2 * dot * dx;
-      r.dz -= 2 * dot * dz;
-      if (Math.abs(r.dz) < 10) r.dz = 14;
+      r.kernels = Math.min(10, r.kernels + 1);
+      const away = Math.abs(r.d - d) < 0.5 ? -Math.sign(d) : Math.sign(r.d - d);
+      r.dx = (46 + Math.min(8, Math.abs(r.dx) * 0.35)) * away;
+      r.kickT = 0.24;
+      r.bounce = { index: i, time: this.race.time };
+      r.boost(1.14, 0.5, 'pad');
+      r.v = Math.max(r.v, r.top * this.race.pace * 1.98);
       r.emit('lamp', { index: i });
-      note(r, r.lamps === 3 ? 'Yolk open!' : 'Bumper ' + r.lamps + ' / 3');
+      note(r, 'Ricochet ×' + r.lamps);
     }
-    r.v = Math.hypot(r.dx, r.dz);
-    r.dir = Math.atan2(-r.dx, r.dz);
-    r.x = -r.d;
-    const [x, z] = targetFor(r);
-    r.s = r.total = 100 * r.lamps + clamp(85 - 2 * Math.hypot(x - r.d, z - r.z), 0, 85);
   }
 
   contacts() {
     const R = this.race;
     for (const a of R.racers)
       for (const b of R.racers) {
-        if (
-          a.safeShot ||
-          b.safeShot ||
-          a.i >= b.i ||
-          a.done ||
-          b.done ||
-          a.tiny ||
-          b.tiny ||
-          a.caught ||
-          b.caught ||
-          a.recovery ||
-          b.recovery
-        )
-          continue;
+        if (a.i >= b.i || a.done || b.done || a.tiny || b.tiny || a.recovery || b.recovery) continue;
         const dx = a.d - b.d,
-          dz = a.z - b.z,
+          dz = this.pin ? a.path.delta(a.s, b.s) : a.z - b.z,
           dist = Math.hypot(dx, dz, a.y - b.y);
-        if (dist > (this.pin ? 2.3 : 1.65) || dist < 0.0001) continue;
+        if (dist > (this.pin ? 2.3 : 1.65) || (!this.pin && dist < 0.0001)) continue;
         if (a.mighty || a.golden) b.hit('bump', a, 0.6);
         if (b.mighty || b.golden) a.hit('bump', b, 0.6);
         if (this.pin) {
-          const nx = dx / dist,
-            nz = dz / dist;
-          const impact = (b.dx - a.dx) * nx + (b.dz - a.dz) * nz;
-          if (impact <= 0) continue;
-          const impulse = (impact * 1.6) / (a.mass + b.mass);
-          a.dx += impulse * b.mass * nx;
-          b.dx -= impulse * a.mass * nx;
-          a.dz += impulse * b.mass * nz;
-          b.dz -= impulse * a.mass * nz;
+          const side = Math.sign(dx) || 1;
+          // Let a faster ball pass to one side without driving through another
+          // shell or pushing it over the finish line. Give way near a rail.
+          const gap = Math.sqrt(Math.max(0, 2.3 ** 2 - dz ** 2 - (a.y - b.y) ** 2));
+          const shift = Math.max(0, gap - Math.abs(dx));
+          const share = clamp(shift * b.mass / (a.mass + b.mass), shift - EDGE - side * b.d, EDGE - side * a.d);
+          a.d += side * share;
+          b.d -= side * (shift - share);
+          a.x = -a.d;
+          b.x = -b.d;
+          const impulse = Math.max(0, (b.dx - a.dx) * side) * 1.55 + shift * 0.35;
+          const fraction = shift > 0 ? share / shift : b.mass / (a.mass + b.mass);
+          a.dx += side * impulse * fraction;
+          b.dx -= side * impulse * (1 - fraction);
         } else {
           a.kx -= Math.sign(dx || 1) * 0.3 * b.mass;
           b.kx += Math.sign(dx || 1) * 0.3 * a.mass;
