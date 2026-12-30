@@ -7,7 +7,33 @@ import {
   courses, ARC, LEG, nest, KICKERS, BUMPERS, paddleLine, altitude, mountainAngle, CHUTE, DROP, FLIGHT, tide, tideOffset,
 } from '../src/tracks/platinum.js';
 import { frameAt, orbitEye } from '../src/render/platinum-world.js';
-import { Quaternion, Vector3 } from 'three';
+import { mantaRay } from '../src/render/reef-life.js';
+import { kit } from '../src/render/tour-kit.js';
+import { Group, Quaternion, Vector3 } from 'three';
+
+// The flexible fins must remain inside the body at the shoulder, even
+// at full extension. Both tips should move over a complete wing stroke.
+{
+  const frame = new Group(), swim = mantaRay(frame, kit(), 0);
+  const { position, normal } = frame.getObjectByName('Manta fins').geometry.attributes;
+  for (const side of [-1, 1]) {
+    let low = Infinity, high = -Infinity;
+    for (let i=0; i<24; i++) {
+      swim(i/7);
+      for (let j=0; j<position.count; j++) {
+        const x = side*position.getX(j), y = position.getY(j);
+        if (x < 0) continue;
+        assert.ok(Number.isFinite(y) && Number.isFinite(normal.getY(j)));
+        if (x < 1.3) assert.ok(Math.abs(y) < 0.5, 'manta wing root stays pinned');
+        if (x > 10) {
+          low = Math.min(low, y);
+          high = Math.max(high, y);
+        }
+      }
+    }
+    assert.ok(high-low > 5, 'manta wing tip completes its stroke');
+  }
+}
 
 const dt = 1 / 120;
 function start(id, bird = 'ace', mode = 'race', cls = 'hen') {
@@ -24,6 +50,22 @@ function start(id, bird = 'ace', mode = 'race', cls = 'hen') {
     for (let i = 0; i < n; i++) race.step(dt, [{ go: 1, steer: 0, ...c }]);
   };
   return { race, r, play };
+}
+for (const { id } of courses) {
+  const { race, r } = start(id);
+  const box = race.platinum.loot.find(o => o.kind === 'box');
+  r.s = r.total = box.s;
+  r.d = box.d;
+  r.y = box.h;
+  r.item = 'pepper';
+  race.platinum.collect(r);
+  r.item = null;
+  r.roll = 0.5;
+  race.platinum.collect(r);
+  assert.equal(box.ready[r.i], undefined, id + ' leaves a blocked pickup available');
+  r.roll = 0;
+  race.platinum.collect(r);
+  assert.ok(r.roll > 0 && box.ready[r.i] > race.time);
 }
 for (const def of courses) {
   const { race, r } = start(def.id);

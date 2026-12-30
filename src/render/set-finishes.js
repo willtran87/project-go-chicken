@@ -144,19 +144,22 @@ export const spaceport = () => paint(1024, 512, c => {
   }
 }, { unlit: true });
 
-export const planet = () => paint(512, 256, c => {
-  c.fillStyle = '#9858b5';
+export const planet = (cool = false) => paint(512, 256, c => {
+  const palette = cool ? ['#60dbee', '#5782d8', '#4953ba', '#4888dd', '#80e9ff']
+    : ['#f7a3b5', '#be68ba', '#8e5bbd', '#ea81aa', '#fdc3a7'];
+  c.fillStyle = cool ? '#374db5' : '#9858b5';
   c.fillRect(0, 0, 512, 256);
   for (let i = 0; i < 18; i++) {
-    c.fillStyle = ['#f7a3b5', '#be68ba', '#8e5bbd', '#ea81aa', '#fdc3a7'][i % 5];
+    c.fillStyle = palette[i % 5];
     c.beginPath();
     for (let x = 0; x <= 512; x += 4) c.lineTo(x, 12 * i + 21 + Math.sin(x * TAU / 256 + i * 0.42) * 8 + 2 * Math.sin(x * TAU / 64));
     c.lineTo(512, 256);
     c.lineTo(0, 256);
     c.fill();
   }
-  disc(c, '#ffb8b0', 313, 146, 52, 14, 0.16);
-  disc(c, '#b9417b', 313, 146, 34, 9, 0.16);
+  disc(c, cool ? '#b0faff' : '#ffb8b0', 313, 146, 52, 14, 0.16);
+  disc(c, cool ? '#395ac4' : '#b9417b', 313, 146, 34, 9, 0.16);
+  disc(c, palette[4], 309, 144, 19, 4, 0.16);
 });
 
 export const nightMail = () => paint(1024, 128, c => {

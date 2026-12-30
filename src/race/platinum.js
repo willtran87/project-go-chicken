@@ -48,7 +48,6 @@ export class Platinum {
       r.d = race.racers.length === 1 ? 0 : ((i % 4) - 1.5) * 3.8;
       r.x = -r.d;
       r.y = r.dx = r.lit = r.lamps = r.streak = r.recovery = r.skillT = 0;
-      r.bursts = [];
       if (this.pin) {
         r.nextPaddle = 0;
         r.armed = false;
@@ -215,19 +214,7 @@ export class Platinum {
       r.time += dt;
       r.lapT += dt;
       for (const key of ['moveT', 'golden', 'shell', 'safe', 'scare', 'roast', 'squash', 'skillT']) r[key] = Math.max(0, r[key] - dt);
-      // A bumper or a pepper can outlast a paddle launch without inheriting
-      // its full power. A hit cancels every overlapping burst.
-      if (r.boostT <= 0) r.bursts.length = 0;
-      r.boostT = r.boostP = 0;
-      for (let i = r.bursts.length - 1; i >= 0; i--) {
-        const burst = r.bursts[i];
-        burst.left -= dt;
-        if (burst.left <= 0) r.bursts.splice(i, 1);
-        else {
-          r.boostT = Math.max(r.boostT, burst.left);
-          r.boostP = Math.max(r.boostP, burst.power);
-        }
-      }
+      r.tickBoost(dt);
       if (r.busy && (r.stateT += dt) >= r.stateLen) {
         r.state = 'run';
         r.safe = Math.max(r.safe, 1.3);
@@ -471,17 +458,16 @@ export class Platinum {
     const R = this.race, s = this.id === 'fall' ? r.total : r.s;
     for (const o of this.loot) {
       if (o.ready[r.i] > R.time || Math.abs(o.s - s) > 2 || Math.hypot(r.d - o.d, r.y - o.h) > 2.4) continue;
-      o.ready[r.i] = R.time + 5;
       if (o.kind === 'box') {
-        if (!r.item && r.roll <= 0) {
-          r.nextItem = items[Math.floor(R.rnd() * (r.rank < 3 ? 3 : items.length))];
-          r.roll = 0.95;
-          r.emit('box', { b: o });
-        }
+        if (r.item || r.roll > 0) continue;
+        r.nextItem = items[Math.floor(R.rnd() * (r.rank < 3 ? 3 : items.length))];
+        r.roll = 0.95;
+        r.emit('box', { b: o });
       } else {
         r.kernels = Math.min(10, r.kernels + 1);
         r.emit('corn', { b: o });
       }
+      o.ready[r.i] = R.time + 5;
     }
   }
 

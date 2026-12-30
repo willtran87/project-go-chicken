@@ -133,7 +133,21 @@ export async function audit(id, game) {
     const parts = o.isInstancedMesh && name !== 'crowd' ? propParts(name).map((p) => p.geometry) : [geo]; for (const q of parts) { if (!q.boundingBox) q.computeBoundingBox(); whole.union(box.copy(q.boundingBox).applyMatrix4(m)); }
     if (!o.isInstancedMesh && o.parent?.name === name) whole.setFromObject(o.parent);
     const y = whole.min.y, cx = (whole.min.x + whole.max.x) / 2, cz = (whole.min.z + whole.max.z) / 2, hx = (whole.max.x - whole.min.x) * 0.3, hz = (whole.max.z - whole.min.z) * 0.3, k = `${name}|${cx.toFixed(0)}|${cz.toFixed(0)}|${y.toFixed(0)}`; if (seen.has(k)) return; seen.add(k);
-    let gap = 99; for (const [a, b] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) { ray.set(A.set(cx + a * hx, y + 5, cz + b * hz), down); ray.far = 65; for (const h of ray.intersectObjects(all, false)) if (label(h.object) !== name) gap = Math.min(gap, Math.max(0, y - h.point.y)); if (gap < 0.9) break; }
+    let gap = 99;
+    for (const [a, b] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      ray.set(A.set(cx + a * hx, y + 5, cz + b * hz), down);
+      ray.far = 65;
+      for (const h of ray.intersectObjects(all, false)) {
+        const support = label(h.object);
+        if (support === name) continue;
+        const distance = Math.max(0, y - h.point.y);
+        // Only popping slices, directly over their slots, can be airborne.
+        // Countertop toast is instanced and still needs ground contact.
+        const popping = name === 'toast' && !o.isInstancedMesh && !a && !b && support === 'toaster' && distance <= 8;
+        gap = Math.min(gap, popping ? 0 : distance);
+      }
+      if (gap < 0.9) break;
+    }
     if (gap >= 0.9) floating.push({ name, x: +cx.toFixed(0), z: +cz.toFixed(0), gap: +gap.toFixed(1) });
   });
 

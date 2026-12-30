@@ -37,6 +37,8 @@ export class Racer {
     this.state = 'run'; this.stateT = 0; this.stateLen = 0;
     this.drift = 0; this.charge = 0; this.level = 0;
     this.boostT = 0; this.boostP = 0; this.flap = false; this.wind = 1.15; this.trick = 0; this.trickT = 0;
+    // Road time trials retain their original boost rules for saved ghosts.
+    this.bursts = race.mode !== 'trial' || race.track.def.platinum ? [] : null;
     this.kernels = 0; this.item = null; this.itemN = 0; this.roll = 0; this.nextItem = null;
     this.golden = 0; this.shell = 0; this.safe = 0; this.squash = 0; this.roast = 0; this.draft = 0; this.drafting = false; this.scare = 0; this.moveT = 0; this.keen = 1;
     this.hoops = 0; this.hoopCount = 0;
@@ -68,11 +70,30 @@ export class Racer {
       if (this.boostT <= 0) this.bursts.length = 0;
       this.bursts.push({ left: t, power: p });
     }
-    if (this.boostT <= 0 && (this.race.useMoves || this.race.platinum)) this.boostP = 0; // a boost's strength ends with it. Not in time trials: there the strongest so far has always lasted, and saved times count on it
+    if (this.boostT <= 0 && this.bursts) this.boostP = 0;
     this.boostT = Math.max(this.boostT, t); this.boostP = Math.max(this.boostP, p);
     this.v = Math.max(this.v, this.top * this.race.pace * 1.08);
     this.stat.boosts++;
     this.emit('boost', { kind, t });
+  }
+
+  // A weaker boost can outlast a stronger one without inheriting its power.
+  tickBoost(dt) {
+    if (!this.bursts) {
+      if (this.boostT > 0) this.boostT -= dt;
+      return;
+    }
+    if (this.boostT <= 0) this.bursts.length = 0;
+    this.boostT = this.boostP = 0;
+    for (let i = this.bursts.length - 1; i >= 0; i--) {
+      const burst = this.bursts[i];
+      burst.left -= dt;
+      if (burst.left <= 0) this.bursts.splice(i, 1);
+      else {
+        this.boostT = Math.max(this.boostT, burst.left);
+        this.boostP = Math.max(this.boostP, burst.power);
+      }
+    }
   }
 
   /** Knock the chicken over. Returns false if something protected them. */
@@ -139,7 +160,7 @@ export class Racer {
     for (const k of ['safe', 'golden', 'squash', 'roast', 'wallT', 'scare', 'hopBuf', 'moveT']) if (this[k] > 0) this[k] = Math.max(0, this[k] - dt);
     if (this.shell > 0) { this.shell -= dt; if (this.shell <= 0) { this.shell = 0; this.emit('shellend'); } }
     this.stateT += dt;
-    if (this.boostT > 0) this.boostT -= dt;
+    this.tickBoost(dt);
     if (inp.hopP) this.hopBuf = 0.14;
 
     if (this.state === 'respawn') {

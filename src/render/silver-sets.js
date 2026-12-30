@@ -3,6 +3,46 @@ import { group, paint, stage, sides, TAU, PI, gold, cream, red, ink, mint } from
 import { badge, bunting, planks, star } from './detail-art.js';
 import { ice, pine, porthole, topiary } from './landmark-finishes.js';
 import { dial, masonry, marquee, stripedRoof, suds } from './set-finishes.js';
+import { passenger } from './race-day.js';
+
+// Share one rippling sheet per colour. The hoist stays pinned to the pole
+// and the crest follows the fabric through every fold.
+function pennants(w, color, mounts) {
+  const cloth = paint(256, 160, c => {
+    c.fillStyle = color;
+    c.fillRect(0, 0, 256, 160);
+    c.fillStyle = gold;
+    c.fillRect(7, 0, 14, 160);
+    c.strokeStyle = cream;
+    c.lineWidth = 4;
+    c.strokeRect(4, 4, 248, 152);
+    c.translate(133, 80);
+    c.rotate(PI/4);
+    c.fillStyle = cream;
+    c.fillRect(-34, -34, 68, 68);
+    c.fillStyle = gold;
+    c.fillRect(-17, -17, 34, 34);
+  });
+  cloth.side = T.DoubleSide;
+  const sheet = new T.PlaneGeometry(3.8, 2.3, 14, 3).translate(1.9, 0, 0);
+  const mesh = new T.InstancedMesh(sheet, cloth, mounts.length);
+  mesh.name = 'Course flags';
+  mesh.userData.procedural = true;
+  mounts.forEach((mount, i) => mesh.setMatrixAt(i, mount));
+  w.scene.add(mesh);
+  const points = sheet.attributes.position;
+  points.setUsage(T.DynamicDrawUsage);
+  let t = color === red ? 0 : 1.2;
+  w.tick.push(dt => {
+    t += dt;
+    for (let i=0; i<points.count; i++) {
+      const u = points.getX(i)/3.8, phase = t*4.6 - u*7 + points.getY(i)*0.36;
+      points.setZ(i, u*(0.47*Math.sin(phase) + 0.12*Math.sin(phase*1.8)));
+    }
+    points.needsUpdate = true;
+    sheet.computeVertexNormals();
+  });
+}
 
 function golf({ w, spot, floor, reserve, lots, sign, panel, box, ball, rock, cone, tube, pole }) {
   // A gateway between two turreted sand castles.
@@ -10,14 +50,15 @@ function golf({ w, spot, floor, reserve, lots, sign, panel, box, ball, rock, con
   const bricks = masonry(), roof = stripedRoof('#e13435', '#ff7450', 12);
   const crest = paint(512, 256, c => badge(c, 256, 145, 136, '#158448'));
   const flags = bunting([mint, red, gold]);
-  const flag = (g, x, y, c) => {
+  const mounts = new Map();
+  const flag = (g, x, y, c, side = 1) => {
     tube(g, cream, x, y + 4, 0, 0.14, 8, 0.14);
     ball(g, gold, x, y + 8, 0, 0.35);
-    box(g, c, x + 1.9, y + 6.55, 0, 3.8, 2.3, 0.16);
-    for (const z of sides) {
-      box(g, cream, x + 1.9, y + 6.55, z * 0.1, 1.06, 1.06, 0.08, 0, 0, PI/4);
-      box(g, gold, x + 0.25, y + 6.55, z * 0.1, 0.22, 2.3, 0.08);
-    }
+    // Face away from the giant golf ball on either side of the course.
+    const hoist = group(g, x, y + 6.55, 0, side < 0 ? PI : 0);
+    hoist.updateWorldMatrix(true, false);
+    if (!mounts.has(c)) mounts.set(c, []);
+    mounts.get(c).push(hoist.matrixWorld.clone());
   };
   const tower = (g, x) => {
     tube(g, bricks, x, 6, 0, 3.4, 16, 3.4);
@@ -62,7 +103,7 @@ function golf({ w, spot, floor, reserve, lots, sign, panel, box, ball, rock, con
     if (i % 5 === 0) {
       cone(g, red, 0, 2, 0, 2.6, 4, 2.6);
       ball(g, cream, 0, 6, 0, 3.3);
-      flag(g, 4 * s, 0, i % 2 ? red : '#287bff');
+      flag(g, 4 * s, 0, i % 2 ? red : '#287bff', s);
     } else {
       tube(g, '#773612', 0, 3, 0, 0.87, 7, 0.87);
       ball(g, leaves, 0, 5.65, 0, 4.45, 4.55 + a * 3, 4.35, 0, i * 1.23);
@@ -75,10 +116,19 @@ function golf({ w, spot, floor, reserve, lots, sign, panel, box, ball, rock, con
     if (i % 4 === 0) tower(g, 0);
     else ball(g, i % 2 ? '#7dbd35' : '#479953', 0, 0, 0, 13, 10 + w.rnd() * 12, 14);
   });
+  for (const [color, poles] of mounts) pennants(w, color, poles);
 }
 
 function wash({ w, M, reserve, lots, spot, sign, batch, panel, box, ball, tube, ring, tire, pole }) {
-  const glass = porthole(), knob = dial(), soap = suds(), enamel = planks('#81b6cd', '#577fa8', 6, true);
+  const glass = porthole(true), laundry = porthole(false);
+  const knob = dial(), soap = suds(), enamel = planks('#81b6cd', '#577fa8', 6, true);
+  // Turn the clothing inside the glass. The suds stay at the bottom.
+  laundry.map.center.set(0.5, 0.5);
+  let washTime = 0;
+  w.tick.push(dt => {
+    washTime += dt;
+    laundry.map.rotation = 3.1 * Math.cos(washTime * 0.83);
+  });
   const drumLiner = paint(128, 512, c => {
     c.fillStyle = '#b1d9e6';
     c.fillRect(0, 0, 128, 512);
@@ -109,7 +159,16 @@ function wash({ w, M, reserve, lots, spot, sign, batch, panel, box, ball, tube, 
   for (const end of [-10, 54]) {
     const g = spot(1, end);
     tire(g, ink, 0, 6, 0, 15.6, 15.6, 12);
-    ring(g, '+#55e7ff', 0, 6, 0, 14.2, 14.2, 10);
+    const rim = group(g, 0, 6, 0, end < 0 ? 0 : PI);
+    ring(rim, '#98bbd9', 0, 0, 2.32, 16.6, 16.6, 8);
+    ring(rim, '+#55e7ff', 0, 0, 2.04, 13.8, 13.8, 5);
+    for (let j = -2; j <= 14; j++) {
+      const spoke = group(rim);
+      spoke.rotation.z = (j-6) * PI/12;
+      box(spoke, '#476087', 0, 16.55, 3.06, 2.88, 1.48, 0.38);
+      box(spoke, j % 3 ? '+#92faff' : '+#ffbd75', 0, 16.55, 3.28, 1.68, 0.5, 0.13);
+      for (const s of sides) ball(spoke, cream, s*1.14, 16.55, 3.34, 0.17);
+    }
   }
   sign(1, 'SPIN  /  1200', '#144e8c', -15);
   const lines = [5, 10, 14, 18, 20];
@@ -136,7 +195,8 @@ function wash({ w, M, reserve, lots, spot, sign, batch, panel, box, ball, tube, 
     ball(g, '#255c91', 0, 16, 13, 11, 11, 2.1);
     tire(g, '#e7f5ff', 0, 16, 14, 10.7, 10.7, 9);
     ring(g, ink, 0, 16, 15.5, 9.5);
-    panel(g, glass, 0, 16, 15.59, 18.92, 18.92, 1, 0, 0, 0.18 * Math.sin(i));
+    panel(g, laundry, 0, 16, 15.57, 18.92, 18.92, 1, 0, 0, i * 0.71);
+    panel(g, glass, 0, 16, 15.63, 18.92, 18.92, 1);
     for (const d of sides) {
       for (const y of [1, 28.6]) box(g, '#507699', d * 14.6, y, 13.6, 0.56, 0.56, 0.24, 0, 0, PI/4);
       box(g, '#6096b5', d * 15.4, 15.1, 13.6, 0.21, 29, 0.18);
@@ -174,7 +234,44 @@ function wash({ w, M, reserve, lots, spot, sign, batch, panel, box, ball, tube, 
   }
 }
 
-function snow({ w, M, root, spot, lots, junction, every, sign, rig, reserve, panel, box, ball, tube, cone, pole, rock }) {
+// Recess the snowline in the gullies and keep a cool haze in the valleys.
+// At this distance the track's regular fog would erase every ridge.
+function mountainRange(w) {
+  const points = [], colors = [], count = 16;
+  const tint = new T.Color(), haze = new T.Color('#a1d6fa');
+  for (let j = 0; j < 25; j++) {
+    const a = j * TAU/25, height = 150 + w.rnd()*220;
+    const vertex = (i, level) => {
+      const v = (i % count)*TAU/count;
+      const fold = 0.85 + 0.18*Math.sin(7*v + 2*j) + 0.07*Math.sin(4*v);
+      const h = [-0.34, 0.36, 0.68 + 0.13*Math.cos(5*v+j), 0.86 + 0.04*Math.sin(v*4), 1][level];
+      const radius = 205*(1-h)*fold;
+      return [138 + 696*Math.sin(a) + radius*Math.cos(v) + 49*h*Math.sin(j*2),
+        height*h - 26, 120 + 688*Math.cos(a) + radius*Math.sin(v) + 43*h*Math.cos(j*3)];
+    };
+    for (let i=0; i<count; i++) for (let level=0; level<4; level++) {
+      const light = Math.cos((i + 1)*TAU/count + 0.19) + 0.48*Math.sin(i*3+j);
+      const shade = level >= 2 ? (light > 0 ? '#fff8eb' : '#c1e2fc') : (light > 0 ? '#749dd3' : '#526eaf');
+      const face = (u,l) => {
+        points.push(...vertex(u,l));
+        tint.set(shade).lerp(haze, [1, 0.87, 0.42, 0.28, 0.16][l]).toArray(colors, colors.length);
+      };
+      face(i,level); face(i,level+1); face(i+1,level);
+      if (level < 3) { face(i+1,level); face(i,level+1); face(i+1,level+1); }
+    }
+  }
+  const geo = new T.BufferGeometry();
+  geo.setAttribute('position', new T.Float32BufferAttribute(points, 3));
+  geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+  const peaks = new T.Mesh(geo, new T.MeshBasicMaterial({ fog:false, vertexColors:true, side:T.DoubleSide }));
+  peaks.name = 'Snowline';
+  // A ring of distant terrain has no single support point at its centre.
+  peaks.userData.procedural = true;
+  w.scene.add(peaks);
+}
+
+function snow(k) {
+  const { w, M, root, spot, lots, junction, every, sign, rig, reserve, panel, box, ball, tube, cone, pole, rock } = k;
   const needles = pine(), crystal = ice();
   const timber = planks('#a14d30', '#612a2f', 10);
   const snowflake = paint(128, 128, c => {
@@ -235,13 +332,7 @@ function snow({ w, M, root, spot, lots, junction, every, sign, rig, reserve, pan
       }
     }
   });
-  for (let j = 0; j < 25; j++) {
-    const a = (j / 25) * TAU,
-      H = 150 + w.rnd() * 220,
-      g = group(root, 138 + 640 * Math.sin(a), -30, 120 + 620 * Math.cos(a));
-    cone(g, '#6090bd', 0, H / 2, 0, 186, H, 186);
-    cone(g, cream, 0, H * 0.84, 0, 67, H * 0.36, 67);
-  }
+  mountainRange(w);
   // Poles reach down into the terrain. Each hanger rides the same sloping
   // cable as its clamp. Seat swing lags the change of direction.
   for (const at of [4, 11, 18, 24]) {
@@ -274,16 +365,33 @@ function snow({ w, M, root, spot, lots, junction, every, sign, rig, reserve, pan
       }
       pole(seat, ink, [-2.6, -6.5, 1.7], [2.6, -6.5, 1.7], 0.15);
       panel(seat, snowflake, 0, -6.48, -1.71, 2.5, 2.5, 1, 0, PI);
-      cars.push({ clamp, seat });
+      const passengers = [];
+      for (const d of sides) {
+        if (d === 1 && (i + at) % 3 === 0) continue;
+        const rider = group(seat, 1.28*d, -7.34, 0.14);
+        rider.scale.setScalar(1.14);
+        passengers.push(passenger(rider, k, d > 0 ? cream : '#ffcf40', d > 0 ? red : '#0081b1', true));
+        // Boots hang over the seat, clipped into a pair of upturned skis.
+        for (const foot of sides) {
+          const x = 1.28*d + 0.39*foot;
+          box(seat, ink, x, -7.32, 1.17, 0.48, 0.36, 1.35);
+          box(seat, ink, x, -8.12, 1.62, 0.48, 1.48, 0.46);
+          box(seat, '#245a89', x, -8.89, 1.82, 0.52, 0.5, 1.07);
+          box(seat, gold, x, -9.21, 1.83, 0.48, 0.16, 4.3);
+          box(seat, red, x, -9.07, 4.17, 0.48, 0.17, 0.59, -0.57);
+        }
+      }
+      cars.push({ clamp, seat, passengers });
     }
     const pose = rig(lift, 'ski lift');
     let t = at;
     w.tick.push((dt) => {
       t += dt;
-      cars.forEach(({ clamp, seat }, i) => {
+      cars.forEach(({ clamp, seat, passengers }, i) => {
         const x = -28.5 + i * 19 + 7 * Math.sin(t * 0.55);
         clamp.position.set(x, cable(x), 0);
         seat.rotation.z = 0.08 * Math.sin(t * 0.55 - 0.4) + 0.025 * Math.sin(t * 2 + i);
+        passengers.forEach((wave, j) => wave(t + i*2 + j, (0.5 + 0.5*Math.sin(t*1.7 + i + j*3)) ** 2));
       });
       pose();
     });
@@ -305,7 +413,8 @@ function snow({ w, M, root, spot, lots, junction, every, sign, rig, reserve, pan
   }
 }
 
-function park({ w, root, M, spot, reserve, lots, every, sign, batch, rig, panel, box, ball, cone, tube, ring, pole }) {
+function park(k) {
+  const { w, root, M, spot, reserve, lots, every, sign, batch, rig, panel, box, ball, cone, tube, ring, pole } = k;
   w.fireworks = [40, 82, 0];
   const swags = bunting([gold, mint, red, cream]);
   const curtains = marquee(), canopies = [red, '#7e37ae', '#129b93'].map(c => stripedRoof(c, cream, 12));
@@ -325,7 +434,17 @@ function park({ w, root, M, spot, reserve, lots, every, sign, batch, rig, panel,
       cars = [];
     tube(rotor, '#ab2764', 0, 0, 0, 6.8, 2, 6.8, PI / 2);
     for (const s of sides) panel(rotor, hub, 0, 0, 1.14 * s, 12, 12, 1, 0, s < 0 ? PI : 0);
-    for (const r of [7, 26, 29]) ring(rotor, r === 7 ? '+#ff4754' : '+#ffaa30', 0, 0, 0, r, r, 5);
+    ring(rotor, '+#ff4754', 0, 0, 0, 7, 7, 5);
+    // Lattice rim. Every fourth outer joint carries a gondola axle.
+    const joint = (i, r) => [r*Math.sin(i*PI/24), r*Math.cos(i*PI/24), 0];
+    for (let i=0; i<48; i++) {
+      const a = joint(i, 29), b = joint(i+0.5, 26), c = joint(i+1, 29);
+      pole(rotor, '#ff9441', a, c, 0.48);
+      pole(rotor, '#c02963', b, joint(i+1.5, 26), 0.38);
+      pole(rotor, gold, a, b, 0.19);
+      pole(rotor, gold, b, c, 0.19);
+      if (i%4) ball(rotor, i%2 ? '+#ffcb60' : '+#ffeeba', ...a, 0.62);
+    }
     for (let j = 0; j < 12; j++) {
       const a = (j * PI) / 6,
         u = Math.sin(a) * 29,
@@ -337,13 +456,20 @@ function park({ w, root, M, spot, reserve, lots, every, sign, batch, rig, panel,
       for (const r of [10, 18, 25]) ball(rotor, j % 2 ? '+#fff2a1' : '+#64ffec', u*r/29, v*r/29, 0.34, 0.58);
       const car = group(cabins, u, v, 5);
       box(car, gold, 0, -3.3, 2.46, 1.52, 1.52, 0.16, 0, 0, PI/4);
-      box(car, [red, gold, mint][j % 3], 0, -3, 0, 5.8, 3.2, 4.8);
-      cone(car, canopies[j % 3], 0, 0, 0, 4, 2, 4);
-      box(car, '#582959', 0, -1.45, 0, 5.5, 1.33, 4.55);
-      for (const k of [-1, 0, 1]) box(car, cream, 2.52 * k, -1.48, 0, 0.26, 1.3, 4.76);
+      box(car, [red, gold, mint][j % 3], 0, -3.38, 0, 5.8, 2.43, 4.8);
+      cone(car, canopies[j % 3], 0, 0.83, 0, 4, 2, 4);
+      box(car, '#582959', 0, -1.14, 0, 5.5, 2.1, 0.38);
+      const riders = [];
+      for (const d of sides) {
+        box(car, cream, 2.48*d, -1.12, 0, 0.26, 2.14, 4.46);
+        const seat = group(car, 0, -2.23, d*1.31, d < 0 ? PI : 0);
+        seat.scale.setScalar(0.83);
+        riders.push(passenger(seat, k, j%2 ? cream : '#ffce32', [mint, red, '#ae4abd'][j%3]));
+        for (const x of sides) box(car, '+#ffe084', 2.19*x, -3.28, d*2.42, 0.37, 0.37, 0.16, 0,0,PI/4);
+      }
       box(car, gold, 0, -2.1, 0, 5.94, 0.28, 4.94);
       box(car, ink, 0, -4.36, 0, 5.88, 0.47, 4.92);
-      cars.push(car);
+      cars.push({ car, riders });
     }
     batch(rotor, 'wheel');
     const pose = rig(cabins, 'gondola');
@@ -351,11 +477,12 @@ function park({ w, root, M, spot, reserve, lots, every, sign, batch, rig, panel,
     w.tick.push((dt) => {
       angle += dt * 0.15;
       rotor.rotation.z = -angle;
-      cars.forEach((c, i) => {
+      cars.forEach(({ car: c, riders }, i) => {
         const a = (i * PI) / 6 + angle,
           u = Math.sin(a) * 29;
         c.position.set(u, Math.cos(a) * 29, 5);
         c.rotation.z = 0.06 * Math.sin(a - 0.3);
+        for (const wave of riders) wave(7*angle + i, 0.5 + 0.5*Math.cos(a));
       });
       pose();
     });
@@ -398,7 +525,25 @@ function park({ w, root, M, spot, reserve, lots, every, sign, batch, rig, panel,
       ball(g, i % 2 ? '+#ff5e9b' : '+#ffcf4e', s * 10, 2, 0, 0.54);
     }
   });
-  for (let j = 0; j < 9; j++) ring(spot(16, j * 6), j % 2 ? '+#ff5cd0' : '+#37fffc', 0, 1, 0, 11, 12, 4);
+  // Dark arches frame the moving gold stars. A wave of bulbs runs down
+  // the ceiling toward the jackpot without lighting up the whole lane.
+  const chasers = [mint, red, gold].map(color => new T.MeshBasicMaterial({ color }));
+  for (let j = 0; j < 9; j++) {
+    const g = spot(16, j*6);
+    ring(g, '#52204f', 0, 1, 0, 11, 12, 6);
+    for (let n = -8; n <= 8; n++) {
+      const a = n * PI/16;
+      const lamp = group(g, 11*Math.sin(a), 1+12*Math.cos(a), 0.57);
+      lamp.rotation.z = -a;
+      box(lamp, j%2 ? '#ce387e' : '#138dad', 0, 0, 0, 1.77, 1.42, 0.46);
+      box(lamp, chasers[(j+Math.abs(n))%3], 0, 0, 0.27, 0.77, 0.77, 0.14, 0, 0, PI/4);
+      for (const d of sides) ball(lamp, '+#ffdfa3', d*0.69, 0, 0.29, 0.12);
+    }
+  }
+  w.tick.push(() => {
+    const phase = (w.race?.time ?? 0)*5;
+    chasers.forEach((m,i) => m.color.set([mint, red, gold][i]).multiplyScalar(1.25 + 0.92*Math.cos(phase - i*TAU/3)));
+  });
 }
 
 export const silverSets = { golf, wash, snow, park };
