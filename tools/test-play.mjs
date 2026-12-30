@@ -151,6 +151,34 @@ const flows = {
     for (const t of ['farm', 'kitchen', 'forest', 'stadium']) { await g.ev(`race('${t}', { skip: 8 }).then(() => { window.hold = false; })`); await g.p.waitForTimeout(1300); const [r, pk] = await g.ev('level(1200)'); g.ok(r > 0.02 && pk < 0.5, `${t}: music and feet (rms ${r.toFixed(3)}, peak ${pk.toFixed(2)})`); }
     await g.done();
   },
+  async crowd(n) {
+    const g = new Player(n, await page());
+    await g.open('?test&skip');
+    await g.ev("race('stadium', { players: 4, skip: 6 })");
+    const { count, designs, anchored, atlas, triangles } = await g.ev(`(() => {
+      const scene = s.world.scene, fans = scene.children.filter(o => o.name === 'crowd');
+      const shadows = scene.getObjectByName('crowd shade'), rows = new Set();
+      const a = new THREE.Matrix4(), b = new THREE.Matrix4();
+      let count = 0, anchored = true, triangles = 0;
+      for (const batch of fans) {
+        const poses = batch.geometry.attributes.fan;
+        triangles += batch.count * batch.geometry.index.count / 3;
+        for (let i = 0; i < batch.count; i++) {
+          rows.add(poses.getX(i));
+          batch.getMatrixAt(i, a);
+          shadows.getMatrixAt(count++, b);
+          anchored &&= a.equals(b);
+        }
+      }
+      const image = fans[0].material.map.image;
+      return { count, designs: rows.size, anchored: anchored && count === shadows.count,
+        atlas: image.width * 12 === image.height * 20, triangles };
+    })()`);
+    g.ok(count > 1000 && triangles === count * 2, count + ' spectators on instanced cards');
+    g.ok(anchored, 'every spectator has a contact shadow at the same seat');
+    g.ok(atlas && designs === 12, 'all twelve fan designs are present in split screen');
+    await g.done();
+  },
   async memory(n) {
     const g = new Player(n, await page()); await g.open('?test&skip'); const out = []; for (let i = 0; i < 9; i++) { await g.ev(`race('${['farm', 'stadium', 'kitchen'][i % 3]}', { skip: 4 })`); out.push(await g.ev('(() => { const m = game.pipe.renderer.info; return [m.memory.geometries, m.memory.textures, m.programs.length, Math.round(performance.memory.usedJSHeapSize / 1e6)]; })()')); }
     const a = out[5], z = out[8]; g.ok(z[0] - a[0] < 40 && z[1] - a[1] < 12, `geometries ${out.map((x) => x[0]).join(' ')}; textures ${out.map((x) => x[1]).join(' ')}; programs ${out.map((x) => x[2]).join(' ')}; heap MB ${out.map((x) => x[3]).join(' ')}`); await g.done();

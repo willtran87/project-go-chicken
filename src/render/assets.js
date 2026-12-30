@@ -133,3 +133,9 @@ export class Scatter {
     this.map.clear();
   }
 }
+
+let blobTex;
+export function shadowTexture() {
+  blobTex ??= (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), x = g.createRadialGradient(32, 32, 4, 32, 32, 31); x.addColorStop(0, 'rgba(0,0,0,1)'); x.addColorStop(0.5, 'rgba(0,0,0,.55)'); x.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = x; g.fillRect(0, 0, 64, 64); const map = new THREE.CanvasTexture(c); map.userData.keep = true; return map; })();
+  return blobTex;
+}

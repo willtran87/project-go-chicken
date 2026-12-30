@@ -51,6 +51,7 @@ const tube = (r, n = 9) => Array.from({ length: n }, (_, i) => { const a = -0.6 
 
 // ==================================================================== the four places
 const farm = {
+  spectators: true,
   props: ['farm', 'stadium'], textures: ['dirt', 'grass', 'wood'],
   sun: { dir: [0.62, 0.40, 0.55], color: '#ffd8a6', power: 4.5 }, hemi: ['#a4ccff', '#a98a56', 1.1], env: 0.55, rim: { color: '#8fb4ff', power: 0.7, dir: [-1, 0.6, -0.8] },
   fog: ['#eac7ab', 0.0027],
@@ -104,6 +105,7 @@ const farm = {
 };
 
 const kitchen = {
+  spectators: true,
   props: ['kitchen', 'farm'], textures: ['cloth', 'wood'], floor: 0, noSky: false,
   sun: { dir: [-0.55, 0.62, 0.42], color: '#ffeed2', power: 4.0 }, hemi: ['#e4f1ff', '#b98a66', 1.1], env: 0.6, rim: { color: '#bfe0ff', power: 0.6, dir: [1, 0.5, -0.6] },
   fog: ['#cfe0d6', 0.0013],
@@ -194,6 +196,7 @@ const kitchen = {
 };
 
 const forest = {
+  spectators: true,
   props: ['forest', 'farm'], textures: ['soil', 'moss', 'wood'],
   sun: { dir: [-0.45, 0.62, -0.5], color: '#a9c0ff', power: 2.7, shadow: 0.9 }, hemi: ['#6d78c8', '#3b2f52', 1.35], env: 0.75, rim: { color: '#ff9ad0', power: 0.55, dir: [1, 0.35, 0.6] },
   fog: ['#3a3a78', 0.0075],
@@ -236,6 +239,7 @@ const forest = {
 };
 
 const stadium = {
+  spectators: true,
   props: ['stadium', 'farm'], textures: ['clay', 'grass', 'stone'],
   sun: { dir: [0.35, 0.86, -0.32], color: '#fff4e2', power: 4.4, shadow: 0.84 }, hemi: ['#ded8f2', '#b27a60', 1.35], env: 0.5, rim: { color: '#ff9ac0', power: 0.7, dir: [-1, 0.4, 0.8] },
   fog: ['#6a4a92', 0.0016],
@@ -263,7 +267,13 @@ const stadium = {
     // terraces: along both straights, round the ends, and anywhere else there's room
     const stand = (x, z, yaw, y = -0.4, s = 1) => {
       w.put('stand', x, z, { y, yaw, s });
-      for (let r = 0; r < 8; r++) for (let i = 0; i < 15; i++) { if (w.rnd() < 0.16) continue; const lx = (-11 + i * 1.57 + w.rnd() * 0.5) * s, lz = (-2 - r * 3 + w.rnd()) * s; spots.push([x + Math.cos(yaw) * lx + Math.sin(yaw) * lz, y + (4.4 + r * 2) * s, z - Math.sin(yaw) * lx + Math.cos(yaw) * lz, yaw]); }
+      // Keep the feet, wings and contact shadows within each 24 x 3 step.
+      for (let r = 0; r < 8; r++) for (let i = 0; i < 15; i++) {
+        if (w.rnd() < 0.16) continue;
+        const lx = ((i - 7) * 1.55 + (w.rnd() - 0.5) * 0.16) * s;
+        const lz = (-2 - r * 3 + (w.rnd() - 0.5) * 0.58) * s;
+        spots.push([x + Math.cos(yaw) * lx + Math.sin(yaw) * lz, y + (4.4 + r * 2) * s, z - Math.sin(yaw) * lx + Math.cos(yaw) * lz, yaw]);
+      }
     };
     const taken = [];
     const tryStand = (s, side) => {
@@ -328,7 +338,7 @@ const boards = () => {
 
 // ---------------------------------------------------------------- the yard behind the menus
 const yard = {
-  ...farm, props: ['farm', 'stadium', 'title', 'forest'], shadowR: 34,
+  ...farm, spectators: false, props: ['farm', 'stadium', 'title', 'forest'], shadowR: 34,
   sun: { dir: [-0.62, 0.34, -0.62], color: '#ffc98e', power: 4.6 }, hemi: ['#9cc4ff', '#b08a5a', 1.0], rim: { color: '#ffb48a', power: 0.9, dir: [0.6, 0.5, 1] },
   sky: { ...farm.sky, top: '#2a62c4', mid: '#f2b796', low: '#ffc489', sunPower: 14, sunSize: 0.06, clouds: 0.6 },
   look: { ...farm.look, vig: 0.44, rays: 0.9 },
