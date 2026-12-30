@@ -77,18 +77,21 @@ export class Racer {
 
   /** Knock the chicken over. Returns false if something protected them. */
   hit(kind, from, power = 1) {
-    if (this.done || this.golden > 0 || this.safe > 0 || (this.race.platinum && this.busy) || this.state === 'respawn' || this.tiny || this.mighty) return false;
+    if (this.done || this.busy || this.golden > 0 || this.safe > 0 || this.tiny || this.mighty) return false;
     if (this.bouncy) { this.spring(); return false; }
     if (this.shell > 0) { this.shell = 0; this.safe = 0.9; this.emit('shellbreak'); return false; }
     this.endDrift(false);
     this.boostT = 0; this.trick = 0; this.moveT = 0;
+    const glance = kind === 'bump' && !this.race.platinum;
     if (kind === 'squash') { this.squash = 2.4; this.v *= 0.3; this.safe = 2.9; }
     else {
-      this.state = 'tumble'; this.stateT = 0; this.stateLen = 1.05 + 0.3 * power; this.hitSpin = (this.i % 2 ? 1 : -1) * (2 + Math.round(power));
-      this.vy = 6 + 4 * power; this.grounded = false; this.airT = 0; this.v *= 0.35;
+      const recovery = this.race.platinum || kind === 'fox' ? 1.05 : 0.8 + 0.25 * this.race.cls.skill;
+      this.state = 'tumble'; this.stateT = 0; this.stateLen = glance ? 0.65 : recovery + 0.3 * power;
+      this.hitSpin = (this.i % 2 ? 1 : -1) * (glance ? 1 : 2 + Math.round(power));
+      this.vy = glance ? 6 : 6 + 4 * power; this.grounded = false; this.airT = 0; this.v *= glance ? 0.65 : 0.35;
       if (kind === 'roast') this.roast = 5;
     }
-    const drop = Math.min(this.kernels, 3);
+    const drop = Math.min(this.kernels, glance ? 1 : 3);
     this.kernels -= drop;
     this.stat.hits++;
     this.emit('hit', { kind, from, drop });
@@ -226,7 +229,11 @@ export class Racer {
       else {
         this.vgy += (clamp((g.y - this.y) / dt, -14, 16) - this.vgy) * 0.3; this.y = g.y; this.wind = Math.min(1.15, this.wind + dt * 3);
         if (this.hopBuf > 0 && free && this.squash <= 0) {
-          this.hopBuf = 0; this.grounded = false; this.airT = 0; this.vy = 6.4 + Math.max(0, this.vgy) * 0.9; this.hopped = true; this.emit('hop');
+          // A normal drift hop peaks at 0.58 m. Give a timed leap at a standing bar
+          // enough lift to clear it without changing drift entry elsewhere.
+          const hurdle = R.hazards.some(h => h.t === 'hurdle' && !(h.down > R.time) && h.path === this.path &&
+            h.s > this.s && h.s - this.s < this.v * 0.48 + 1 && Math.abs(h.d - this.d) < h.r + 1);
+          this.hopBuf = 0; this.grounded = false; this.airT = 0; this.vy = (hurdle ? 10.2 : 6.4) + Math.max(0, this.vgy) * 0.9; this.hopped = true; this.emit('hop');
         }
         if (g.zone) this.onZone(g.zone);
       }
@@ -267,9 +274,11 @@ export class Racer {
   onZone(z) {
     if (z.delivery && this.mail) {
       this.mail = false;
-      this.boost(1.9, 0.43, 'delivery');
+      this.boost(2.6, 0.43, 'delivery');
       this.emit('prize', { kind: 'delivery' });
-    } else if (z.t === 'boost' || z.boost) { if (this.boostT < 0.55) this.boost(0.95, 0.38, 'pad'); }
+    } else if (z.t === 'boost' || z.boost) {
+      if (this.boostT < 0.55) this.boost(z.padTime ?? 0.95, 0.38, 'pad');
+    }
     else if (z.t === 'cup' && this.v > 0) {
       this.endDrift(false);
       this.place(this.s + z.skip, 0);

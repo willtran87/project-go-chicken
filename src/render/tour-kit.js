@@ -162,6 +162,8 @@ export function kit(actors = false) {
       });
       o.receiveShadow = !material.isMeshBasicMaterial;
       o.castShadow = material !== lit && key !== 'panel' && key !== 'bead';
+      // The parent moves the assembly. Local motion only changes the instance buffer.
+      o.matrixAutoUpdate = false;
       o.name = name;
       o.userData.procedural = true;
       o.computeBoundingSphere();

@@ -69,6 +69,7 @@ const golf = course('golf', 'Par for the Coop', 'Putt through the windmill', 1, 
 });
 
 const wash = course('wash', 'Spin Cycle', 'Surf the suds', 2, 'kitchen', {
+  padTime: 1.25,
   tip: 'The spinning drum pushes you sideways. Steer against it, then take a bubble pad into the air.',
   points: [
     [0, 3, 0],
@@ -121,8 +122,8 @@ const wash = course('wash', 'Spin Cycle', 'Surf the suds', 2, 'kitchen', {
   ],
   hazards: [
     patrol('duck', 4, 6, 6, 2.5, { effect: 'bump' }),
-    patrol('duck', 8, 5.8, 4.8, 2.4, { along: 8 }),
-    patrol('duck', 13, 6, 5.5, 2.8),
+    patrol('duck', 8, 5.8, 4.8, 2.4, { along: 8, effect: 'bump' }),
+    patrol('duck', 13, 6, 5.5, 2.8, { effect: 'bump' }),
     patrol('duck', 18, 6, 5, 2.4, { effect: 'bump' }),
   ],
   boxes: [2, 5, 8, 12, 15, 19],
@@ -242,6 +243,7 @@ const snow = course('snow', 'Absolute Zero', 'One mountain, one descent', 3, 'fo
 });
 
 const park = course('park', 'Cluckworld', 'The rides run after dark', 4, 'stadium', {
+  padTime: 1.65,
   tip: 'Catch three moving stars in the neon tunnel to set off the jackpot boost.',
   points: [
     [0, 3, 0],
@@ -284,20 +286,21 @@ const park = course('park', 'Cluckworld', 'The rides run after dark', 4, 'stadiu
     boost(2, 3),
     boost(4, -3),
     jump(6, 4, 0, 4),
+    { ...boost(2, 0, 14), path: 1 },
     boost(9, -3),
     pad(11, 3, 17),
-    boost(14, 4),
-    boost(15, -4),
+    boost(14, 4, 6, 3.4),
+    boost(15, -4, 6, 3.4),
     jump(17, 2),
-    boost(20, -3),
-    boost(22, 0),
+    boost(20, -3, 6, 3.4),
+    boost(22, 0, 6, 3.4),
   ],
   hazards: [0, 1, 2]
     .map((i) => patrol('star', 16, 4.2, 6, 2.5, { ds: i * 23, phase: -i * 0.12, prize: true }))
     .concat([
       patrol('bumper', 1, 6, 5.5, 2.5, { effect: 'bump' }),
-      patrol('bumper', 12, 6, 5, 2.4),
-      patrol('bumper', 13, 6, 4, 2.6, { along: 9 }),
+      patrol('bumper', 12, 6, 5, 2.4, { effect: 'bump' }),
+      patrol('bumper', 13, 6, 4, 2.6, { along: 9, effect: 'bump' }),
       patrol('bumper', 21, 6, 5, 2.6, { effect: 'bump' }),
     ]),
   boxes: [1, 4, 7, 10, 13, 16, 19, 22],

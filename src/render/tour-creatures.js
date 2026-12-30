@@ -153,6 +153,10 @@ export function stomper(h, view, k) {
 // Each sucker takes its frame from the same cross section as the skin.
 function krakenArm(g, k) {
   const count = 36, cap = 6, sides = 18;
+  const circle = Array.from({ length: sides }, (_, j) => {
+    const a = j * TAU / sides;
+    return [Math.cos(a), Math.sin(a)];
+  });
   const geo = new T.BufferGeometry();
   const pos = new T.BufferAttribute(new Float32Array((count + cap + 1) * sides * 3), 3);
   pos.setUsage(T.DynamicDrawUsage);
@@ -202,8 +206,8 @@ function krakenArm(g, k) {
       const r = (3.76 - 1.21 * u - Math.sin(u * PI) * 0.5) * Math.cos(angle);
       p.addScaledVector(tangent, 2.55 * Math.sin(angle));
       for (let j = 0; j < sides; j++) {
-        const a = j * TAU / sides, d = r * Math.cos(a);
-        pos.setXYZ(i * sides + j, p.x + normal.x * d, p.y + normal.y * d, r * Math.sin(a));
+        const d = r * circle[j][0];
+        pos.setXYZ(i * sides + j, p.x + normal.x * d, p.y + normal.y * d, r * circle[j][1]);
       }
       if (cups[i]) for (const { cup, s } of cups[i]) {
         facing.copy(Z).addScaledVector(normal, s * 0.43).normalize();
@@ -254,6 +258,9 @@ export function kraken(h, view, k) {
   const arm = krakenArm(g, k);
   const pose = k.rig(g, 'kraken');
   g.add(arm.skin);
+  // Include the whole sweep from the waterline to the raised tip, the
+  // rocking head and the far edge of the foam. The track frame is fixed.
+  const bounds = new T.Sphere(g.localToWorld(V(13, (sea + 12) / 2, 1)), 30);
   const up = () => {
     const t = view.t + h.at, hit = impact(h);
     head.position.y = sea + 3.9 + 1.06 * h.lift + 0.54 * Math.sin(t * 2.1) - hit;
@@ -264,5 +271,5 @@ export function kraken(h, view, k) {
     pose();
     view.warnDisc(h);
   };
-  return { g, up };
+  return { g, up, bounds };
 }

@@ -82,6 +82,8 @@ function hoist(h, view, k) {
   box(payload, cream, 0, 2, 1.78, span, 1.45, 0.08);
   for (const s of sides) box(payload, red, s * span * 0.24, 2.22, 1.84, span * 0.6, 0.16, 0.08, 0, 0, s * 0.58);
   const pose = k.rig(g, 'mail hoist');
+  // Fixed gantry, including the trolley's full sideways and vertical travel.
+  const bounds = new T.Sphere(g.localToWorld(new T.Vector3(0, 5, 0)), 19);
   const up = () => {
     const bottom = h.y - center.y + (slam ? 9 * h.lift : 0.68 + 0.16 * Math.sin(view.t * 3));
     const bank = Math.atan(h.path.val(h.path.b, h.s));
@@ -94,7 +96,7 @@ function hoist(h, view, k) {
     pose();
     if (slam) view.warnDisc(h);
   };
-  return { g, up };
+  return { g, up, bounds };
 }
 
 export function tourHazard(h, view) {
