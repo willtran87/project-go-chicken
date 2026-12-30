@@ -21,7 +21,7 @@ const BANK = 2.6; // how far below the road the ground beside it can still be ru
 const statTop = (v) => 25.4 + v * 0.42;
 const statAcc = (v) => 15 + v * 2.6;
 const statTurn = (v) => 1.22 + v * 0.07;
-const statDrift = (v) => 1.18 + v * 0.06;
+const statDrift = (v) => (1.18 + v * 0.06) * 0.8;
 
 export class Racer {
   constructor(race, i, spec) {
@@ -151,7 +151,7 @@ export class Racer {
     if (this.drift) {
       const into = -this.steer * this.drift;
       this.dir += this.drift * this.driftRate * (0.84 + 0.62 * into) * dt * clamp(sp / 20, 0.5, 1.12);
-      this.slip += (this.drift * (0.44 + 0.2 * into) - this.slip) * (1 - Math.exp(-dt * 8));
+      this.slip += (this.drift * (0.36 + 0.16 * into) - this.slip) * (1 - Math.exp(-dt * 6.5));
       if (this.grounded) this.charge += dt * (0.86 + 0.42 * Math.max(0, into)) * (0.9 + this.spec.drift * 0.035);
       const l = DRIFT_LEVELS.filter((x) => this.charge >= x).length;
       if (l !== this.level) { this.level = l; this.emit('driftlevel', { level: l }); }

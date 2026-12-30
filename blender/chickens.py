@@ -968,8 +968,9 @@ def clip_win(P, t):
     P.loc['hips'] = Vector((.07 * side, 0, -.10 + .13 * b))
     P.set('hips', -4 + 6 * b, 12 * side, 10 * side)
     P.set('chest', -6 * b, -8 * side, -4 * side)
-    P.set('neck', -6 + 20 * math.sin(4 * a), 0, -5 * side)
-    P.set('head', 2 - 14 * math.sin(4 * a), 0, -8 * side)
+    # Keep the beak facing forward while the wings and feet celebrate.
+    P.set('neck', -2, -4 * side, -6 * side)
+    P.set('head', 0)
     P.set('jaw', 26 * max(0, math.sin(4 * a)))
     P.set('comb', -14 * math.sin(4 * a - .8))
     P.set('wattle', 20 * math.sin(4 * a - 1))

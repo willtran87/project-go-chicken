@@ -8,9 +8,10 @@ export function output(c) {
   const lim = c.createDynamicsCompressor(); lim.threshold.value = LIMIT; lim.knee.value = 0; lim.ratio.value = HARD; lim.attack.value = 0.001; lim.release.value = 0.08;
   // browsers turn a compressor's output up by a set amount; undo that so quiet sounds stay as they were. The half is for the curve, which spans -2 to 2.
   const trim = c.createGain(); trim.gain.value = 0.5 * 10 ** ((0.6 * LIMIT * (1 - 1 / HARD)) / 20);
-  const master = c.createWaveShaper(), room = CEIL - KNEE;
-  master.curve = Float32Array.from({ length: 4097 }, (_, i) => { const x = i / 1024 - 2, a = Math.abs(x); return a < KNEE ? x : Math.sign(x) * (KNEE + room * Math.tanh((a - KNEE) / room)); });
-  mix.connect(lim).connect(trim).connect(master).connect(c.destination);
+  const ceiling = c.createWaveShaper(), room = CEIL - KNEE;
+  ceiling.curve = Float32Array.from({ length: 4097 }, (_, i) => { const x = i / 1024 - 2, a = Math.abs(x); return a < KNEE ? x : Math.sign(x) * (KNEE + room * Math.tanh((a - KNEE) / room)); });
+  const master = c.createGain(); master.gain.value = 0.5; // -6 dB after compression, preserving the music/effects balance
+  mix.connect(lim).connect(trim).connect(ceiling).connect(master).connect(c.destination);
   return { mix, master };
 }
 

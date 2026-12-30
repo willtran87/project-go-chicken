@@ -94,12 +94,32 @@ const flows = {
     await g.until("game.state === 'race' && !game.busy", 'course loads', 25000); await pg.waitForTimeout(700); await press(0, 0, 200); await g.until("game.session.stage === 'race'", 'fly-over skipped'); await g.until("game.session.race.phase === 'race'", 'GO', 20000); await g.ev('pads[1].buttons[7] = { pressed: true, value: 1 }; pads[3].buttons[7] = { pressed: true, value: 1 }; pads[3].axes[0] = 0.9'); await pg.waitForTimeout(1600);
     const v = await g.ev('[0,1,2,3].map((i) => +game.session.race.racers.find((r) => r.human === i).v.toFixed(1))'); g.ok(v[1] > 8 && v[3] > 4 && Math.abs(v[0]) < 3 && Math.abs(v[2]) < 3, `each trigger drives its own bird (${v})`); if (process.env.SHOTS) await pg.screenshot({ path: `${process.env.SHOTS}/four.png` }); await g.ev('game.session.view.humans.forEach((r) => { r.kernels = 10; }); game.session.view.humans[0].item = "golden"; game.session.view.humans[0].itemN = 1'); await frames(); if (process.env.SHOTS) await pg.screenshot({ path: `${process.env.SHOTS}/four-moves.png` }); await press(0, 4); g.ok((await g.ev('game.session.race.racers.find((r) => r.human === 0).stat.moves')) === 1 && (await g.ev('game.session.race.racers.find((r) => r.human === 0).item')) === 'golden', 'the left bumper is the move, and leaves the item alone'); await press(2, 9); g.ok(await g.ev('game.paused'), 'any Start pauses'); await g.done();
   },
+  async poses(n) {
+    const g = new Player(n, await page()); await g.open();
+    const angles = await g.ev(() => game.film.yard.view.birds.map((bird) => {
+      const pose = { speed: 0, grounded: true }, head = bird.bones.head, q = new THREE.Quaternion();
+      bird.root.rotation.set(0, 0, 0); bird.lookAt = 0; bird.play('win');
+      let peak = 0, drift = 0;
+      for (let i = 0; i < 300; i++) {
+        bird.update(1 / 60, pose);
+        if (i >= 60) peak = Math.max(peak, head.getWorldQuaternion(q).angleTo(bird.rest.head[0]));
+      }
+      // A constant look offset on a held key must not build up frame by frame.
+      bird.play('win', 0); bird.lookAt = 0.4;
+      for (let i = 0; i < 120; i++) bird.update(1 / 60, pose);
+      q.copy(head.quaternion);
+      for (let i = 0; i < 120; i++) { bird.update(1 / 60, pose); drift = Math.max(drift, q.angleTo(head.quaternion)); }
+      return [bird.spec.name, peak, drift];
+    }));
+    for (const [name, peak, drift] of angles) g.ok(peak < 0.25 && drift < 0.01, `${name} keeps facing forward during victory and holds a steady gaze`);
+    await g.done();
+  },
   async sound(n) {
     const g = new Player(n, await page()); await g.open(); await g.key('Enter', 600); g.ok(await g.ev('game.audio.running'), 'a key press starts the sound');
     await g.ev('{ const A = game.audio, a = A.ctx.createAnalyser(); a.fftSize = 8192; A.master.connect(a); window.level = async (ms = 700) => { let sum = 0, k = 0, peak = 0; const b = new Float32Array(8192), t = performance.now(); while (performance.now() - t < ms) { a.getFloatTimeDomainData(b); for (const x of b) { sum += x * x; k++; peak = Math.max(peak, Math.abs(x)); } await new Promise((r) => setTimeout(r, 60)); } return [Math.sqrt(sum / k), peak]; } }');
     await g.p.waitForTimeout(3500); const [d, l] = [await g.ev('game.film.t - game.audio.clock'), await g.ev('level()')]; g.ok(Math.abs(d) < 0.09, `film in step with the music (${(d * 1000).toFixed(0)} ms)`); g.ok(l[0] > 0.005, `opening is audible (rms ${l[0].toFixed(3)})`);
     await g.key('Enter', 2500); const m = await g.ev('level()'); g.ok(m[0] > 0.01, `title music (rms ${m[0].toFixed(3)})`);
-    for (const t of ['farm', 'kitchen', 'forest', 'stadium']) { await g.ev(`race('${t}', { skip: 8 }).then(() => { window.hold = false; })`); await g.p.waitForTimeout(1300); const [r, pk] = await g.ev('level(1200)'); g.ok(r > 0.02 && pk < 1.02, `${t}: music and feet (rms ${r.toFixed(3)}, peak ${pk.toFixed(2)})`); }
+    for (const t of ['farm', 'kitchen', 'forest', 'stadium']) { await g.ev(`race('${t}', { skip: 8 }).then(() => { window.hold = false; })`); await g.p.waitForTimeout(1300); const [r, pk] = await g.ev('level(1200)'); g.ok(r > 0.02 && pk < 0.5, `${t}: music and feet (rms ${r.toFixed(3)}, peak ${pk.toFixed(2)})`); }
     await g.done();
   },
   async memory(n) {
