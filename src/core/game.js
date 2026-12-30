@@ -15,7 +15,8 @@ import { Input } from './input.js';
 import { layout, RaceSession } from './session.js';
 
 const el = (h) => { const t = document.createElement('template'); t.innerHTML = h.trim(); return t.content.firstChild; }, wait = (ms) => new Promise((r) => setTimeout(r, ms)), esc = (s) => String(s);
-const TIPS = ['Hold hop through a corner to slide. The longer the slide, the bigger the boost.', 'Hold hop in the air to flap. It will carry you over most mistakes.', 'Hop off a ramp for a trick, and a boost when you land.', 'Corn makes you faster. Ten kernels is the most you can carry.', 'Every bird has a signature move, paid for in corn. The counter glows when you have enough.', 'Corn makes you faster until you spend it. Pick your moment.', 'Run close behind another bird to catch their slipstream.', 'Press run just before GO for a flying start. Too early and you will fluster.', 'A fried egg dropped behind you also stops a bowling egg.', 'The fox only wants whoever is in first. Consider second.', 'Tap run as your egg cracks to hatch at full speed.', 'Boosting? You can run straight over the grass and the mud.'];
+const TIPS = ['Hold hop through a corner to slide. The longer the slide, the bigger the boost.', 'Hold hop in the air to flap. It will carry you over most mistakes.', 'Hop off a ramp for a trick, and a boost when you land.', 'Corn makes you faster. Ten kernels is the most you can carry.', 'Press run just before GO for a flying start. Too early and you will fluster.', 'Tap run as your egg cracks to hatch at full speed.', 'Boosting? You can run straight over the grass and the mud.'];
+const RACE_TIPS = ['Every bird has a signature move, paid for in corn. The counter glows when you have enough.', 'Corn makes you faster until you spend it. Pick your moment.', 'Run close behind another bird to catch their slipstream.', 'A fried egg dropped behind you also stops a bowling egg.', 'The fox only wants whoever is in first. Consider second.']; // no use against the clock
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem('gochicken.' + k)) ?? d; } catch { return d; } }, save = (k, v) => { try { localStorage.setItem('gochicken.' + k, JSON.stringify(v)); } catch { /* private window */ } };
 
 export class Game {
@@ -49,7 +50,7 @@ export class Game {
   toTitle() {
     this.state = 'title'; if (!this.film.done) this.film.skip(); this.film.now = null; this.audio.music('title', { fade: 1.2 }); this.audio.bed('birds', 0); this.audio.bed('crowd', 0);
     const cup = this.records.cup?.[this.cls];
-    this.menu(`<div class="layer title"><div class="menu">${[['cup', 'Golden Egg Cup', cup ? `Four races. Best finish: ${ORD[cup - 1]}` : 'Four races, one Golden Egg'], ['race', 'Single race', 'Pick a course and run'], ['trial', 'Time trial', 'Just you and your ghost'], ['help', 'How to run', 'Controls and tricks'], ['settings', 'Settings', 'Sound, picture, controls'], ['film', 'Opening film', 'Watch it again']].map(([k, a, b]) => `<button class="ticket" data-k="${k}">${a}<small>${b}</small></button>`).join('')}</div></div>`, {
+    this.menu(`<div class="layer title"><div class="menu">${[['cup', 'Golden Egg Cup', cup ? `Best finish: ${ORD[cup - 1]} on ${CLASSES[this.cls].name}` : 'Four races, one Golden Egg'], ['race', 'Single race', 'Pick a course and run'], ['trial', 'Time trial', 'Just you and your ghost'], ['help', 'How to run', 'Controls and tricks'], ['settings', 'Settings', 'Sound, picture, controls'], ['film', 'Opening film', 'Watch it again']].map(([k, a, b]) => `<button class="ticket" data-k="${k}">${a}<small>${b}</small></button>`).join('')}</div></div>`, {
       cup: () => this.toPlayers('cup'), race: () => this.toPlayers('race'), trial: () => { this.mode = 'trial'; this.players = [{ dev: 'solo', bird: this.players[0].bird }]; this.toRoster(); }, help: () => this.help(), settings: () => this.options(), film: () => this.cover('', '', async () => { this.audio.music(null); this.begin(); }),
     });
   }
@@ -61,8 +62,11 @@ export class Game {
   menu(html, actions, { cancel, start = 0, hint = true, move } = {}) {
     const root = this.show(html); this.actions = actions; this.onCancel = cancel; this.onMove = move; this.items = [...root.querySelectorAll('button[data-k]')]; this.focus = clamp(start, 0, this.items.length - 1);
     this.items.forEach((b, i) => { b.tabIndex = -1; b.onpointerenter = (e) => { if (e.pointerType !== 'touch') this.setFocus(i, true); }; b.onclick = () => { this.setFocus(i); this.fire(b.dataset.k); }; }); this.setFocus(this.focus);
-    if (hint) root.append(el(`<div class="hint">${cancel ? '<span><kbd>Esc</kbd>Back</span>' : ''}<span><kbd>Enter</kbd>Choose</span></div>`)); this.fresh = 0.12; return root;
+    if (hint) root.append(el(`<div class="hint">${cancel ? '<span><kbd>Esc</kbd>Back</span>' : ''}<span><kbd>Enter</kbd>Choose</span></div>`)); if (cancel) this.backButton(root, cancel); this.fresh = 0.12; return root;
   }
+
+  /** Touch screens have no Esc key, so full pages get a button instead. */
+  backButton(root, fn) { const h = root.querySelector('.page > header') ?? (root.matches('.page') ? root.querySelector('header') : null); if (!h) return; const b = el('<button class="back paper">Back</button>'); b.tabIndex = -1; b.onclick = () => { if (this.busy) return; this.audio.play('back', { v: 0.7 }); fn(); }; h.append(b); }
 
   setFocus(i, sound) { if (sound && i !== this.focus) this.audio.play('move', { v: 0.5 }); this.items.forEach((b, k) => b.classList.toggle('on', k === i)); this.focus = i; this.onMove?.(this.items[i]?.dataset.k); }
   fire(k) { if (this.busy || !this.actions?.[k]) return; this.audio.play('ok', { v: 0.7 }); this.actions[k](k); }
@@ -87,7 +91,7 @@ export class Game {
   // ------------------------------------------------------------ who, which bird, where
   toPlayers(mode) {
     this.mode = mode; this.state = 'players';
-    const line = (n) => { const a = this.input.assign(n); return n === 1 ? 'Everything you have plugged in' : a ? a.map((d, i) => `P${i + 1}: ${this.input.label(d).replace('Keyboard: ', '')}`).join('<br>') : 'Plug in another gamepad'; }, html = () => `<div class="layer page dim"><header><h1 class="sign">How many birds?</h1></header><div class="mid"><div class="cards count">${[1, 2, 3, 4].map((n) => `<button class="card paper" data-k="${n}"><b>${n}</b><span>${line(n)}</span></button>`).join('')}</div></div></div>`;
+    const line = (n) => { const a = this.input.assign(n); return n === 1 ? 'Everything you have plugged in' : a ? a.map((d, i) => `P${i + 1}: ${this.input.label(d).replace('Keyboard: ', '')}`).join('<br>') : 'Plug in another gamepad'; }, html = () => `<div class="layer page dim"><header><h1 class="sign">How many birds?</h1></header><div class="mid"><div class="cards count">${[1, 2, 3, 4].map((n) => `<button class="card paper ${this.input.assign(n) ? '' : 'off'}" data-k="${n}"><b>${n}</b><span>${line(n)}</span></button>`).join('')}</div></div></div>`;
     const pick = (k) => { const a = this.input.assign(+k); if (!a) { this.audio.play('back'); return; } const used = new Set(); this.players = a.map((dev, i) => { let b = this.players[i]?.bird ?? i; while (used.has(b)) b = (b + 1) % 8; used.add(b); return { dev, bird: b }; }); this.toRoster(); };
     const open = (start) => this.menu(html(), Object.fromEntries([1, 2, 3, 4].map((n) => [n, pick])), { cancel: () => this.toTitle(), start }); open(this.players.length - 1); this.padsSeen = this.input.pads.length; this.refresh = () => open(this.focus);
   }
@@ -95,18 +99,26 @@ export class Game {
   toRoster() {
     this.state = 'roster'; this.items = []; const Y = this.film.yard; Y.stage = 'film'; Y.applyLook(); this.audio.bed('birds', 0.35);
     this.players.forEach((p) => { p.locked = false; });
-    const root = this.show(`<div class="layer page roster"><header><h1 class="sign">Pick your bird</h1></header>${this.players.map((p, i) => `<div class="tag" style="--pc:var(--p${i})">P${i + 1}</div>`).join('')}<div class="birds" data-n="${this.players.length}">${this.players.map((p, i) => `<div class="bird paper" style="--pc:var(--p${i})"><h2></h2><p></p>${this.mode === 'trial' ? '' : '<div class="sig"></div>'}${['Top speed', 'Sprint', 'Turning', 'Drifting', 'Heft'].map((s) => `<div class="stat"><span>${s}</span><i></i></div>`).join('')}<span class="ok">Ready</span>${this.players.length > 1 ? `<div class="who">${this.input.label(p.dev)}<span>${kbd(this.controls.sets[p.dev]?.item[0] ?? 'b0')}Ready</span></div>` : ''}</div>`).join('')}</div><div class="hint"><span><kbd>Esc</kbd>Back</span>${this.players.length > 1 ? '' : '<span><kbd>&larr;</kbd><kbd>&rarr;</kbd>Look</span><span><kbd>Enter</kbd>Ready</span>'}</div></div>`);
+    const root = this.show(`<div class="layer page roster"><header><h1 class="sign">Pick your bird</h1></header>${this.players.map((p, i) => `<div class="tag" style="--pc:var(--p${i})">P${i + 1}</div>`).join('')}<div class="birds" data-n="${this.players.length}">${this.players.length > 1 ? '' : ['Previous', 'Next'].map((t, k) => `<button class="turn" aria-label="${t} bird"><svg viewBox="0 0 10 10"><path d="${k ? 'M3.2 1.2 7 5 3.2 8.8' : 'M6.8 1.2 3 5 6.8 8.8'}"/></svg></button>`).join('')}${this.players.map((p, i) => `<div class="bird paper" style="--pc:var(--p${i})"><h2></h2><p></p>${this.mode === 'trial' ? '' : '<div class="sig"></div>'}${['Top speed', 'Sprint', 'Turning', 'Drifting', 'Heft'].map((s) => `<div class="stat"><span>${s}</span><i></i></div>`).join('')}<span class="ok">Ready</span>${this.players.length > 1 ? `<div class="who">${this.input.label(p.dev)}<span>${kbd(this.controls.sets[p.dev]?.item[0] ?? 'b0')}Ready</span></div>` : ''}</div>`).join('')}</div><div class="hint"><span><kbd>Esc</kbd>Back</span>${this.players.length > 1 ? '' : '<span><kbd>&larr;</kbd><kbd>&rarr;</kbd>Look</span><span><kbd>Enter</kbd>Ready</span>'}</div><div class="tap">Tap the card when you are ready</div></div>`);
     this.cardEls = [...root.querySelectorAll('.bird')]; this.tagEls = [...root.querySelectorAll('.tag')]; this.players.forEach((p, i) => this.card(i)); this.fresh = 0.12; this.rosterT = 0;
-    this.cardEls.forEach((c, i) => { c.style.pointerEvents = 'auto'; c.onclick = () => this.lock(i); });
+    this.cardEls.forEach((c, i) => { c.style.pointerEvents = 'auto'; c.onclick = () => this.lock(i); }); root.querySelectorAll('.turn').forEach((b, k) => { b.tabIndex = -1; b.onclick = () => this.turn(0, k ? 1 : -1); }); this.backButton(root, () => this.leaveRoster());
   }
 
-  card(i) { const p = this.players[i], c = CAST[p.bird], e = this.cardEls[i]; e.querySelector('h2').textContent = c.name; e.querySelector('p').textContent = c.line; const m = MOVES[c.id], s = e.querySelector('.sig'); if (s) s.innerHTML = `<b>${m.name}</b><i>${m.corn} corn</i><span>${m.tip}</span>`; [c.top, c.acc, c.turn, c.drift, c.mass].forEach((v, k) => e.querySelectorAll('.stat i')[k].style.setProperty('--v', v)); e.classList.toggle('locked', !!p.locked); }
+  leaveRoster() { if (this.mode === 'trial') this.toTitle(); else this.toPlayers(this.mode); }
+
+  /** On to the next bird nobody else has. */
+  turn(i, d) {
+    const p = this.players[i]; if (this.busy || p.locked) return; let b = p.bird; do b = (b + d + 8) % 8; while (this.players.some((q, k) => k !== i && q.bird === b));
+    p.bird = b; this.card(i); this.audio.play('move', { v: 0.6 }); this.film.yard.race.racers.find((r) => r.spec.id === CAST[b].id).view.impulse(3.4);
+  }
+
+  card(i) { const p = this.players[i], c = CAST[p.bird], e = this.cardEls[i]; e.querySelector('h2').textContent = c.name; e.querySelector('p').textContent = c.line; const m = MOVES[c.id], s = e.querySelector('.sig'); if (s) s.innerHTML = `<b>${m.name}</b><i>${m.corn} corn</i><span>${m.tip}</span>`; [(s && c.raceTop) || c.top, c.acc, c.turn, c.drift, c.mass].forEach((v, k) => e.querySelectorAll('.stat i')[k].style.setProperty('--v', v)); e.classList.toggle('locked', !!p.locked); }
 
   lock(i) { const p = this.players[i]; if (this.busy || p.locked) return; p.locked = true; this.card(i); this.audio.play('ok', { v: 0.7 }); const c = CAST[p.bird]; this.audio.play(c.id === 'squeaks' ? 'squeak' : c.id === 'scorch' ? 'roar' : 'bawk', { rate: c.id === 'squeaks' || c.id === 'scorch' ? 1 : c.voice, v: 0.9 }); if (this.players.every((q) => q.locked)) { this.busy = true; setTimeout(() => { this.busy = false; if (this.state === 'roster') this.toTracks(); }, 850); } }
 
   rosterStep(dt) {
-    this.rosterT += dt; const Y = this.film.yard, P = Y.world.perch, gap = this.players.length === 1 ? P.gap : 1.95, taken = (b, i) => this.players.some((q, k) => k !== i && q.bird === b);
-    if (!this.busy && (this.fresh -= dt) < 0) this.players.forEach((p, i) => { const n = this.input.nav(p.dev, dt); if (n.cancel) { this.audio.play('back', { v: 0.7 }); if (p.locked) { p.locked = false; this.card(i); } else if (i === 0) { if (this.mode === 'trial') this.toTitle(); else this.toPlayers(this.mode); } return; } if (p.locked) return; if (n.x) { let b = p.bird; do b = (b + n.x + 8) % 8; while (taken(b, i) && this.players.length < 8); p.bird = b; this.card(i); this.audio.play('move', { v: 0.6 }); Y.race.racers.find((r) => r.spec.id === CAST[b].id).view.impulse(3.4); } if (n.ok) this.lock(i); });
+    this.rosterT += dt; const Y = this.film.yard, P = Y.world.perch, gap = this.players.length === 1 ? P.gap : 1.95;
+    if (!this.busy && (this.fresh -= dt) < 0) this.players.forEach((p, i) => { const n = this.input.nav(p.dev, dt); if (n.cancel) { this.audio.play('back', { v: 0.7 }); if (p.locked) { p.locked = false; this.card(i); } else if (i === 0) this.leaveRoster(); return; } if (p.locked) return; if (n.x) this.turn(i, n.x); if (n.ok) this.lock(i); });
     if (this.state !== 'roster') return;
     const cam = Y.free, one = this.players.length === 1, asp = innerWidth / innerHeight, tx = one ? (3.5 - this.players[0].bird) * gap : 0; this.camX = lerp(this.camX ?? tx, tx, 1 - Math.exp(-dt * 6)); const wide = one ? 6.4 : Math.max(9.5, 16.4 / (0.573 * asp));
     CAST.forEach((c, i) => { const r = Y.race.racers.find((q) => q.spec.id === c.id), p = this.players.find((q) => q.bird === i), x = (3.5 - i) * gap, v = r.view; stand(r, x, P.y, P.z, Math.PI + clamp((cam.position.x - x) * -0.08, -0.5, 0.5), { floor: 0.02 }); v.play(p?.locked ? 'win' : p ? 'ready' : 'idle'); v.lookAt = p ? 0 : clamp(-(this.camX - x) * 0.12, -0.8, 0.8); });
@@ -115,7 +127,7 @@ export class Game {
   }
 
   toTracks() {
-    this.state = 'tracks'; const cup = this.mode === 'cup', best = (t) => { const r = this.records.trial?.[t.id]; return this.mode === 'trial' && r ? clock(r) : this.records.best?.[t.id] ? clock(this.records.best[t.id]) : 'No time yet'; };
+    this.state = 'tracks'; const cup = this.mode === 'cup', best = (t) => { const trial = this.mode === 'trial', r = this.records[trial ? 'trial' : 'best']?.[t.id]; return r ? `${trial ? 'Best' : 'Best lap'} ${clock(r)}` : 'No time yet'; };
     const cards = TRACKS.map((t, i) => `<${cup ? 'div' : 'button'} class="card poster paper" data-k="t${i}"><img src="${url(`shots/${t.id}.webp`)}" alt=""><h2>${t.name}</h2><p>${t.tag}</p><div class="row"><span class="eggs">${[1, 2, 3, 4].map((k) => `<i class="${k <= t.difficulty ? 'f' : ''}"></i>`).join('')}</span><span>${best(t)}</span></div></${cup ? 'div' : 'button'}>`).join('');
     const kinds = this.mode === 'trial' ? '' : `<div class="classes">${Object.entries(CLASSES).map(([k, c]) => `<button class="ticket ${k === this.cls ? 'sel' : ''}" data-k="${k}">${c.name}<small>${c.note}</small></button>`).join('')}</div>`;
     const go = (i) => { if (cup) { this.cup = { n: 0, pts: {}, seed: (Math.random() * 1e6) | 0 }; this.lineup(); } this.startRace(TRACKS[i]); }, act = Object.fromEntries(TRACKS.map((_, i) => ['t' + i, () => go(i)]));
@@ -133,7 +145,8 @@ export class Game {
   // ------------------------------------------------------------ the race itself
   async startRace(track) {
     this.track = track; if (this.mode !== 'cup' || !this.entries) this.lineup();
-    await this.cover(track.name, TIPS[Math.floor(Math.random() * TIPS.length)], async () => {
+    const tips = this.mode === 'trial' ? TIPS : [...TIPS, ...RACE_TIPS];
+    await this.cover(track.name, tips[Math.floor(Math.random() * tips.length)], async () => {
       this.endRace(); this.show(''); this.audio.bed('birds', 0); const trial = this.mode === 'trial';
       this.session = await RaceSession.create(this, { track: track.id, entries: this.entries, cls: trial ? 'rooster' : this.cls, items: !trial, mode: trial ? 'trial' : 'race', seed: (Math.random() * 1e9) | 0 });
       const s = this.session, V = s.view; if (trial) { for (const r of s.race.racers) { r.item = 'pepper3'; r.itemN = 3; } await this.loadGhost(track); this.rec = []; }
@@ -172,7 +185,7 @@ export class Game {
 
   pause() {
     this.paused = true; this.audio.muffle(true); this.audio.play('back', { v: 0.6 }); const go = () => { this.paused = false; this.show(''); this.audio.muffle(false); };
-    const open = (start = 0) => this.menu(`<div class="layer dim"><div class="sheet paper"><h1>Taking a breather</h1><div class="menu">${[['go', 'Back to the race'], ...(this.mode === 'cup' ? [] : [['again', 'Start again']]), ['settings', 'Settings'], ['quit', this.mode === 'cup' ? 'Leave the cup' : 'Leave the race']].map(([k, a]) => `<button class="ticket" data-k="${k}">${a}</button>`).join('')}</div></div></div>`, { go, again: () => { this.audio.muffle(false); this.startRace(this.track); }, settings: () => this.options(() => open(1)), quit: () => { this.audio.muffle(false); this.leave(); } }, { cancel: go, start }); open();
+    const open = (start = 0) => this.menu(`<div class="layer dim"><div class="sheet paper"><h1>Taking a breather</h1><div class="menu">${[['go', 'Back to the race'], ...(this.mode === 'cup' ? [] : [['again', 'Start again']]), ['settings', 'Settings'], ['quit', this.mode === 'cup' ? 'Leave the cup' : 'Leave the race']].map(([k, a]) => `<button class="ticket" data-k="${k}">${a}</button>`).join('')}</div></div></div>`, { go, again: () => { this.audio.muffle(false); this.startRace(this.track); }, settings: () => this.options(() => open(this.mode === 'cup' ? 1 : 2)), quit: () => { this.audio.muffle(false); this.leave(); } }, { cancel: go, start }); open();
   }
 
   leave() { this.cover('', '', async () => { this.endRace(); this.toTitle(); }); }
@@ -185,7 +198,7 @@ export class Game {
   // ------------------------------------------------------------ afterwards
   results() {
     if (this.state !== 'race') return; this.state = 'results'; const s = this.session, R = s.race; R.finishAll(); this.hudLayer.style.display = 'none'; const trial = this.mode === 'trial', order = [...R.order]; let head = trial ? 'Your run' : 'Results', rows = '';
-    const row = (r, i, extra, more = '') => `<div class="r ${r.human !== null ? 'me' : ''}" style="--pc:var(--p${r.human ?? 0});animation-delay:${i * 0.06}s"><b>${i + 1}</b><img src="${this.icons.face[r.spec.id]}" alt=""><span>${r.spec.name}${r.human !== null && this.players.length > 1 ? ` (P${r.human + 1})` : ''}</span><span>${extra}</span><u>${more}</u></div>`;
+    const row = (r, i, extra, more = '') => `<div class="r ${r.human !== null ? 'me' : ''}" style="--pc:var(--p${r.human ?? 0});animation-delay:${i * 0.06}s"><b class="m${i + 1}">${i + 1}</b><img src="${this.icons.face[r.spec.id]}" alt=""><span>${r.spec.name}${r.human !== null && this.players.length > 1 ? ` (P${r.human + 1})` : ''}</span><span>${extra}</span><u>${more}</u></div>`;
     if (trial) { const r = order[0], T = (this.records.trial ??= {}), old = T[this.track.id]; if (!old || r.time < old) { T[this.track.id] = +r.time.toFixed(3); save('records', this.records); save('ghost.' + this.track.id, { id: r.spec.id, d: this.rec }); head = old ? `${(old - r.time).toFixed(2)} seconds faster!` : 'A time to beat'; } else head = `${(r.time - old).toFixed(2)} seconds off your best`; rows = [...r.laps.map((l, i) => `<div class="r"><b>${i + 1}</b><span></span><span>Lap ${i + 1}</span><span>${clock(l)}</span><u></u></div>`), `<div class="r me" style="--pc:var(--p0)"><b></b><img src="${this.icons.face[r.spec.id]}" alt=""><span>Total</span><span>${clock(r.time)}</span><u></u></div>`].join(''); }
     else rows = order.map((r, i) => row(r, i, clock(r.time), this.mode === 'cup' ? `+${POINTS[i]}` : '')).join('');
     if (this.mode === 'cup') { order.forEach((r, i) => { const p = (this.cup.pts[r.spec.id] ??= { id: r.spec.id, human: r.human, pts: 0, wins: 0 }); p.pts += POINTS[i]; if (!i) p.wins++; }); }
@@ -195,7 +208,7 @@ export class Game {
 
   standings() {
     const list = Object.values(this.cup.pts).sort((a, b) => b.pts - a.pts || b.wins - a.wins), last = this.cup.n >= 3; this.cup.list = list;
-    const rows = list.map((p, i) => `<div class="r ${p.human !== null ? 'me' : ''}" style="--pc:var(--p${p.human ?? 0});animation-delay:${i * 0.05}s"><b>${i + 1}</b><img src="${this.icons.face[p.id]}" alt=""><span>${CAST.find((c) => c.id === p.id).name}${p.human !== null && this.players.length > 1 ? ` (P${p.human + 1})` : ''}</span><span>${p.wins ? `${p.wins} ${p.wins > 1 ? 'wins' : 'win'}` : ''}</span><u>${p.pts}</u></div>`).join('');
+    const rows = list.map((p, i) => `<div class="r ${p.human !== null ? 'me' : ''}" style="--pc:var(--p${p.human ?? 0});animation-delay:${i * 0.05}s"><b class="m${i + 1}">${i + 1}</b><img src="${this.icons.face[p.id]}" alt=""><span>${CAST.find((c) => c.id === p.id).name}${p.human !== null && this.players.length > 1 ? ` (P${p.human + 1})` : ''}</span><span>${p.wins ? `${p.wins} ${p.wins > 1 ? 'wins' : 'win'}` : ''}</span><u>${p.pts}</u></div>`).join('');
     this.menu(`<div class="layer"><div class="side"><h1 class="sign">${last ? 'Final standings' : `After race ${this.cup.n + 1} of 4`}</h1><div class="table paper">${rows}</div><div class="menu"><button class="ticket" data-k="go">${last ? 'To the podium' : `On to ${TRACKS[this.cup.n + 1].name}`}</button></div></div></div>`, { go: () => { if (last) this.podium(); else { this.cup.n++; const id = (e) => list.findIndex((p) => p.id === e.id); this.entries.sort((a, b) => (a.human !== null) - (b.human !== null) || id(b) - id(a)); this.startRace(TRACKS[this.cup.n]); } } }, { hint: false }); this.fresh = 0.5;
   }
 
@@ -204,7 +217,7 @@ export class Game {
       const list = this.cup.list; this.endRace(); this.podT = 0; const Y = this.film.yard; Y.stage = 'film'; Y.applyLook(); this.audio.music('title', { fade: 0.4 }); this.audio.bed('crowd', 0.35); this.audio.jingle?.('win');
       const h = list.filter((p) => p.human !== null).sort((a, b) => list.indexOf(a) - list.indexOf(b))[0], at = list.indexOf(h) + 1, C = (this.records.cup ??= {}); if (!C[this.cls] || at < C[this.cls]) { C[this.cls] = at; save('records', this.records); }
       if (!this.trophy) { const { makeProp } = await import('../render/assets.js'); this.trophy = makeProp('trophy'); Y.world.scene.add(this.trophy); }
-      this.trophy.visible = true; this.state = 'podium'; const w = CAST.find((c) => c.id === list[0].id); this.menu(`<div class="layer podium"><h1>${w.name} wins the Golden Egg!</h1><p>${at === 1 ? 'The whole yard is talking about it.' : `You came ${ORD[at - 1]} on the ${CLASSES[this.cls].name} circuit. There is always next season.`}</p><div class="menu"><button class="ticket" data-k="go">Back to the yard</button></div></div>`, { go: () => this.cover('', '', async () => { this.trophy.visible = false; this.toTitle(); }) }, { hint: false }); this.fresh = 1.2;
+      this.trophy.visible = true; this.state = 'podium'; const w = CAST.find((c) => c.id === list[0].id); this.menu(`<div class="layer podium"><h1>${w.name} wins the Golden Egg!</h1><p>${at === 1 ? 'The whole yard is talking about it.' : `${this.players.length > 1 ? `Player ${h.human + 1}` : 'You'} came ${ORD[at - 1]} on the ${CLASSES[this.cls].name} circuit. There is always next season.`}</p><div class="menu"><button class="ticket" data-k="go">Back to the yard</button></div></div>`, { go: () => this.cover('', '', async () => { this.trophy.visible = false; this.toTitle(); }) }, { hint: false }); this.fresh = 1.2;
     });
   }
 
@@ -218,8 +231,9 @@ export class Game {
   // ------------------------------------------------------------ settings and help
   options(back = () => this.toTitle(), start = 0) {
     const S = this.settings, st = () => { save('settings', S); this.audio.volume(); }, cyc = (k, list) => (d = 1) => { S[k] = list[(list.indexOf(S[k]) + d + list.length) % list.length]; st(); if (k === 'quality') this.pipe.setQuality(S.quality === 'auto' ? this.auto.q : S.quality); draw(k); }, num = (k) => (d = 1) => { S[k] = clamp(S[k] + (typeof d === 'number' ? d : 1), 0, 10); st(); draw(k); if (k === 'sfx') this.audio.play('corn', { v: 0.8 }); };
-    const rows = { music: ['Music', () => S.music, num('music')], sfx: ['Sound effects', () => S.sfx, num('sfx')], quality: ['Picture', () => ({ auto: `Automatic (${this.auto.q})`, high: 'High', medium: 'Medium', low: 'Low' })[S.quality], cyc('quality', ['auto', 'high', 'medium', 'low'])], blur: ['Speed blur', () => ({ 0: 'Off', 0.5: 'Gentle', 1: 'Full' })[S.blur], cyc('blur', [1, 0.5, 0])], split: ['Two-player split', () => (S.split === 'side' ? 'Side by side' : 'Top and bottom'), cyc('split', ['stack', 'side'])], autorun: ['Run automatically', () => (S.autorun ? 'On' : 'Off'), cyc('autorun', [false, true])], rumble: ['Gamepad rumble', () => (S.rumble ? 'On' : 'Off'), cyc('rumble', [true, false])] };
-    const draw = (k) => { const b = this.screen.querySelector(`[data-k="${k}"] b`); if (b) b.textContent = rows[k][1](); };
+    const pips = (k) => () => `<span class="pips">${Array.from({ length: 10 }, (_, i) => `<i class="${i < S[k] ? 'f' : ''}"></i>`).join('')}</span><span class="num">${S[k]}</span>`;
+    const rows = { music: ['Music', pips('music'), num('music')], sfx: ['Sound effects', pips('sfx'), num('sfx')], quality: ['Picture', () => ({ auto: `Automatic (${this.auto.q})`, high: 'High', medium: 'Medium', low: 'Low' })[S.quality], cyc('quality', ['auto', 'high', 'medium', 'low'])], blur: ['Speed blur', () => ({ 0: 'Off', 0.5: 'Gentle', 1: 'Full' })[S.blur], cyc('blur', [1, 0.5, 0])], split: ['Two-player split', () => (S.split === 'side' ? 'Side by side' : 'Top and bottom'), cyc('split', ['stack', 'side'])], autorun: ['Run automatically', () => (S.autorun ? 'On' : 'Off'), cyc('autorun', [false, true])], rumble: ['Gamepad rumble', () => (S.rumble ? 'On' : 'Off'), cyc('rumble', [true, false])] };
+    const draw = (k) => { const b = this.screen.querySelector(`[data-k="${k}"] b`); if (b) b.innerHTML = rows[k][1](); };
     this.menu(`<div class="layer dim"><div class="sheet paper"><h1>Settings</h1>${Object.entries(rows).map(([k, r]) => `<button class="opt" data-k="${k}" data-adj="${k}"><span>${r[0]}</span><b>${r[1]()}</b></button>`).join('')}<button class="opt" data-k="controls"><span>Controls</span><b>Change</b></button><div class="menu"><button class="ticket" data-k="back">Done</button></div></div></div>`, { ...Object.fromEntries(Object.entries(rows).map(([k, r]) => [k, (d) => { if (typeof d !== 'number' && ['music', 'sfx'].includes(k)) { S[k] = (S[k] + 1) % 11; st(); draw(k); } else r[2](typeof d === 'number' ? d : 1); }])), controls: () => this.remap(() => this.options(back, Object.keys(rows).length)), back }, { cancel: back, start, hint: false });
   }
 
@@ -251,9 +265,10 @@ export class Game {
   moveKey(i) { const I = this.input, d = this.players[i]?.dev ?? 'solo'; return d === 'solo' && I.touch.on ? '' : kbd(this.controls.sets[d.startsWith('pad') || (d === 'solo' && I.used === 'pad') ? 'p' + i : d].move[0]); }
 
   help() {
-    const C = this.controls, r = (a, b) => `<div>${a}<span>${b}</span></div>`, both = (t, f) => r(t, f('solo')) + r(t, f('p0')), way = (a) => both(ACTIONS[a], (s) => C.ways(s, a)), half = (s) => `${C.dirs(s)} with ${plain(C.sets[s].hop[0])} and ${plain(C.sets[s].item[0])}`;
-    this.menu(`<div class="layer dim"><div class="sheet paper guide"><h1>How to run</h1><div class="help"><h2>Keyboard</h2><h2>Gamepad</h2>${way('u')}${both('Steer', (s) => C.steer(s))}${['hop', 'item', 'move', 'd', 'back'].map(way).join('')}</div>
-      <ul class="tips"><li><b>Slide:</b> hop while turning and keep holding. Sparks go blue, orange, then pink. Let go for a boost.</li><li><b>Flap:</b> hold hop in the air to glide.</li><li><b>Trick:</b> tap hop as you leave a ramp.</li><li><b>Signature move:</b> ready when your corn glows.</li><li><b>Flying start:</b> press run just before GO.</li><li><b>Two on one keyboard:</b> ${half('wasd')}, ${half('arrows')}.</li><li><b>Your own controls:</b> every player can change theirs under Settings.</li></ul><div class="menu"><button class="ticket" data-k="back">Got it</button></div></div></div>`, { back: () => this.toTitle() }, { cancel: () => this.toTitle(), hint: false });
+    const C = this.controls, r = (a, b) => `<div>${a}<span>${b}</span></div>`, both = (t, f) => r(t, f('solo')) + r(t, f('p0')), way = (a) => both(ACTIONS[a], (s) => C.ways(s, a)), half = (s) => `${C.dirs(s)} with ${plain(C.sets[s].hop[0])} and ${plain(C.sets[s].item[0])}`, touch = this.input.touch.on;
+    const keys = touch ? `<div class="help">${[['Run', 'By itself'], ['Steer', 'Drag on the left'], [ACTIONS.hop, 'Hop'], [ACTIONS.item, 'Item'], [ACTIONS.move, 'Move'], [ACTIONS.d, 'Stop']].map(([a, b]) => r(a, `<b>${b}</b>`)).join('')}</div>` : `<div class="help pair"><h2>Keyboard</h2><h2>Gamepad</h2>${way('u')}${both('Steer', (s) => C.steer(s))}${['hop', 'item', 'move', 'd', 'back'].map(way).join('')}</div>`;
+    this.menu(`<div class="layer dim"><div class="sheet paper guide"><h1>How to run</h1>${keys}
+      <ul class="tips"><li><b>Slide:</b> hop while turning and keep holding. Sparks go blue, orange, then pink. Let go for a boost.</li><li><b>Flap:</b> hold hop in the air to glide.</li><li><b>Trick:</b> tap hop as you leave a ramp.</li><li><b>Signature move:</b> ready when your corn glows.</li>${touch ? '' : `<li><b>Flying start:</b> press run just before GO.</li><li><b>Two on one keyboard:</b> ${half('wasd')}, ${half('arrows')}.</li><li><b>Your own controls:</b> every player can change theirs under Settings.</li>`}</ul><div class="menu"><button class="ticket" data-k="back">Got it</button></div></div></div>`, { back: () => this.toTitle() }, { cancel: () => this.toTitle(), hint: false });
   }
 
   touchPads() {

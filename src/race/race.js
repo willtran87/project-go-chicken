@@ -199,7 +199,7 @@ export class Race {
     this.emit('use', { r, item: k, back });
     const yaw = r.dir + (back ? Math.PI : 0);
     if (k === 'pepper' || k === 'pepper3') r.boost(1.35, 0.42, 'pepper');
-    else if (k === 'golden') { r.golden = 7; r.squash = 0; }
+    else if (k === 'golden') { r.golden = 7; r.squash = 0; r.scare = 0; }
     else if (k === 'shell') r.shell = 22;
     else if (k === 'fried') this.spawn(r, 'fried', { yaw: r.dir + Math.PI, off: 2.4, v: 0, life: 60, r: 1.15 });
     else if (k === 'bowling') this.spawn(r, 'bowling', { yaw, off: 2.2, v: Math.max(r.v, 0) + (back ? 14 : 20), life: 6, r: 1.0 });
@@ -227,9 +227,10 @@ export class Race {
       if (x.life <= 0) x.dead ??= 'time';
       if (x.dead) continue;
       if (x.v) {
-        const t = x.target, p = x.path;
-        if (t && !t.done) {
-          const near = Math.hypot(t.x - x.x, t.z - x.z), gap = t.total - this.totalOf(x);
+        if (x.t === 'fox' && x.target?.done) { x.dead = 'time'; continue; } // first place got home, so it gives up
+        const t = x.target?.done ? null : x.target, p = x.path;
+        if (t || x.t === 'chick') { // with nobody left to hunt, a chick keeps to the road
+          const near = t ? Math.hypot(t.x - x.x, t.z - x.z) : Infinity, gap = t ? t.total - this.totalOf(x) : 0;
           let want;
           if (near < (x.t === 'fox' ? 16 : 20) && Math.abs(gap) < 40) want = Math.atan2(t.x - x.x, t.z - x.z);
           else { const q = p.id && x.s + 9 > p.len ? T.main.pos(p.branch.sOut + 6, 0, this._p) : p.pos(x.s + 9, clamp(x.d * 0.8, -4, 4), this._p); want = Math.atan2(q.x - x.x, q.z - x.z); }

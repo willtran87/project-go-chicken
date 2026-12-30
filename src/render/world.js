@@ -239,7 +239,7 @@ export class World {
   }
 
   /** A patch laid over the road, following its slope, bank and ramps. */
-  patch(path, s0, len, d0, w, mat, { lift = 0.05, nx = 6, ns = 10, uv = (a, b) => [a, b] } = {}) {
+  patch(path, s0, len, d0, w, mat, { lift = 0.05, nx = 6, ns = Math.max(10, Math.ceil(len / 1.6)), uv = (a, b) => [a, b] } = {}) { // short enough strips to follow every bump, or the road pokes through
     const pos = [], uvs = [], nor = [], idx = [], g = {}, q = {};
     for (let i = 0; i <= ns; i++) for (let j = 0; j <= nx; j++) {
       const s = s0 + (len * i) / ns, d = d0 - w + (2 * w * j) / nx;

@@ -3,7 +3,7 @@ import { clamp } from '../race/path.js';
 import { ITEMS } from '../race/race.js';
 
 export const ORD = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th'];
-export const clock = (t) => (t === null || t === undefined ? '--:--.--' : `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}.${String(Math.floor((t % 1) * 100)).padStart(2, '0')}`);
+export const clock = (t) => { if (t === null || t === undefined) return '--:--.--'; const c = Math.floor(t * 100 + 1e-6), two = (n) => String(n).padStart(2, '0'); return `${Math.floor(c / 6000)}:${two(Math.floor(c / 100) % 60)}.${two(c % 100)}`; }; // the tiny extra stops 31.22 showing as 31.21
 const el = (h) => { const t = document.createElement('template'); t.innerHTML = h.trim(); return t.content.firstChild; };
 
 /** The circuit seen from above. */
@@ -27,7 +27,7 @@ export class Hud {
     const q = (s) => this.root.querySelector(s); this.e = { lap: q('.lap .n'), t: q('.lap .t'), slot: q('.slot'), img: q('.slot img'), num: q('.slot em'), corn: q('.corn .n'), purse: q('.corn'), sig: q('.corn .sig'), order: q('.order'), place: q('.place'), pn: q('.place .n'), ps: q('.place sup'), msg: q('.msg'), warn: q('.warn') };
     if (n < 3) { this.map = mapSvg(race.track); q('.hud > div').append(this.map); this.mapDots(this.map, race); }
     if (race.racers.length < 2) { this.e.place.style.display = 'none'; this.e.order.style.display = 'none'; }
-    for (const r of race.racers) { const d = el(`<div class="${r === this.r ? 'me' : ''}"><i></i><img src="${icons.face[r.spec.id]}" alt=""></div>`); this.e.order.append(d); (this.rows ??= new Map()).set(r, d); }
+    for (const r of race.racers) { const d = el(`<div class="${r === this.r ? 'me' : ''}"><i class="sh"></i><img src="${icons.face[r.spec.id]}" alt=""></div>`); this.e.order.append(d); (this.rows ??= new Map()).set(r, d); }
     ui.append(this.root); this.last = {};
   }
 
@@ -51,6 +51,7 @@ export class Hud {
     else if (t === 'boost' && e.kind === 'start') this.say('Flying start!', 'note', 1100);
     else if (t === 'boost' && e.kind === 'draft') this.say('Slipstream!', 'note', 1000);
     else if (t === 'flustered') this.say('Too eager!', 'note', 1200);
+    else if (t === 'dazzled') this.say('Dazzled!', 'note', 1200);
     else if (t === 'finish') { this.done = true; this.say(race.mode === 'trial' ? clock(this.r.time) : ORD[e.place - 1], 'fin', 0); }
   }
 
@@ -62,6 +63,7 @@ export class Hud {
     if (this.sig) {
       this.set('sig', r.kernels >= this.sig.corn && !r.done, (v) => { this.e.purse.classList.toggle('ready', v); if (v) { this.e.sig.innerHTML = this.moveKey() + this.sig.name; if (!this.told && race.phase === 'race') { this.told = true; this.say(`${this.sig.name}<small>${this.sig.tip}</small>`, 'note', 1700); } } });
       this.set('live', r.moveT > 0, (v) => this.e.purse.classList.toggle('live', v));
+      if (this.sig.time) this.set('left', Math.ceil((r.moveT / this.sig.time) * 40) / 40, (v) => this.e.purse.style.setProperty('--left', v)); // how much of the move is left
     }
     this.set('rank', r.rank, (v) => { this.e.pn.textContent = v + 1; this.e.ps.textContent = ORD[v].slice(1); this.e.place.dataset.p = v + 1; this.e.place.classList.remove('pop'); void this.e.place.offsetWidth; this.e.place.classList.add('pop'); });
     const list = Object.keys(ITEMS), show = r.roll > 0 ? list[Math.floor(this.t * 14) % list.length] : r.item;

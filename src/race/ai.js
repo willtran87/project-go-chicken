@@ -92,7 +92,7 @@ export class AI {
       steer = -clamp((need - 0.84) / 0.62, -1, 1) * r.drift;
       const left = bend(p, r.s + 4, 22) * r.drift, over = -err * r.drift;
       o.hop = !(r.level >= 3 || (r.level >= 1 && left < 0.2) || over > 0.6);
-      if (!o.hop && r.level && canMove(race, r) && r.spec.id === 'marigold' && this.rnd() < lerp(0.3, 1, this.skill)) o.hop = o.move = true; // a better colour first, then let go
+      if (!o.hop && r.spec.id === 'marigold' && r.keen === 1 && r.level >= (r.kernels > 3 ? 1 : 2) && canMove(race, r) && this.rnd() < lerp(0.3, 1, this.skill)) o.hop = o.move = true; // a better colour first, then let go
     } else if (r.airT > 0 && r.hopped && this.hold > 0) { o.hop = true; steer = -this.want * SLIDE.entry; }
     else {
       o.hop = false;
@@ -152,8 +152,8 @@ export class AI {
   move(dt, o) {
     const r = this.r;
     if (!canMove(r.race, r) || (this.moveT -= dt) > 0) return;
-    this.moveT = lerp(1.1, 0.12, this.skill) * (0.6 + this.rnd() * 0.8);
-    if (this.chance() && this.rnd() < lerp(0.3, 1, this.skill)) o.move = true;
+    this.moveT = lerp(0.75, 0.12, this.skill) * (0.6 + this.rnd() * 0.8);
+    if (this.chance() && this.rnd() < lerp(0.5, 1, this.skill)) o.move = true;
   }
 
   /** Would the move do some good right now? */
@@ -164,10 +164,10 @@ export class AI {
     switch (r.spec.id) {
       case 'ace': return r.boostT <= 0 && r.grounded && (straight || r.g.off);
       case 'scorch': return race.racers.some((q) => q !== r && q.state === 'run' && q.safe <= 0 && inBreath(r, q));
-      case 'pip': return trouble() || birds(-3, 5, 2) >= 2;
+      case 'pip': return trouble() || birds(-3, 5, 2) >= (r.kernels > 5 ? 1 : 2);
       case 'disco': return birds(-14, -1, 20) >= (r.kernels > 5 ? 1 : 2);
       case 'bertha': return birds(-1.5, 5, 2.2) >= 1 || race.threat(r);
-      case 'cotton': return r.grounded && !p.id && !p.metaAt(r.s + 30).gap && (r.g.off || (straight && (trouble() || birds(1, 9, 2) >= 1)));
+      case 'cotton': return r.grounded && !p.id && !p.metaAt(r.s + 30).gap && (r.g.off || (straight && (r.kernels > 5 || trouble() || birds(1, 9, 2) >= 1)));
       case 'squeaks': return trouble();
       default: return false; // Marigold decides as she comes out of a slide
     }
