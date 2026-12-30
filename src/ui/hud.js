@@ -71,7 +71,7 @@ export class Hud {
     this.e = { lap: q('.lap .n'), t: q('.lap .t'), slot: q('.slot'), img: q('.slot img'), num: q('.slot em'), corn: q('.corn .n'), purse: q('.corn'), sig: q('.corn .sig'), order: q('.order'), place: q('.place'), pn: q('.place .n'), ps: q('.place sup'), msg: q('.msg'), warn: q('.warn') };
     if (race.platinum) {
       this.root.classList.add('platinum',race.platinum.id);
-      q('.lap small').textContent = {orbit:'MOON',fall:'ALT',reef:'DIVE',multibawk:'LIT'}[race.platinum.id];
+      q('.lap small').textContent = {orbit:'MOON',fall:'ALT',reef:'DIVE',multibawk:'RUN'}[race.platinum.id];
       this.guide = el('<div class="guide"></div>');
       q('.hud > div').append(this.guide);
       if (n === 3 && i === 0) this.sharedStandings(ui, race);
@@ -188,7 +188,7 @@ export class Hud {
           row.style.transform = `translateY(${rank * 100}%)`;
           row.firstChild.textContent = ORD[rank];
         });
-        const progress = race.platinum.pin ? bird.lamps / 4 : bird.total / race.track.len;
+        const progress = bird.total / race.track.len;
         this.set('progress' + bird.i, bird.done ? 1 : clamp(progress, 0, 1), v => bar.style.setProperty('--progress', v));
         this.set('objective' + bird.i, bird.done ? clock(bird.time) : race.platinum.hint(bird)[0], v => row.lastChild.textContent = v);
       }

@@ -118,7 +118,6 @@ export class Race {
       if (this.countT <= 0) {
         this.phase = 'race'; this.emit('go');
         for (const r of this.racers) { // time your push to land just before GO
-          if (this.platinum?.pin) continue;
           if (r.goHeld > 0.03 && r.goHeld < 0.62) r.boost(r.goHeld < 0.3 ? 1.35 : 0.8, 0.36, 'start');
           else if (r.goHeld > 1.5) { r.scare = 1.1; r.emit('flustered'); }
         }

@@ -39,12 +39,12 @@ Take the long way down. The four races share the usual championship points and a
 
 | | |
 |---|---|
-| ![Two chickens in spacesuits soaring past a ringed planet](public/shots/orbit.webp) | ![A chicken parachuting above a tropical island](public/shots/fall.webp) |
-| **One Small Flap.** Hop on the stripes for the upper route through the pink ring. Miss the launch and you can take the lower gold ring. Tap Hop in space for a jet burst on each crossing. | **Free-Range Fall.** Run to tuck. Hold Hop to spread your wings and steer against the wind. Below 115 m, tap Hop to deploy the chute. Leave room to slow down before landing in the moving nest. |
-| ![A chicken diving with a mask and air tanks](public/shots/reef.webp) | ![Eight pinballs racing to open the golden yolk](public/shots/multibawk.webp) |
-| **Clucklantis.** Hold Hop to dive and release it to float up. The fish turn first. Change depth as the tide reverses to earn a burst of speed. | **Multibawk!** Hold Hop on a paddle, steer the dotted line and release to launch. Nudge in flight. Turn all three bumpers into check marks, in any order, then shoot the yolk. Each player has a separate set of lights. |
+| ![Two chickens in spacesuits soaring past a ringed planet](public/shots/orbit.webp) | ![A chicken banking through a coastal canyon in a wingsuit](public/shots/fall.webp) |
+| **One Small Flap.** Hop on the stripes for the upper route through the pink ring. Miss the launch and you can take the lower gold ring. Tap Hop in space for a jet burst. Thread the high pink ring to recharge the jets before the next moon. | **Free-Range Fall.** Bank through the canyon. Hold Hop to spread the suit and gain height, then release to dive for speed. Tap Hop again below 115 m and steer the chute into the moving nest. |
+| ![A chicken diving with a mask and air tanks](public/shots/reef.webp) | ![Pinball racers on the neon speedway](public/shots/multibawk.webp) |
+| **Clucklantis.** Hold Hop to dive and release it to float up. The fish turn first. Change depth as the tide reverses to earn a burst of speed. | **Multibawk!** Bounce off the sixteen bumpers for boosts as you steer through banked bends. Tap Hop on the striped approaches to launch off the five flippers. First to the yolk wins. |
 
-On Platinum courses the item eggs give peppers, shells, crows or golden eggs. Rings give corn and chain together for stronger boosts. Marigold can use Hard Corner for an immediate boost and Cotton gets a protected glide. Both work on the pinball table too.
+On Platinum courses the item eggs give peppers, shells, crows or golden eggs. Rings give corn and chain together for stronger boosts. Marigold can use Hard Corner for an immediate boost and Cotton gets a protected glide. Both work on the pinball speedway too.
 
 ## Ways to play
 
