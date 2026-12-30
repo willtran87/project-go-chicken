@@ -81,7 +81,11 @@ export class Race {
       h.slam = c > 0.63 && c < 0.66;
     } else if (h.t === 'jet') { h.on = c < (h.duty ?? 0.4); h.warn = c > 0.82; }
     else if (h.t === 'sails') h.ang = T * 2 * Math.PI;
-    else if (h.t === 'patrol') { h.s = h.path.wrap(h.s0 + Math.sin(T * 2 * Math.PI) * (h.along ?? 0)); h.d = (h.dc ?? 0) + Math.sin(T * 2 * Math.PI * (h.k ?? 1) + 1) * h.span; }
+    else if (h.t === 'patrol') {
+      h.patrolAngle = T * 2 * Math.PI * (h.k ?? 1) + 1;
+      h.s = h.path.wrap(h.s0 + Math.sin(T * 2 * Math.PI) * (h.along ?? 0));
+      h.d = (h.dc ?? 0) + Math.sin(h.patrolAngle) * h.span;
+    }
     const p = h.path.pos(h.s, h.d, this._p);
     h.x = p.x; h.z = p.z; h.y = p.y; h.yaw = p.yaw;
   }

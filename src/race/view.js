@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { makeProp, propParts, shared } from '../render/assets.js';
 import { Character } from '../render/character.js';
+import { walkingCow } from '../render/cow.js';
 import { flameMaterial } from '../render/materials.js';
 import { Particles } from '../render/particles.js';
 import { clamp, lerp, smooth, wrapPi } from './path.js';
@@ -111,7 +112,7 @@ export class RaceView {
       } else if (h.t === 'hurdle') { g = makeProp('hurdle'); g.scale.set(0.88, 1, 1); let k = 0; up = (dt) => { at(); const d = h.down > this.race.time; k += ((d ? 1 : 0) - k) * (1 - Math.exp(-dt * (d ? 14 : 4))); g.rotation.set(k * 1.45, h.yaw, 0, 'YXZ'); }; }
       else if (h.kind === 'bowl') { g = makeProp('bowling'); g.scale.setScalar(2.9); let px = h.x, pz = h.z, r = 0; up = () => { const dx = h.x - px, dz = h.z - pz; px = h.x; pz = h.z; const side = dx * -Math.cos(h.yaw) + dz * Math.sin(h.yaw); r += side / 1.9; g.position.set(h.x, h.y + 1.9, h.z); g.rotation.set(0, h.yaw, r, 'YXZ'); }; }
       else if (h.kind === 'jack') { g = makeProp('jack'); let px = h.d; up = () => { at(Math.abs(Math.sin(this.t * 6)) * 0.7); const v = h.d - px; px = h.d; g.rotation.set(0, h.yaw + Math.PI, clamp(v * 3, -0.4, 0.4), 'YXZ'); }; }
-      else if (h.kind === 'cow') { g = makeProp('cow'); g.scale.setScalar(0.62); let px = h.d, y = 0; up = (dt) => { const v = h.d - px; px = h.d; y += wrapPi((v > 0 ? -1 : 1) * Math.PI / 2 - y) * dt * 3; at(Math.abs(Math.sin(this.t * 4)) * 0.12 * clamp(Math.abs(v) / dt, 0, 1)); g.rotation.set(0, h.yaw + y, Math.sin(this.t * 4) * 0.03, 'YXZ'); }; }
+      else if (h.kind === 'cow') { g = walkingCow(h, blob); up = g.walk; }
       else { g = makeProp(h.kind); const k = { hay_round: 0.92, hay_square: 1.05, fried_egg_big: 0.5, sugar: 1.25, grave: 1.05 }[h.kind] ?? 1; g.scale.setScalar(k); at(h.kind === 'fried_egg_big' ? 0.35 : -0.05); g.rotation.y = h.yaw + (h.kind === 'grave' ? Math.PI : h.s % 3); }
       S.add(g); this.hz.push({ h, g, up });
     }

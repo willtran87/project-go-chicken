@@ -49,7 +49,7 @@ export class Character {
         this.lods[lod].push(o);
       }
     });
-    this.rest = {};
+    this.rest = {}; this.clipRotations = new Map();
     for (const [n, b] of Object.entries(this.bones)) { const q = b.getWorldQuaternion(new THREE.Quaternion()); this.rest[n] = [q, q.clone().invert()]; }
     this.mixer = new THREE.AnimationMixer(this.model);
     this.act = {};
@@ -75,6 +75,7 @@ export class Character {
   /** Rotate a bone about model-space axes, on top of whatever the clip is doing. */
   add(bone, pitch, yaw = 0, roll = 0) {
     const b = this.bones[bone]; if (!b) return;
+    if (!this.clipRotations.has(b)) this.clipRotations.set(b, b.quaternion.clone());
     const [W, I] = this.rest[bone];
     q1.setFromEuler(e1.set(pitch, yaw, roll, 'YXZ'));
     b.quaternion.multiply(q2.copy(I).multiply(q1).multiply(W));
@@ -109,7 +110,11 @@ export class Character {
       else if (k === 'run' || k === 'sprint') a.a.time = this.phase * a.dur;
       else a.a.time = (this.t * (k === 'drift' ? 1.7 : k === 'flap' ? 1.25 : k === 'tumble' ? 1.3 : 1)) % a.dur;
     }
+    // The mixer skips unchanged keys. Restore the clip pose so look and spring
+    // offsets don't accumulate on a held pose, even when a clip is paused.
+    for (const [bone, q] of this.clipRotations) bone.quaternion.copy(q);
     this.mixer.update(0);
+    for (const [bone, q] of this.clipRotations) q.copy(bone.quaternion);
 
     // ---- secondary motion: feathers, comb and scarf trail behind what the body does
     const yawRate = s.yawRate ?? 0, vy = s.vy ?? 0, acc = clamp(s.accel ?? 0, -60, 60);
