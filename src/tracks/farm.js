@@ -27,7 +27,7 @@ export default {
     { t: 'boost', at: 15, ds: 6, d: 3.6 }, { t: 'boost', at: 20, ds: 14, d: -2 },
   ],
   boxes: [{ at: 1, ds: 18 }, { at: 5, ds: 14, n: 4 }, { at: 8, ds: 6 }, { at: 14, ds: 18, n: 4 }, { at: 19, ds: 8 }, { path: 1, at: 4, ds: 4, n: 2 }, { path: 2, at: 3, ds: 0, n: 2 }],
-  corn: [{ at: 0, ds: 12, d: 0, n: 5 }, { at: 2, ds: 14, d: 4, sweep: -7, n: 8 }, { at: 4, ds: 26, d: -3, n: 7 }, { at: 4, ds: 26, d: 3, n: 7 }, { at: 6, ds: 12, d: 4, n: 6 }, { at: 9, ds: 14, d: -4, sweep: 7, n: 7 },
+  corn: [{ at: 0, ds: 12, d: 0, n: 5 }, { at: 2, ds: 14, d: 4, sweep: -7, n: 8 }, { at: 4, ds: 29, d: -3, n: 7 }, { at: 4, ds: 23, d: 2.35, n: 6 }, { at: 6, ds: 12, d: 4, n: 6 }, { at: 9, ds: 4, d: -4, sweep: 7, n: 7 },
     { at: 11, ds: 14, d: 4, n: 6 }, { at: 13, ds: 1, d: 0, n: 5, lift: 5.4 }, { path: 1, at: 3, ds: 3, d: 0, n: 6, lift: 5 }, { path: 2, at: 1, ds: 4, d: 0, n: 9 }, { at: 18, ds: 4, d: 4.5, sweep: -3, n: 9 }, { at: 20, ds: 26, d: 3, n: 5 }],
   hazards: [
     { t: 'cross', kind: 'tractor', at: 10, ds: -8, dc: 10.5, span: 15.5, face: -1, period: 13, r: 3.6, tall: 6 },

@@ -39,6 +39,7 @@ export class Racer {
     this.boostT = 0; this.boostP = 0; this.flap = false; this.wind = 1.15; this.trick = 0; this.trickT = 0;
     this.kernels = 0; this.item = null; this.itemN = 0; this.roll = 0; this.nextItem = null;
     this.golden = 0; this.shell = 0; this.safe = 0; this.squash = 0; this.roast = 0; this.draft = 0; this.drafting = false; this.scare = 0; this.moveT = 0; this.keen = 1;
+    this.hoops = 0; this.hoopCount = 0;
     this.total = 0; this.lap = 0; this.rank = i; this.done = false; this.time = 0; this.lapT = 0; this.laps = []; this.wrong = 0;
     this.speedMul = 1; this.g = {}; this.prev = { x: 0, y: 0, z: 0, yaw: 0 };
     this.hopBuf = 0; this.lastSafe = 0; this.wallT = 0; this.hitSpin = 0; this.offT = 0; this.stat = { boosts: 0, hits: 0, drifts: 0, air: 0, moves: 0 };
@@ -72,7 +73,7 @@ export class Racer {
 
   /** Knock the chicken over. Returns false if something protected them. */
   hit(kind, from, power = 1) {
-    if (this.golden > 0 || this.safe > 0 || this.state === 'respawn' || this.tiny || this.mighty) return false;
+    if (this.done || this.golden > 0 || this.safe > 0 || this.state === 'respawn' || this.tiny || this.mighty) return false;
     if (this.bouncy) { this.spring(); return false; }
     if (this.shell > 0) { this.shell = 0; this.safe = 0.9; this.emit('shellbreak'); return false; }
     this.endDrift(false);
@@ -104,7 +105,7 @@ export class Racer {
   respawn() {
     if (this.state === 'respawn') return;
     this.endDrift(false);
-    this.state = 'respawn'; this.stateT = 0; this.stateLen = 1.7; this.v = 0; this.vy = 0; this.kx = this.kz = 0; this.boostT = 0; this.flap = false; this.trick = 0; this.moveT = 0; this.hatchBoost = false;
+    this.lowGravity = false; this.state = 'respawn'; this.stateT = 0; this.stateLen = 1.7; this.v = 0; this.vy = 0; this.kx = this.kz = 0; this.boostT = 0; this.flap = false; this.trick = 0; this.moveT = 0; this.hatchBoost = false;
     this.kernels = Math.max(0, this.kernels - 2);
     const M = this.track.main; let s = this.lastSafe;
     for (let k = 0; k < RUNUP; k++) if (M.metaAt(s + k).gap) { s += k - RUNUP; break; }
@@ -195,6 +196,11 @@ export class Racer {
     this.kx *= decay; this.kz *= decay;
     this.x += (Math.sin(this.travel) * this.v + this.kx) * dt;
     this.z += (Math.cos(this.travel) * this.v + this.kz) * dt;
+    if (zone?.t === 'current') {
+      const push = Math.sin(R.time * 1.7) * 6.5 * dt;
+      this.x -= this.path.val(this.path.tz, this.s) * push;
+      this.z += this.path.val(this.path.tx, this.s) * push;
+    }
     const s0 = T.toMain(this.path, this.s), oldPath = this.path;
     T.locate(this);
     this.walls();
@@ -224,7 +230,7 @@ export class Racer {
     }
     if (!this.grounded) {
       this.airT += dt; this.stat.air += dt;
-      let G = GRAVITY;
+      let G = g.zone?.t === 'lowG' || this.lowGravity ? GRAVITY * 0.48 : GRAVITY;
       this.flap = free && (inp.hop || this.fluffy) && this.airT > (this.hopped ? 0.42 : 0.16) && this.vy < 3.2 && this.wind > 0;
       if (this.flap) { this.wind -= dt; G = 8.5; if (this.vy < -3) this.vy += (-3 - this.vy) * (1 - Math.exp(-dt * 9)); }
       if (inp.hopP && free && !this.hopped && this.airT < 0.45) this.doTrick();
@@ -243,6 +249,7 @@ export class Racer {
   }
 
   land(g, inp, want) {
+    this.lowGravity = false;
     const impact = -this.vy;
     this.y = g.y; this.vy = 0; this.vgy = 0; this.grounded = true; this.flap = false;
     this.emit('land', { impact, air: this.airT });
@@ -254,8 +261,19 @@ export class Racer {
   }
 
   onZone(z) {
-    if (z.t === 'boost' || z.boost) { if (this.boostT < 0.55) this.boost(0.95, 0.38, 'pad'); }
-    else if (z.t === 'bounce') { this.grounded = false; this.airT = 0; this.hopped = false; this.vy = z.h || 17; this.v = Math.max(this.v, 24); this.emit('bounce', { z }); }
+    if (z.delivery && this.mail) {
+      this.mail = false;
+      this.boost(1.9, 0.43, 'delivery');
+      this.emit('prize', { kind: 'delivery' });
+    } else if (z.t === 'boost' || z.boost) { if (this.boostT < 0.55) this.boost(0.95, 0.38, 'pad'); }
+    else if (z.t === 'cup' && this.v > 0) {
+      this.endDrift(false);
+      this.place(this.s + z.skip, 0);
+      this.total += z.skip;
+      this.boost(0.85, 0.34, 'pad');
+      this.emit('putt');
+    }
+    else if (z.t === 'bounce') { this.lowGravity = !!z.lowG; this.grounded = false; this.airT = 0; this.hopped = false; this.vy = z.h || 17; this.v = Math.max(this.v, 24); this.emit('bounce', { z }); }
   }
 
   walls() {

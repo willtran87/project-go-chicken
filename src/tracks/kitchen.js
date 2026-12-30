@@ -29,12 +29,12 @@ export default {
     { t: 'boost', at: 13, ds: 10, d: 3 }, { t: 'mud', at: 17, ds: 8, len: 13, d: 3, w: 3.6, round: true }, { t: 'boost', at: 20, ds: 12, d: 3.6 }, { t: 'boost', at: 20, ds: 12, d: -3.6 }, { t: 'boost', at: 23, ds: 6, d: -3 },
   ],
   boxes: [{ at: 2, ds: 4 }, { at: 5, ds: 16, n: 4 }, { at: 13, ds: 2 }, { at: 16, ds: 24 }, { at: 21, ds: 6 }, { path: 1, at: 5, ds: -2, n: 2 }],
-  corn: [{ at: 0, ds: 14, d: 4, n: 7 }, { at: 3, ds: 0, d: 5, sweep: -2, n: 9 }, { at: 7, ds: 2, d: 0, n: 7, lift: 4.6 }, { at: 8, ds: 6, d: 4, sweep: -5, n: 7 }, { at: 11, ds: 2, d: 0, n: 6 }, { at: 14, ds: 8, d: -4, sweep: 8, n: 8 }, { path: 1, at: 2, ds: -6, d: 0, n: 9 },
-    { at: 18, ds: 6, d: 0, n: 7 }, { at: 19, ds: 18, d: 4.6, n: 7 }, { at: 22, ds: 8, d: 4, sweep: -8, n: 8 }],
+  corn: [{ at: 0, ds: 14, d: 4, n: 7 }, { at: 3, ds: 0, d: 5, sweep: -2, n: 9 }, { at: 7, ds: 2, d: 0, n: 7, lift: 4.6 }, { at: 8, ds: 5, d: 5, sweep: -0.5, n: 7 }, { at: 11, ds: 2, d: 0, n: 6 }, { at: 14, ds: -19, d: -4, sweep: 8, n: 8 }, { path: 1, at: 2, ds: -6, d: 0, n: 9 },
+    { at: 18, ds: 6, d: 0, n: 7 }, { at: 19, ds: 18, d: 4.6, n: 7 }, { at: 22, ds: 7, d: 4, sweep: -2, n: 8 }],
   hazards: [
     { t: 'roll', kind: 'rolling_pin', at: 14, ds: 20, span: 13, period: 7.5, half: 5.2 },
     { t: 'post', kind: 'fried_egg_big', at: 8, ds: 14, d: 1, r: 2.4 }, { t: 'post', kind: 'sugar', at: 2, ds: 16, d: 0, r: 1.4 }, { t: 'post', kind: 'sugar', at: 17, ds: 34, d: -5.6, r: 1.4 }, { t: 'post', kind: 'sugar', at: 17, ds: 44, d: 5.2, r: 1.4 },
     { t: 'jet', kind: 'burner', at: 9, ds: 3, d: 7.5, r: 2.8, period: 4.4, duty: 0.42 }, { t: 'jet', kind: 'burner', at: 9, ds: 3, d: -7, r: 2.8, period: 4.4, phase: 0.5, duty: 0.42 },
-    { t: 'stomp', kind: 'fork', at: 22, ds: 26, d: -2.5, r: 2.6, period: 4.6 }, { t: 'stomp', kind: 'fork', at: 23, ds: 10, d: 3, r: 2.6, period: 4.6, phase: 0.5 },
+    { t: 'stomp', kind: 'fork', clearLift: 0.25, at: 22, ds: 26, d: -2.5, r: 2.6, period: 4.6 }, { t: 'stomp', kind: 'fork', clearLift: 0.25, at: 23, ds: 10, d: 3, r: 2.6, period: 4.6, phase: 0.5 },
   ],
 };

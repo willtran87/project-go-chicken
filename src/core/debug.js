@@ -1,15 +1,25 @@
 import * as THREE from 'three';
 import { CAST } from '../race/racer.js';
-import { TRACKS } from '../tracks/index.js';
+import { CUPS, TRACKS } from '../tracks/index.js';
 
 /** Hooks for the automated checks and for taking screenshots. Never loaded in a normal game. */
 export function install(game, q) {
   const w = window, wait = (ms) => new Promise((r) => setTimeout(r, ms));
   Object.assign(w, { THREE, game, pipe: game.pipe, CAST, TRACKS });
   w.run = (n = 30, dt = 1 / 60) => { for (let i = 0; i < n; i++) game.frame(dt); };
+  w.advanceTime = (ms) => { w.hold = true; w.run(Math.round(ms * 0.06)); };
+  w.render_game_to_text = () => {
+    const race = game.session?.race, r = game.session?.view.humans[0];
+    return JSON.stringify({ screen: game.state, focused: game.items?.[game.focus]?.dataset.k, cup: (game.state === 'race' ? game.cup?.tour?.name : game.tour?.name) ?? CUPS[0].name,
+      track: race?.track.def.id, phase: race?.phase, paused: game.paused, time: race?.time,
+      runner: r && { bird: r.spec.id, rank: r.rank + 1, lap: r.lap, speed: r.v, corn: r.kernels, hoops: r.hoopCount, route: r.path.id, along: r.s, right: r.d },
+      nearby: r && race.hazards.filter((h) => h.path === r.path && Math.abs(r.path.delta(h.s, r.s)) < 55).map((h) => ({ kind: h.kind, ahead: r.path.delta(h.s, r.s), right: h.d })),
+    });
+  };
   /** Straight into a race: humans run on autopilot unless told otherwise. */
   w.race = async (id, { players = 1, mode = 'race', skip = 6, cls = 'hen', bird } = {}) => {
-    w.hold = true; while (game.busy) await wait(30); game.mode = mode; game.cls = cls; game.cup = { n: 0, pts: {} }; game.players = game.input.assign(1) && Array.from({ length: players }, (_, i) => ({ dev: ['solo', 'arrows', 'pad0', 'pad1'][i], bird: bird ?? [0, 3, 2, 7][i] })); game.lineup();
+    w.hold = true; while (game.busy) await wait(30); game.mode = mode; game.cls = cls; game.cup = { tour: CUPS.find((c) => c.tracks.some((t) => t.id === id)), n: 0, pts: {} }; game.players = game.input.assign(1) && Array.from({ length: players }, (_, i) => ({ dev: ['solo', 'arrows', 'pad0', 'pad1'][i], bird: bird ?? [0, 3, 2, 7][i] })); game.lineup();
+    game.tour = game.cup.tour;
     await game.startRace(TRACKS.find((t) => t.id === id)); const s = (w.s = game.session); if (skip >= 0) { s.startRace(); game.hudUp(); const u = s.update.bind(s); s.update = (dt) => u(dt, []); s.skip(skip); } await wait(560); w.run(20);
   };
   /** A clean picture with nothing drawn over it. */

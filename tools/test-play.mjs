@@ -20,21 +20,47 @@ class Player {
 const page = async (o) => (await b.newContext({ viewport: { width: 960, height: 540 }, ...o })).newPage();
 
 const flows = {
+  async silver(n) { await flows.cup(n); },
+  async feather(n) { await flows.cup(n); },
   async cup(n) {
     const g = new Player(n, await page()); await g.open(); await g.key('Enter', 900); g.ok((await g.state()) === 'film', 'any key starts the film'); await g.key('Enter', 400); g.ok((await g.state()) === 'title', 'film can be skipped to the title');
     await g.key('Enter', 400); g.ok((await g.state()) === 'players', 'cup asks for players'); await g.key('Enter', 400); g.ok((await g.state()) === 'roster', 'then for a bird'); g.ok((await g.ev("(() => { const p = game.players[0], b = p.bird, at = (k) => { p.bird = k; game.card(0); return game.cardEls[0].querySelector('.stat i').style.getPropertyValue('--v'); }, v = at(2); at(b); return v; })()")) === '4.5', "Scorch's card shows the top speed for races");
-    const a = await g.ev('game.players[0].bird'); await g.key('ArrowRight'); g.ok((await g.ev('game.players[0].bird')) === (a + 1) % 8, 'right arrow changes bird'); await g.key('Enter', 1300); g.ok((await g.state()) === 'tracks', 'then for a class'); await g.key('Enter', 700);
+    const a = await g.ev('game.players[0].bird'); await g.key('ArrowRight'); g.ok((await g.ev('game.players[0].bird')) === (a + 1) % 8, 'right arrow changes bird'); await g.key('Enter', 1300); g.ok((await g.state()) === 'tracks', 'then for a class');
+    const courses = {cup:['farm','kitchen','forest','stadium'],silver:['golf','wash','snow','park'],feather:['museum','pirate','ufo','express']}[n];
+    if (n !== 'cup') {
+      await g.p.locator('[data-k=' + n + ']').click();
+      await g.p.waitForTimeout(550);
+      g.ok(await g.ev('[...document.querySelectorAll(".poster img")].every(x=>x.naturalWidth>0)'), 'four course previews');
+      if(process.env.SHOTS) await g.p.screenshot({path:process.env.SHOTS+'/'+n+'-menu.png'});
+    }
+    await g.key('Enter', 700);
     for (let i = 0; i < 4; i++) {
-      await g.green(); if (!i) { await g.until("game.session.race.phase === 'race'", 'countdown runs to GO'); await g.p.keyboard.down('KeyW'); await g.p.waitForTimeout(1800); const v = await g.ev('game.session.view.humans[0].v'); g.ok(v > 15, `W runs (${v.toFixed(1)})`); const y0 = await g.ev('game.session.view.humans[0].dir'); await g.p.keyboard.down('KeyA'); await g.p.waitForTimeout(350); const y1 = await g.ev('game.session.view.humans[0].dir'); g.ok(Math.sin(y1 - y0) > 0.02, `A turns left (${(y1 - y0).toFixed(2)})`); await g.p.keyboard.up('KeyA'); await g.p.keyboard.down('Space'); const up = await g.p.waitForFunction('!game.session.view.humans[0].grounded', null, { timeout: 1500 }).then(() => true, () => false); g.ok(up, 'Space hops'); await g.p.keyboard.up('Space'); await g.p.keyboard.up('KeyW');
+      await g.green();
+      g.ok(await g.ev('game.track.id')===courses[i], 'course ' + (i+1) + ' is ' + courses[i]);
+      if (!i) { await g.until("game.session.race.phase === 'race'", 'countdown runs to GO'); await g.p.keyboard.down('KeyW'); await g.p.waitForTimeout(1800); const v = await g.ev('game.session.view.humans[0].v'); g.ok(v > 15, `W runs (${v.toFixed(1)})`); const y0 = await g.ev('game.session.view.humans[0].dir'); await g.p.keyboard.down('KeyA'); await g.p.waitForTimeout(350); const y1 = await g.ev('game.session.view.humans[0].dir'); g.ok(Math.sin(y1 - y0) > 0.02, `A turns left (${(y1 - y0).toFixed(2)})`); await g.p.keyboard.up('KeyA'); await g.p.keyboard.down('Space'); const up = await g.p.waitForFunction('!game.session.view.humans[0].grounded', null, { timeout: 1500 }).then(() => true, () => false); g.ok(up, 'Space hops'); await g.p.keyboard.up('Space'); await g.p.keyboard.up('KeyW');
         await g.key('Escape', 400); g.ok(await g.ev('game.paused'), 'Escape pauses'); const t = await g.ev('game.session.race.time'); await g.p.waitForTimeout(400); g.ok((await g.ev('game.session.race.time')) === t, 'the race waits'); await g.key('Enter', 400); g.ok(!(await g.ev('game.paused')), 'and carries on'); }
       await g.finish(); await g.until("game.state === 'results'", `race ${i + 1} gives results`); await g.p.waitForTimeout(900); g.ok((await g.p.locator('.table .r').count()) === 8, 'eight rows in the results'); await g.key('Enter', 900); g.ok(/standings|After race/i.test(await g.p.locator('.side h1').innerText()), 'standings follow'); await g.key('Enter', 900);
     }
-    await g.until("game.state === 'podium' && !game.busy", 'the podium follows race 4'); const h = await g.p.locator('.podium h1').innerText(); g.ok(/wins the Golden Egg/i.test(h), h); if (process.env.SHOTS) { await g.p.waitForTimeout(1500); await g.p.screenshot({ path: `${process.env.SHOTS}/podium.png` }); } await g.p.waitForTimeout(1200); await g.key('Enter', 1500); g.ok((await g.state()) === 'title', 'and back to the title'); await g.done();
+    await g.until("game.state === 'podium' && !game.busy", 'the podium follows race 4'); const h = await g.p.locator('.podium h1').innerText(); g.ok(h.includes({cup:'Golden Egg',silver:'Silver Egg',feather:'Golden Feather'}[n]), h); g.ok(await g.ev(n==='cup'?'game.records.cup[game.cls]':'game.records.tours.'+n+'[game.cls]'), 'finish recorded'); if (process.env.SHOTS) { await g.p.waitForTimeout(1500); await g.p.screenshot({ path: `${process.env.SHOTS}/${n}-podium.png` }); } await g.p.waitForTimeout(1200); await g.key('Enter', 1500); g.ok((await g.state()) === 'title', 'and back to the title'); await g.done();
   },
   async two(n) {
     const g = new Player(n, await page()); await g.open('?test&skip'); await g.until("game.state === 'title'", 'title'); await g.key('ArrowRight'); await g.key('Enter', 400); g.ok((await g.state()) === 'players', 'single race asks for players'); await g.key('ArrowRight'); await g.key('Enter', 500); g.ok((await g.ev('game.players.length')) === 2, 'two players on one keyboard');
     await g.key('KeyD'); await g.key('ArrowRight'); const [a, c] = await g.ev('game.players.map((p) => p.bird)'); g.ok(a !== c, `different birds (${a}, ${c})`); await g.key('KeyE', 200); await g.key('Enter', 1300); if (!g.ok((await g.state()) === 'tracks', 'both lock in')) { console.log(await g.ev('JSON.stringify(game.players)')); }
     await g.key('Enter', 700); await g.green(); g.ok((await g.ev('game.huds.length')) === 2, 'two windows'); await g.until("game.session.race.phase === 'race'", 'GO'); await g.p.keyboard.down('KeyW'); await g.p.waitForTimeout(900); const [x, y] = await g.ev('[0,1].map((i) => game.session.race.racers.find((r) => r.human === i).v)'); g.ok(x > 8 && Math.abs(y) < 3, `W moves only player 1 (${x.toFixed(1)}, ${y.toFixed(1)})`); await g.p.keyboard.down('ArrowUp'); await g.p.waitForTimeout(900); const z = await g.ev('game.session.race.racers.find((r) => r.human === 1).v'); g.ok(z > 8, `up arrow moves player 2 (${z.toFixed(1)})`); await g.p.keyboard.up('KeyW'); await g.p.keyboard.up('ArrowUp'); if (process.env.SHOTS) await g.p.screenshot({ path: `${process.env.SHOTS}/two.png` });
+    await g.key('Escape', 300);
+    await g.p.locator('[data-k=settings]').click();
+    await g.p.locator('[data-k=split]').click();
+    g.ok(await g.ev(`game.huds.every((h,i) => {
+      const box = h.root.getBoundingClientRect();
+      return box.x === i * innerWidth / 2 && box.y === 0 && box.width === innerWidth / 2 && box.height === innerHeight;
+    })`), 'changing the split moves each HUD with its camera');
+    // Keep the pointer off the pause menu when it reappears under the settings page.
+    await g.p.mouse.move(4, 4);
+    await g.until("game.fresh <= 0", 'settings accept keyboard input');
+    await g.key('Escape', 350);
+    await g.until("game.fresh <= 0 && game.items[game.focus]?.dataset.k === 'settings'", 'back at the pause menu');
+    await g.key('Escape', 350);
+    await g.until("!game.paused", 'resumed in the new layout');
     await g.finish(); await g.until("game.state === 'results'", 'results'); if (process.env.SHOTS) { await g.p.waitForTimeout(900); await g.p.screenshot({ path: `${process.env.SHOTS}/results.png` }); } await g.done();
   },
   async trial(n) {
@@ -43,7 +69,10 @@ const flows = {
       await g.green(); g.ok((await g.ev('game.session.race.racers.length')) === 1, 'alone on the course'); g.ok((await g.ev('!!game.ghost')) === !!i, i ? 'ghost is there the second time' : 'no ghost the first time');
       // record a real run: draw every frame, but as fast as the machine allows
       await g.ev(`(() => { window.hold = true; const s = game.session, u = s.update.bind(s); s.update = (dt) => u(dt, []); let n = 0; while (game.state === 'race' && n++ < (${i} ? 900 : 30000)) { game.time += 1 / 60; game.raceStep(1 / 60); } window.hold = false; const s2 = game.session, r = s2.race.racers[0]; return [n, game.state, s2.stage, s2.race.phase, s2.race.time, r.lap, r.s, r.v, r.state, r.done, game.paused, game.over]; })()`).then((v) => i || v[1] === 'results' ? 0 : console.log(JSON.stringify(v)));
-      if (!i) { await g.until("game.state === 'results'", 'finishes'); const d = JSON.parse(await g.ev("localStorage.getItem('gochicken.ghost.farm') ?? '{}'")); g.ok(d.d?.length > 2000, `ghost saved (${((d.d?.length ?? 0) / 5 / 15).toFixed(0)} s, ${(JSON.stringify(d).length / 1024).toFixed(0)} kB)`); await g.p.waitForTimeout(900); await g.key('Enter', 700); }
+      if (!i) { await g.until("game.state === 'results'", 'finishes'); const d = JSON.parse(await g.ev("localStorage.getItem('gochicken.ghost.farm') ?? '{}'"));
+        const finish = await g.ev('game.session.race.racers[0].time');
+        g.ok(d.d.length / 5 === Math.ceil(finish * 15 - 1e-6) + 1, 'replay includes GO through the finishing tick');
+        g.ok(d.d?.length > 2000, `ghost saved (${((d.d?.length ?? 0) / 5 / 15).toFixed(0)} s, ${(JSON.stringify(d).length / 1024).toFixed(0)} kB)`); await g.p.waitForTimeout(900); await g.key('Enter', 700); }
       else { g.ok(await g.ev('game.ghost.root.visible'), 'ghost runs along'); if (process.env.SHOTS) await g.p.screenshot({ path: `${process.env.SHOTS}/trial.png` }); }
     } g.ok(!(await g.ev('game.session.race.useMoves')) && (await g.p.locator('.corn .sig').innerText()) === '', 'no signature moves against the clock'); await g.done();
   },

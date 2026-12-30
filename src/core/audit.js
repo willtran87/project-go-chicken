@@ -95,10 +95,12 @@ export async function audit(id, game) {
   }
 
   // ---- props that stand on nothing
-  const loose = new Set(['cloud', 'balloon', 'sails', 'fence', 'window', 'bigscreen', 'cabinet', 'pillar', 'log_tunnel', 'book', 'sugar', 'pan_handle', 'road:0', 'road:1', 'road:2', 'wall:0', 'wall:1', 'wall:2', 'floor', 'terrain', 'table', 'room', 'water', '']), floating = [], box = new THREE.Box3(), whole = new THREE.Box3();
+  const loose = new Set(['airborne cow', 'cloud', 'balloon', 'sails', 'fence', 'window', 'bigscreen', 'cabinet', 'pillar', 'log_tunnel', 'book', 'sugar', 'pan_handle', 'road:0', 'road:1', 'road:2', 'wall:0', 'wall:1', 'wall:2', 'floor', 'terrain', 'table', 'room', 'water', '']), floating = [], box = new THREE.Box3(), whole = new THREE.Box3();
   const seen = new Set(), all = []; scene.traverse((o) => { if (o.isMesh && o !== world.sky && !o.userData.far && !SKIP.has(o.name)) all.push(o); });
   each((name, geo, m, o) => {
-    if (loose.has(name) || /Mesh|Group/.test(name)) return;
+    // A batched primitive may be a roof, a wheel or a hanging light. Only whole props
+    // have a ground contact point. The road obstruction test above checks every piece.
+    if (o.userData.procedural || loose.has(name) || /Mesh|Group/.test(name)) return;
     whole.makeEmpty(); // every piece of the prop together
     const parts = o.isInstancedMesh && name !== 'crowd' ? propParts(name).map((p) => p.geometry) : [geo]; for (const q of parts) { if (!q.boundingBox) q.computeBoundingBox(); whole.union(box.copy(q.boundingBox).applyMatrix4(m)); }
     if (!o.isInstancedMesh && o.parent?.name === name) whole.setFromObject(o.parent);

@@ -13,7 +13,18 @@ export class Particles {
       transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { t: { value: atlas() } },
       vertexShader: `attribute vec4 iPos, iCol, iMisc; varying vec2 vUv; varying vec4 vC; varying float vAdd;
         void main(){ float c = cos(iMisc.x), s = sin(iMisc.x); vec2 p = position.xy; if (iMisc.w > 0.5) p.y *= abs(cos(iMisc.x * 1.7)) * 0.8 + 0.2; p = vec2(p.x * c - p.y * s, p.x * s + p.y * c) * iPos.w;
-          vec4 mv = viewMatrix * vec4(iPos.xyz, 1.0); mv.xy += p; gl_Position = projectionMatrix * mv; float i = iMisc.y; vUv = (uv + vec2(mod(i, 4.0), 1.0 - floor(i / 4.0))) * vec2(0.25, 0.5); vC = iCol; vAdd = iMisc.z; }`,
+          vec4 mv = viewMatrix * vec4(iPos.xyz, 1.0);
+          // Ease feathers and impact bursts away as they cross this camera.
+          // Use their size too so a large puff never fills a player's window.
+          float depth = -mv.z;
+          float fade = smoothstep(1.8, 5.8, depth) * smoothstep(1.3, 4.0, depth / max(0.01, iPos.w));
+          mv.xy += p;
+          gl_Position = projectionMatrix * mv;
+          float i = iMisc.y;
+          vUv = (uv + vec2(mod(i, 4.0), 1.0 - floor(i / 4.0))) * vec2(0.25, 0.5);
+          vC = vec4(iCol.rgb, iCol.a * fade);
+          vAdd = iMisc.z;
+        }`,
       fragmentShader: 'varying vec2 vUv; varying vec4 vC; varying float vAdd; uniform sampler2D t; void main(){ vec4 x = texture2D(t, vUv); float a = x.a * vC.a; gl_FragColor = vec4(x.rgb * vC.rgb * a, a * (1.0 - vAdd)); }',
     });
     this.mesh = new THREE.Mesh(g, this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = 10; scene.add(this.mesh); this.geo = g;

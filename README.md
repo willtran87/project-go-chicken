@@ -1,12 +1,12 @@
 # Go Chicken!
 
-Eight birds, four circuits, no karts. A 3D arcade racer for one to four players on one screen. It runs in any browser with WebGL 2 and needs no server.
+Eight birds, twelve courses, three cups. A 3D arcade racer for one to four players on one screen. It runs in any browser with WebGL 2 and needs no server.
 
 **[Play it in your browser](https://willtran87.github.io/project-go-chicken/)**
 
 ![The title screen: Go Chicken! in big red and orange letters over a stadium at sunset](docs/screenshots/title.webp)
 
-## The circuits
+## Golden Egg Cup
 
 | | |
 |---|---|
@@ -15,11 +15,35 @@ Eight birds, four circuits, no karts. A 3D arcade racer for one to four players 
 | ![A chick sliding through a glowing mushroom forest at night](docs/screenshots/foxwood-hollow.webp) | ![A pack of chickens racing round a packed stadium at sunset](docs/screenshots/cluckosseum.webp) |
 | **Foxwood Hollow.** The house has legs. | **The Cluckosseum.** Ten thousand fans, no handrails. |
 
+## Silver Egg Cup
+
+| | |
+|---|---|
+| ![Minigolf windmill](public/shots/golf.webp) | ![Duck crossing in the laundromat](public/shots/wash.webp) |
+| **Par for the Coop.** Take the castle drawbridge and aim for the cup under the red flag to skip ahead. | **Spin Cycle.** Steer against the drum, dodge the ducks and bounce from the pink pads. |
+| ![Downhill ski slope](public/shots/snow.webp) | ![Carnival jackpot](public/shots/park.webp) |
+| **Absolute Zero.** Race through three timed sectors in a single downhill run. The ice cave gets slippery. | **Cluckworld.** Thread the bumper cars and catch three moving stars in one lap for a jackpot boost. |
+
+## Golden Feather Cup
+
+| | |
+|---|---|
+| ![Dinosaur among fossil arches](public/shots/museum.webp) | ![A kraken tentacle on the pier](public/shots/pirate.webp) |
+| **Jurassic Peck.** Slip under the stomping feet. The tyrannosaur escapes on the last lap. | **Pirates of the Caribhen.** Dodge the kraken and find the chest on Treasure Pier to fill your corn meter. |
+| ![A farm animal in a tractor beam](public/shots/ufo.webp) | ![Side by side with a train](public/shots/express.webp) |
+| **Unidentified Frying Objects.** Catch a tractor beam and flap through the low-gravity hangar. | **The Midnight Eggspress.** Collect a letter on the Night Mail roof and carry it to the broken bridge for an extra burst of speed. |
+
 ## Ways to play
 
-- **Golden Egg Cup:** four races, one Golden Egg.
+- **Championships** — Pick a cup, then a speed class. Earn points across four races. Each cup keeps a separate best finish for each class.
 - **Single race:** pick a course and run.
 - **Time trial:** just you and your ghost.
+
+On the Silver Egg and Golden Feather courses, try to pass through three different gold hoops in one race. The third gives you a longer boost. Finish the race to save your best hoop count and earn a gold badge for a perfect run. Each split-screen player has their own hoops.
+
+The map shows shortcuts in turquoise, uncollected hoops in gold and the finish in checks. Blue gates mark the sector splits on Absolute Zero. In three or four-player races the shared map keeps each hoop visible until everyone has collected it. The stars in Cluckworld reset each lap. The envelope on the Eggspress stays lit until you make the delivery.
+
+When the last human player finishes, any rivals still running are placed by progress. A time marked ≈ is an estimate for one of those rivals. Finished birds can keep running without taking pickups or bumping anyone still racing.
 
 Rivals come in three speeds: Chick (a gentle trot), Hen (proper racing) and Rooster (fast and unforgiving). Up to four people can share a screen.
 
@@ -84,11 +108,11 @@ npm run dev        # http://localhost:5190
 | Folder | What is in it |
 |---|---|
 | `src/race` | The rules: track paths, running, AI, items. No graphics, so it can be tested on its own |
-| `src/tracks` | The four courses, as plain data |
-| `src/render` | Worlds, birds, particles, film-style picture pipeline (three.js) |
+| `src/tracks` | Course layouts, shortcuts and cup order |
+| `src/render` | Worlds, animated scenery, birds, particles and rendering (three.js) |
 | `src/cinematic` | The opening film, played by the in-game birds on the in-game track |
 | `src/core`, `src/ui` | Game flow, input, sound, menus, race display |
-| `blender` | Python scripts that model, rig and animate every bird and prop |
+| `blender` | Python scripts that model, rig and animate the birds and shared props |
 | `audio` | Python scripts that synthesise all music and effects |
 | `tools` | Build, test and screenshot scripts |
 | `docs/screenshots` | The pictures on this page |
@@ -116,7 +140,7 @@ npm run audio      # rebuild all sound (needs uv and ffmpeg)
 ## Tests
 
 ```
-npm test                         # every signature move, then full AI races: every track, every class, no graphics
+npm test                         # signature moves, course rewards and full AI races on every course in every class
 npx playwright install chromium  # once, for the two below
 npm run dev                      # leave running, then in a second terminal:
 npm run test:play                # plays the real game with real key presses, pads and touch
