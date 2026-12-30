@@ -161,7 +161,16 @@ for (const def of courses) {
   clear.r.s = race.track.len - 0.02;
   clear.r.v = 29;
   clear.play(1);
+  assert.equal(clear.r.lap, 2);
+  assert.ok(!clear.r.done && clear.r.s < 1 && clear.r.z >= race.track.len);
+  assert.equal(clear.r.lit, 0);
+  assert.equal(clear.r.nextPaddle, 0);
+  assert.equal(clear.r.path.closed, true);
+  assert.equal(clear.r.laps.length, 1);
+  clear.r.s = race.track.len - 0.02;
+  clear.play(1);
   assert.equal(clear.r.place_, 1);
+  assert.equal(clear.r.laps.length, 2);
 }
 {
   const race = new Race(new Track(courses.at(-1)), { entries: [{ id: 'ace' }, { id: 'pip' }] });
@@ -178,6 +187,6 @@ for (const seed of [12, 71, 302]) {
   const race = new Race(new Track(courses.at(-1)), { entries, seed, cls: 'rooster' });
   for (let i = 0; i < 120 * 145 && race.order.length < 8; i++) race.step(dt, []);
   assert.equal(race.order.length, 8, 'pinball finish seed ' + seed);
-  assert.ok(race.order.every((r) => r.s >= race.track.len && !r.estimated));
+  assert.ok(race.order.every((r) => r.total >= race.track.len * 2 && r.laps.length === 2 && !r.estimated));
 }
 console.log('Platinum course frames, launch, landing, currents, controls and pinball circuit passed.');

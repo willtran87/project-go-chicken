@@ -5,7 +5,7 @@ export { PlatinumWorld } from './platinum-world.js';
 import { frameAt } from './platinum-world.js';
 import { outfit } from './platinum-suits.js';
 import { smooth } from '../race/path.js';
-import { BUMPERS, KICKERS, paddleLine, nest } from '../tracks/platinum.js';
+import { BUMPERS, KICKERS, paddleLine, circuit, nest } from '../tracks/platinum.js';
 
 const PI = Math.PI,
   vec = new T.Vector3(),
@@ -23,8 +23,9 @@ function setCamera(cam, eye, target, fov) {
 function pose(root, id, s, d, h, heading, chute = false) {
   frameAt(id, s, d, h, root.position, root.quaternion);
   if (id === 'multibawk') {
-    const pad = KICKERS.find((k) => Math.abs(s - k) < 6);
-    const height = pad ? 0.55 * smooth(3.4, 0.8, Math.abs(s - paddleLine(pad, d))) : 0;
+    const local = circuit.wrap(s);
+    const pad = KICKERS.find((k) => Math.abs(local - k) < 6);
+    const height = pad ? 0.55 * smooth(3.4, 0.8, Math.abs(local - paddleLine(pad, d))) : 0;
     root.translateY(0.14 + Math.max(0, height - h));
     root.rotateY(heading);
   } else {
@@ -337,7 +338,7 @@ export class PlatinumView {
 
     // Don't let a missed gate, pickup or balloon sweep through the chase camera.
     const rear = this.cams.find((c) => c.cam === cam)?.rear;
-    const ahead = (o) => (o.s - r.z) * (rear ? -1 : 1) > -0.5;
+    const ahead = (o) => (this.race.platinum.pin ? circuit.delta(o.s, r.s) : o.s - r.z) * (rear ? -1 : 1) > -0.5;
     for (const { g, o } of w.frames) g.visible = ahead(o);
     for (const { g, o } of w.actors) g.visible = ahead(o);
     for (const { g, o } of w.pickups) g.visible = ahead(o) && !(o.ready[r.i] > this.race.time);
@@ -347,7 +348,7 @@ export class PlatinumView {
         const hit = !!(r.lit & (1 << i));
         const age = r.bounce?.index === i ? this.race.time - r.bounce.time : 1;
         bumper.scale.y = hit ? 1 - 0.93 * smooth(0, 0.049, age) : 1;
-        bumper.visible = r.s < BUMPERS[i][1] + 3 || rear;
+        bumper.visible = circuit.delta(BUMPERS[i][1], r.s) > -3 || rear;
       });
     }
     if (this.landing) {

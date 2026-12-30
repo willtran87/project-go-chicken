@@ -64,7 +64,7 @@ export class Platinum {
       item: r.item,
       state: r.state,
     };
-    if (this.pin) return { ...info, bumpers: BUMPERS, lit: r.lit, launches: KICKERS, armed: r.armed, left: r.track.len - r.s };
+    if (this.pin) return { ...info, bumpers: BUMPERS, lit: r.lit, launches: KICKERS, armed: r.armed, left: this.race.laps * r.track.len - r.total };
     return {
       ...info,
       left: this.race.track.len - r.s,
@@ -82,13 +82,13 @@ export class Platinum {
     if (this.pin) {
       const distance = KICKERS[r.nextPaddle] - r.s;
       return [
-        Math.floor(clamp(r.s / r.track.len, 0, 1) * 100) + '%',
+        Math.min(this.race.laps, r.lap) + '/' + this.race.laps,
         distance <= ARM_ZONE && r.grounded
           ? (r.armed ? 'Power launch ready!' : 'Tap Hop · Power up!')
           : distance < 84
             ? 'Hop on the stripes'
             : r.s > KICKERS.at(-1)
-              ? 'Race to the yolk!'
+              ? (r.lap === this.race.laps ? 'Finish straight!' : 'Cross the line!')
               : 'Hit bumpers · ' + r.lamps + ' lit',
       ];
     }
@@ -149,7 +149,9 @@ export class Platinum {
     };
     if (this.pin) {
       const target = BUMPERS.find(([, s0]) => s0 > s + 3);
-      const lane = target && target[1] - s < 60 ? target[0] + (r.i % 2 ? 1.4 : -1.4) : 0;
+      const lane = target && target[1] - s < 47
+        ? target[0] + (r.i % 2 ? 1.4 : -1.4)
+        : r.path.val(r.path.line, s + 8) * 0.8;
       c.steer = clamp((lane - r.d - r.dx * 0.19 + 6 * error) * 0.36, -1, 1);
       c.hopP = r.grounded && !r.armed && KICKERS[r.nextPaddle] - s < 8 + error * 13;
       return c;
@@ -199,7 +201,17 @@ export class Platinum {
       r.steer = r.busy ? 0 : c.steer || 0;
       this.fly(r, c, dt);
       this.collect(r);
-      if (r.total >= R.track.len) R.lapCheck(r);
+      if (r.s >= R.track.len) {
+        R.lapCheck(r);
+        if (this.pin && !r.done) {
+          // Wrap only local road position. Keep progress and ghost samples
+          // continuous through the stripe, and reset this player's playfield.
+          r.s -= R.track.len;
+          r.lit = r.lamps = r.nextPaddle = 0;
+          r.bounce = r.flip = null;
+          r.armed = false;
+        }
+      }
     }
     this.contacts();
     R.rank();
@@ -340,7 +352,7 @@ export class Platinum {
     else if (powered || r.boostT > 0 || r.fluffy) speed *= 1 + (r.golden > 0 ? 0.47 : r.fluffy ? 0.36 : r.boostP);
     r.v = pull(r.v, speed, sky && r.chute ? 3.1 : 2.4 + r.spec.acc * 0.25, dt);
     r.dx = pull(r.dx, r.steer * lateral * steering, water ? 4.8 : r.kickT > 0 ? 4.6 : 7, dt);
-    const drift = sky ? gust(r.s) : this.pin ? bend(r.s) * r.v * 0.85 : 0;
+    const drift = sky ? gust(r.s) : this.pin ? -bend(r.s) * r.v * 0.81 : 0;
     r.d = clamp(r.d + (r.dx - r.kx + drift) * dt, -limit, limit);
     if (this.pin && Math.abs(r.d) >= limit && r.dx * r.d > 0) {
       if (Math.abs(r.dx) > 5) {
@@ -352,8 +364,11 @@ export class Platinum {
     r.dir = this.pin ? -Math.atan2(r.dx, Math.max(18, r.v)) : -r.dx * 0.027;
     r.kx *= 1 - dt * 4;
     const prev = r.s;
-    r.s += r.v * dt;
-    r.total = r.z = r.s;
+    // The inside of a hairpin is shorter. The bank pulls a fast ball wide
+    // unless the driver steers in, making the racing line matter.
+    const radiusFactor = this.pin ? clamp(1 + r.d * r.path.val(r.path.k, r.s), 0.72, 1.35) : 1;
+    r.s += (r.v * dt) / radiusFactor;
+    r.total = r.z = r.s + (r.lap - 1) * R.track.len;
     r.x = -r.d;
     if (this.pin) {
       this.ricochet(r);
@@ -406,7 +421,7 @@ export class Platinum {
     if (r.busy) return;
     const R = this.race;
     for (const o of this.loot) {
-      if (o.ready[r.i] > R.time || Math.abs(o.s - r.z) > 2 || Math.hypot(r.d - o.d, r.y - o.h) > 2.4) continue;
+      if (o.ready[r.i] > R.time || Math.abs(o.s - r.s) > 2 || Math.hypot(r.d - o.d, r.y - o.h) > 2.4) continue;
       o.ready[r.i] = R.time + 5;
       if (o.kind === 'box') {
         if (!r.item && r.roll <= 0) {
@@ -461,7 +476,7 @@ export class Platinum {
       for (const b of R.racers) {
         if (a.i >= b.i || a.done || b.done || a.tiny || b.tiny || a.recovery || b.recovery) continue;
         const dx = a.d - b.d,
-          dz = a.z - b.z,
+          dz = this.pin ? a.path.delta(a.s, b.s) : a.z - b.z,
           dist = Math.hypot(dx, dz, a.y - b.y);
         if (dist > (this.pin ? 2.3 : 1.65) || (!this.pin && dist < 0.0001)) continue;
         if (a.mighty || a.golden) b.hit('bump', a, 0.6);

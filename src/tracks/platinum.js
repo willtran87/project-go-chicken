@@ -1,3 +1,5 @@
+import { Path, clamp } from '../race/path.js';
+
 // Local course coordinates are shared by the race rules, cameras and scenery.
 export const ARC = 180,
   GAP = 150,
@@ -28,7 +30,19 @@ export const KICKERS = [208, 393, 627, 853, 1100];
 // Ball centres cross the paddle at the same angle as its resting face.
 export const FLIP_ANGLE = 0.21, PIVOT = 11.7, ARM_ZONE = 22;
 export const paddleLine = (s, d) => s - (PIVOT - Math.abs(d)) * Math.tan(FLIP_ANGLE);
-export const bend = (s) => 0.17 * Math.sin(s / 72) - 0.12 * Math.sin(s / 43);
+// A real closed road. Normalise the centreline once so all five paddle
+// approaches, the finish stripe and the lap clock use the same distances.
+const controls = [
+  [0, 0, 0], [0, 0, 90], [24, 5, 152], [95, 11, 174],
+  [165, 11, 161], [203, 6, 117], [182, 1, 71], [110, 0, 48],
+  [88, -3, 5], [124, -7, -36], [205, -6, -65], [233, 2, -119],
+  [201, 7, -169], [118, 12, -173], [66, 6, -138], [12, 0, -91],
+];
+const scale = CIRCUIT / new Path(controls, true).len;
+const road = controls.map(([x, y, z]) => [x * scale, y * scale, z * scale, { w: 12.4, sh: 0 }]);
+export const circuit = new Path(road, true);
+const camber = circuit.blur(circuit.k, 13);
+export const bend = (s) => clamp(-circuit.val(camber, s) * 9, -0.28, 0.28);
 // A shallow canyon flight followed by a circular pull-over into the final drop.
 const pitch = 0.28,
   radius = 100;
@@ -78,8 +92,8 @@ export const courses = [
   [
     'multibawk',
     'Multibawk!',
-    'Pinball rally',
-    'Chain bumper boosts on a neon speedway',
+    'Pinball circuit · 2 laps',
+    'Race two laps through the neon hills',
     'Run inside your ball. Bounce off bumpers and let the paddles fling you forward. Tap Hop on the stripes for a power launch!',
     CIRCUIT,
     'stadium',
@@ -94,9 +108,10 @@ export const courses = [
   music,
   difficulty,
   platinum: true,
-  recordId: { fall: 'fall.wingsuit', multibawk: 'multibawk.rally' }[id],
-  laps: 1,
-  main: [
+  recordId: { fall: 'fall.wingsuit', multibawk: 'multibawk.circuit' }[id],
+  laps: id === 'multibawk' ? 2 : 1,
+  circuit: id === 'multibawk',
+  main: id === 'multibawk' ? road : [
     [0, 0, 0],
     [0, 0, length],
   ],

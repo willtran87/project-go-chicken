@@ -71,11 +71,12 @@ export class Hud {
     this.e = { lap: q('.lap .n'), t: q('.lap .t'), slot: q('.slot'), img: q('.slot img'), num: q('.slot em'), corn: q('.corn .n'), purse: q('.corn'), sig: q('.corn .sig'), order: q('.order'), place: q('.place'), pn: q('.place .n'), ps: q('.place sup'), msg: q('.msg'), warn: q('.warn') };
     if (race.platinum) {
       this.root.classList.add('platinum',race.platinum.id);
-      q('.lap small').textContent = {orbit:'MOON',fall:'ALT',reef:'DIVE',multibawk:'RUN'}[race.platinum.id];
+      q('.lap small').textContent = {orbit:'MOON',fall:'ALT',reef:'DIVE',multibawk:'LAP'}[race.platinum.id];
       this.guide = el('<div class="guide"></div>');
       q('.hud > div').append(this.guide);
-      if (n === 3 && i === 0) this.sharedStandings(ui, race);
-    } else if (n < 3) { this.map = mapSvg(race, this.r); q('.hud > div').append(this.map); this.mapDots(this.map, race); }
+      if (n === 3 && i === 0 && !race.platinum.pin) this.sharedStandings(ui, race);
+    }
+    if (n < 3 && (!race.platinum || race.platinum.pin)) { this.map = mapSvg(race, this.r); q('.hud > div').append(this.map); this.mapDots(this.map, race); }
     if (race.racers.length < 2) { this.e.place.style.display = 'none'; this.e.order.style.display = 'none'; }
     for (const r of race.racers) { const d = el(`<div class="${r === this.r ? 'me' : ''}"><i class="sh"></i><img src="${icons.face[r.spec.id]}" alt=""></div>`); this.e.order.append(d); (this.rows ??= new Map()).set(r, d); }
     ui.append(this.root); this.last = {};
@@ -127,8 +128,9 @@ export class Hud {
     for (const [r, icon] of map.pts) {
       if (!map.runner && r.human !== null) collected &= r.hoops;
       if (r.done) { icon.style.display = 'none'; continue; }
-      const p = map.downhill && r.lap === 0 ? r.track.main.pos(0) : r;
-      const turn = r.human !== null ? ' rotate(' + (-r.dir * 180 / Math.PI).toFixed(1) + ')' : '';
+      const p = r.track.def.circuit ? r.track.main.pos(r.s, r.d) : map.downhill && r.lap === 0 ? r.track.main.pos(0) : r;
+      const yaw = r.dir + (r.track.def.circuit ? p.yaw : 0);
+      const turn = r.human !== null ? ' rotate(' + (-yaw * 180 / Math.PI).toFixed(1) + ')' : '';
       icon.setAttribute('transform', 'translate(' + map.at(p.x, p.z) + ')' + turn);
     }
     if (map.collected !== collected) {
