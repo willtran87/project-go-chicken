@@ -32,14 +32,24 @@ export function dinosaur(g, k, legs) {
 }
 
 export function saucer(g, k, radius = 1) {
-  const { ball, tube, ring } = k;
+  const { ball, bulb, tube, ring } = k;
   const b = group(g);
   b.scale.setScalar(radius);
   ball(b, '#704ca6', 0, 0, 0, 1, 0.37, 1);
   ball(b, '#4bffde', 0, 0.21, 0, 0.58, 0.53, 0.58);
   tube(b, ink, 0, 0, 0, 1, 0.14, 1);
+  if (radius >= 7) {
+    // Scenery ships have an observation deck and a recessed beam emitter.
+    tube(b, '#342257', 0, 0.29, 0, 0.66, 0.12, 0.66);
+    tube(b, '#9066c7', 0, -0.33, 0, 0.5, 0.16, 0.5);
+    tube(b, '+#65ffdb', 0, -0.42, 0, 0.35, 0.05, 0.35);
+    for (let i = 0; i < 12; i++) {
+      const a = i * PI / 6;
+      bulb(b, '+#c2fffb', 0.65 * Math.sin(a), 0.29, 0.65 * Math.cos(a), 0.064, 0.036, 0.064);
+    }
+  }
   ring(b, '+#52eaff', 0, -0.21, 0, 0.58, 0.58, 0.58, PI / 2);
-  for (let j = 0; j < 12; j++) ball(b, j % 2 ? '+#ff52a4' : '+#ffda45', Math.sin((j * PI) / 6), 0, Math.cos((j * PI) / 6), 0.081);
+  for (let j = 0; j < 12; j++) bulb(b, j % 2 ? '+#ff52a4' : '+#ffda45', Math.sin((j * PI) / 6), 0, Math.cos((j * PI) / 6), 0.081);
 }
 
 // Track-local coordinates keep the trolley on the rail on banked bends.

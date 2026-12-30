@@ -13,10 +13,11 @@ try {
     window.hold = true;
     const { Character } = await import('/src/render/character.js');
     const T = window.THREE, renderer = pipe.renderer, scene = new T.Scene();
-    const light = new T.DirectionalLight('#fff1db', 2.7), rim = new T.DirectionalLight('#badfff', 2.3);
-    scene.add(light, rim, new T.HemisphereLight('#fffaff', '#edc3b2', 1.8));
+    // The track lights the atlas again. Bake soft form shadows without the racer's bright feather rim.
+    const light = new T.DirectionalLight('#fff1db', 1.65), rim = new T.DirectionalLight('#badfff', 0.5);
+    scene.add(light, rim, new T.HemisphereLight('#fffaff', '#edc3b2', 1.45));
     scene.environment = game.film.arena.world.scene.environment;
-    scene.environmentIntensity = 0.48;
+    scene.environmentIntensity = 0.32;
     const camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 20);
     const size = 192, rt = new T.WebGLRenderTarget(size, size, { type: T.FloatType, samples: 4 });
     const canvas = document.createElement('canvas');
@@ -28,7 +29,7 @@ try {
     renderer.shadowMap.enabled = false;
     for (let row = 0; row < 12; row++) {
       const spec = { id: 'fan' + row, scale: 1 };
-      const bird = await Character.create(spec, { rich: true, shadow: false, rimPower: 0.28 });
+      const bird = await Character.create(spec, { rich: false, shadow: false, rimPower: 0.04 });
       scene.add(bird.root);
       const clip = bird.act.cheer.a;
       clip.weight = 1;
@@ -67,7 +68,9 @@ try {
           const i = (y * size + x) * 4, j = ((size - y - 1) * size + x) * 4, alpha = pixels[i + 3];
           for (let c = 0; c < 3; c++) {
             const v = alpha ? pixels[i + c] / alpha : 0;
-            image.data[j + c] = 255 * Math.pow(v < 0.75 ? v : 1 - 0.25 * Math.exp(3 - v * 4), 1 / 2.2);
+            // Compress bright feathers gradually, leaving the eyes and midtones intact.
+            const tone = v <= 0.45 ? v : 0.45 + 0.3 * (1 - Math.exp(-(v - 0.45) / 0.3));
+            image.data[j + c] = 255 * Math.pow(tone, 1 / 2.2);
           }
           image.data[j + 3] = alpha * 255;
         }

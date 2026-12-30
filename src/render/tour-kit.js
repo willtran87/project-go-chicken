@@ -54,13 +54,16 @@ export function softenCloseup(material, source = material) {
 export function kit(actors = false) {
   const shapes = {
     box: new T.BoxGeometry(),
-    bulb: new T.IcosahedronGeometry(1, 1),
+    panel: new T.PlaneGeometry(),
     ball: actors ? new T.SphereGeometry(1, 20, 14) : new T.SphereGeometry(1, 14, 10),
     tube: new T.CylinderGeometry(1, 1, 1, 16),
     cone: new T.ConeGeometry(1, 1, 12),
     rock: new T.DodecahedronGeometry(1),
     ring: new T.TorusGeometry(1, 0.09, 7, 36),
     tire: new T.TorusGeometry(1, 0.23, 9, 28),
+    bulb: new T.IcosahedronGeometry(1, 1),
+    bead: new T.SphereGeometry(1, 10, 7),
+    rod: new T.CylinderGeometry(1, 1, 1, 8),
   };
   const solid = new T.MeshStandardMaterial({ roughness: 0.67 });
   const lit = new T.MeshBasicMaterial({ toneMapped: false });
@@ -79,8 +82,9 @@ export function kit(actors = false) {
       g.add(o);
       return o;
     };
-  const box = part('box'),
+  const panel = part('panel'),
     bulb = part('bulb'),
+    box = part('box'),
     ball = part('ball'),
     tube = part('tube'),
     cone = part('cone');
@@ -105,24 +109,42 @@ export function kit(actors = false) {
         for (const child of o.children) add(child, m);
         return;
       }
-      const { key, c } = o.userData,
-        light = c.startsWith('+');
-      // Separate the depths of the winding reef for visibility culling.
+      const { c } = o.userData;
+      let { key } = o.userData;
+      const light = !c.isMaterial && c.startsWith('+');
+      const material = c.isMaterial ? c : light ? lit : solid;
+      // Reserve the full silhouette for big props. Small round fittings and
+      // bulbs dominate the instance count, especially at the fairground.
+      if (cells && !actors) {
+        if (key === 'ball' && m.getMaxScaleOnAxis() < 3) key = light ? 'bulb' : 'bead';
+        if (key === 'tube') {
+          const e = m.elements;
+          if (Math.hypot(e[0], e[1], e[2]) < 0.8 && Math.hypot(e[8], e[9], e[10]) < 0.8) key = 'rod';
+        }
+      }
+      // Only decals need cut-outs. Opaque painted walls, roofs and towers
+      // can use early depth rejection and the regular solid shadow pass.
+      if (key === 'panel' && c.isMaterial) material.alphaTest = 0.4;
+      const stride = ['rod', 'box', 'bulb', 'bead'].includes(key) ? 160 : 105;
+      // The reef doubles back below itself. Give each depth its own bounds
+      // so the camera can cull scenery beyond the water's visibility limit.
       const cell = cells === 'volume' ? [12, 13, 14].map(i => Math.floor(m.elements[i] / 80)).join(',') :
-        cells ? Math.floor(m.elements[12] / 105) + ',' + Math.floor(m.elements[14] / 105) : '';
-      const id = key + light + cell;
-      if (!bins.has(id)) bins.set(id, { key, light, list: [] });
-      bins.get(id).list.push([m, new T.Color(light ? c.slice(1) : c).multiplyScalar(light ? 2.5 : 1), o]);
+        cells && !c.isMaterial ? Math.floor(m.elements[12] / stride) + ',' + Math.floor(m.elements[14] / stride) : '';
+      const id = key + ':' + material.id + ':' + cell;
+      if (!bins.has(id)) bins.set(id, { key, material, list: [] });
+      const tint = c.isMaterial ? null : new T.Color(light ? c.slice(1) : c).multiplyScalar(light ? 2.5 : 1);
+      bins.get(id).list.push([m, tint, o]);
     }
     for (const child of root.children) add(child, new T.Matrix4());
     root.clear();
-    for (const { key, light, list } of bins.values()) {
-      const o = new T.InstancedMesh(shapes[key], light ? lit : solid, list.length);
+    for (const { key, material, list } of bins.values()) {
+      const o = new T.InstancedMesh(shapes[key], material, list.length);
       list.forEach(([m, c], i) => {
         o.setMatrixAt(i, m);
-        o.setColorAt(i, c);
+        if (c) o.setColorAt(i, c);
       });
-      o.castShadow = o.receiveShadow = !light;
+      o.receiveShadow = !material.isMeshBasicMaterial;
+      o.castShadow = material !== lit && key !== 'panel' && key !== 'bead';
       o.name = name;
       o.userData.procedural = true;
       o.computeBoundingSphere();
@@ -152,7 +174,7 @@ export function kit(actors = false) {
       }
     };
   };
-  return { bulb, box, ball, tube, cone, ring, tire, rock, pole, batch, rig };
+  return { panel, bulb, box, ball, tube, cone, ring, tire, rock, pole, batch, rig };
 }
 
 // A local stage looking back up the track. +x is screen right.
