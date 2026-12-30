@@ -522,6 +522,12 @@ export class PlatinumWorld {
     K.ring(barge, cream, 0, 0.13, 0, 2.3, 2.3, 1, PI / 2);
     K.tube(barge, cream, 0, 0.14, 0, 1.1, 0.08);
     K.batch(barge, 'nest barge');
+    // Keep the centre of the deck clear for missed landings and rescues.
+    this.deckFans = group(barge);
+    this.seats = [];
+    for (const side of sides) for (const z of [-4.15, -2.45, 2.45, 4.15]) {
+      this.seats.push([6.65 * side, 0, z, Math.atan2(-6.65 * side, -z)]);
+    }
     this.live.push((t) => {
       barge.position.x = -nest(t);
     });
@@ -831,6 +837,33 @@ export class PlatinumWorld {
       };
     });
     const goal = track(CIRCUIT);
+    // Tiered galleries straddle the last pair of support piers. Keep the
+    // steps level and use their actual transform to place the spectators.
+    this.seats = [];
+    const stand = track(CIRCUIT - 24);
+    const yaw = circuit.pos(CIRCUIT - 24).yaw;
+    stand.rotation.set(0, yaw, 0);
+    for (const side of sides) {
+      const strip = side > 0 ? cyan : pink;
+      K.box(stand, ink, side * 17.6, -0.82, 0, 8.8, 1.22, 21.8);
+      for (const end of sides) {
+        K.pole(stand, ink, [side * 13.8, -9, 0], [side * 21, -1, end * 9.3], 0.6);
+        K.box(stand, gold, side * 21.6, 3.24, end * 10.5, 0.4, 7.02, 0.4);
+        K.ball(stand, yellow, side * 21.6, 6.92, end * 10.5, 0.48);
+      }
+      K.box(stand, strip, side * 21.6, 6.18, 0, 0.22, 0.24, 21);
+      for (let row = 0; row < 3; row++) {
+        const x = side * (16.25 + row * 2.18), y = 2 + row * 1.58;
+        K.box(stand, row === 1 ? '#803566' : '#552560', x, (y - 0.26) / 2, 0, 2.18, y + 0.26, 21.6);
+        K.box(stand, strip, x - side * 1.09, y - 0.16, 0, 0.1, 0.2, 21.6);
+        for (const end of sides) K.box(stand, strip, x, y - 0.16, end * 10.8, 2.22, 0.2, 0.1);
+        for (let j = 0; j < 12; j++) {
+          const z = (j - 5.5) * 1.73 + (row % 2 ? 0.4 : -0.4);
+          const seat = new T.Vector3(x, y, z).applyQuaternion(stand.quaternion).add(stand.position);
+          this.seats.push([seat.x, seat.y, seat.z, yaw - side * (PI / 2 + 0.35)]);
+        }
+      }
+    }
     this.finish(goal, 0);
     K.box(goal, ink, 0, 10.55, 0.36, 25.6, 2.5, 0.52);
     K.ring(goal, gold, 0, 13.3, 0, 2.3, 2.3, 2.8);
@@ -868,6 +901,8 @@ export class PlatinumWorld {
   }
   focus(camera) {
     this.starlight?.position.copy(camera.position);
+    // Skip both crowd draws while the deck is still far below this camera.
+    if (this.deckFans) this.deckFans.visible = camera.position.distanceToSquared(this.barge.position) < 400 ** 2;
   }
   dispose() {
     const materials = new Set();

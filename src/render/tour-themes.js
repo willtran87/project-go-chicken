@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { waterMaterial } from './materials.js';
 import { kit, group, stage, board, sides, PI, ink, mint, cream } from './tour-kit.js';
+import { grandstands } from './tour-crowd.js';
 import { silverSets } from './silver-sets.js';
 import { featherSets } from './feather-sets.js';
 
@@ -135,6 +136,10 @@ function theme(id, gantry) {
   const tex = id === 'golf' ? 'grass' : id === 'pirate' ? 'wood' : 'stone';
   const alt = id === 'snow' ? '#63bdf4' : id === 'ufo' ? '#964fe7' : '#df9856';
   return {
+    spectators: true,
+    // Batch longer stretches of the same surface to cover the crowd draws
+    // in each viewport. Keep the same road samples, edges and bridge cuts.
+    roadBatch: 48,
     props: ['farm', 'stadium'],
     textures: [...new Set([tex, 'stone', 'wood'])],
     sun: { dir: [-0.55, dark ? 0.62 : 0.82, 0.45], color: id === 'ufo' ? '#d2bfff' : dark ? '#ffcca5' : '#fff2d8', power: dark ? 3 : 3.8 },
@@ -266,9 +271,11 @@ function theme(id, gantry) {
         board(g, right ? label + '  >>' : '<<  ' + label, '#0e6d6c', 14, 10, side * 5);
         k.tube(stage(root, M, fork.sIn - 13), ink, side * 10.1, 4, 0, 0.31, 13, 0.31);
       }
+      const fans = grandstands(w, root, k, floor);
       const set = silverSets[id] ?? featherSets[id];
       set({ ...k, w, root, M, spot, sign, every, lots, floor, junction, reserve });
       k.batch(root, id + ' scenery', true);
+      w.crowd(fans);
     },
   };
 }
