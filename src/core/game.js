@@ -368,10 +368,10 @@ export class Game {
   }
 
   podiumStep(dt) {
-    const Y = this.film.yard, w = Y.world, L = this.cup.list, t = (this.podT += dt), P = w.podium; if (!L) return;
+    const Y = this.film.yard, w = Y.world, L = this.cup.list, t = (this.podT += dt), P = w.podium, X = (P[1][0] + P[2][0]) / 2; if (!L) return;
     L.forEach((p, i) => { const r = Y.race.racers.find((q) => q.spec.id === p.id); r.view.lookAt = null; const [x, y, z, side = 0] = P[i]; stand(r, x, y - 0.04, z, Math.PI + side * 0.4, { floor: y - 0.04 }); r.view.play(i === 1 ? 'idle' : i === 2 ? 'lose' : 'win'); });
-    this.trophy.position.set(P[0][0] + 1.0, P[0][1] - 0.03, P[0][2] - 0.35); this.trophy.rotation.y = this.cup.tour.id === 'egg' ? t * 0.8 : Math.PI + Math.sin(t * 1.4) * 0.48; this.trophy.scale.setScalar(0.3); this.trophy.userData.animate?.(t);
-    if (Math.random() < dt * 34) Y.view.confetti({ x: P[0][0], y: P[0][1], z: P[0][2] - 1 }, 4); const c = Y.free, a = Math.sin(t * 0.22) * 0.35, d = lerp(16, 11.5, smooth(0, 4, t)); c.fov = Math.max(38, (Math.atan(3.5 / 11.5 / (innerWidth / innerHeight)) * 360) / Math.PI); /* a tall phone fits all three steps */ c.position.set(P[0][0] + Math.sin(a) * d, P[0][1] + 1.1, P[0][2] - Math.cos(a) * d); c.lookAt(P[0][0], P[0][1] - 0.55, P[0][2]); Y.freeAt = new THREE.Vector3(...P[0]); Y.freeFx = { dof: 0.6, focus: d, range: 14 }; const f = Y.view.cams[0].r; f.x = P[0][0]; f.z = P[0][2]; Y.update(dt, []);
+    this.trophy.position.set(w.prize[0], w.prize[1] - 0.03, w.prize[2]); this.trophy.rotation.y = this.cup.tour.id === 'egg' ? t * 0.8 : Math.PI + Math.sin(t * 1.4) * 0.48; this.trophy.scale.setScalar(0.3); this.trophy.userData.animate?.(t);
+    if (Math.random() < dt * 34) Y.view.confetti({ x: P[0][0], y: P[0][1], z: P[0][2] - 1 }, 4); const c = Y.free, a = Math.sin(t * 0.22) * 0.35, d = lerp(16, 11.5, smooth(0, 4, t)); c.fov = Math.max(38, (Math.atan(3.5 / 11.5 / (innerWidth / innerHeight)) * 360) / Math.PI); /* a tall phone fits all three steps */ c.position.set(X + Math.sin(a) * d, P[0][1] + 1.1, P[0][2] - Math.cos(a) * d); c.lookAt(X, P[0][1] - 0.55, P[0][2]); Y.freeAt = new THREE.Vector3(...P[0]); Y.freeFx = { dof: 0.6, focus: d, range: 14 }; const f = Y.view.cams[0].r; f.x = P[0][0]; f.z = P[0][2]; Y.update(dt, []); for (const b of Y.view.birds) b.shadow.material.opacity = 0.85; // on bright hay the usual soft shadow hardly shows
   }
 
   // ------------------------------------------------------------ settings and help

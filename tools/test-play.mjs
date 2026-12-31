@@ -27,6 +27,13 @@ class Player {
 }
 const page = async (o) => (await b.newContext({ viewport: { width: 960, height: 540 }, ...o })).newPage();
 
+/** How far each bird's lowest point is above the hay under it, at the podium. The middle of nine readings, so a loose straw doesn't count. */
+const HAY = `() => { const Y = game.film.yard, v = new THREE.Vector3(), down = new THREE.Vector3(0, -1, 0); Y.world.scene.updateMatrixWorld(true);
+  return game.cup.list.map((p) => { const root = Y.race.racers.find((q) => q.spec.id === p.id).view.root; let low = 1e9;
+    root.traverse((o) => { if (o.isSkinnedMesh && o.visible) for (let k = 0; k < o.geometry.attributes.position.count; k += 2) low = Math.min(low, o.getVertexPosition(k, v).applyMatrix4(o.matrixWorld).y); });
+    const hay = []; for (const x of [-0.25, 0, 0.25]) for (const z of [-0.25, 0, 0.25]) hay.push(new THREE.Raycaster(new THREE.Vector3(root.position.x + x, root.position.y + 0.8, root.position.z + z), down).intersectObject(Y.world.statics, true)[0]?.point.y ?? -99);
+    return [p.id, +(low - hay.sort((a, b) => a - b)[4]).toFixed(2)]; }); }`;
+
 const flows = {
   async silver(n) { await flows.cup(n); },
   async platinum(n) { await flows.cup(n); },
@@ -90,7 +97,7 @@ const flows = {
         await g.key('Enter', 480);
       }
     }
-    await g.until("game.state === 'podium' && !game.busy", 'the podium follows race 4'); const h = await g.p.locator('.podium h1').innerText(); g.ok(h.includes({cup:'Golden Egg',silver:'Silver Egg',feather:'Golden Feather',platinum:'Platinum'}[n]), h); g.ok(await g.ev(n==='cup'?'game.records.cup[game.cls]':'game.records.tours.'+n+'[game.cls]'), 'finish recorded'); g.ok(await g.ev("localStorage.getItem('gochicken.cuprun') === 'null'"), 'a finished cup is not offered again'); if (process.env.SHOTS) { await g.p.waitForTimeout(1500); await g.p.screenshot({ path: `${process.env.SHOTS}/${n}-podium.png` }); } await g.p.waitForTimeout(1200); g.ok(await g.ev('game.cup.list.length === 12 && game.cup.list.every((p, i) => { const Y = game.film.yard, r = Y.race.racers.find((q) => q.spec.id === p.id), at = Y.world.podium[i]; return Math.abs(r.x - at[0]) < 0.1 && r.y > Y.world.height(r.x, r.z) + 1; })'), 'all twelve birds have a bale to stand on'); await g.key('Enter', 1500); g.ok((await g.state()) === 'title', 'and back to the title'); await g.done();
+    await g.until("game.state === 'podium' && !game.busy", 'the podium follows race 4'); const h = await g.p.locator('.podium h1').innerText(); g.ok(h.includes({cup:'Golden Egg',silver:'Silver Egg',feather:'Golden Feather',platinum:'Platinum'}[n]), h); g.ok(await g.ev(n==='cup'?'game.records.cup[game.cls]':'game.records.tours.'+n+'[game.cls]'), 'finish recorded'); g.ok(await g.ev("localStorage.getItem('gochicken.cuprun') === 'null'"), 'a finished cup is not offered again'); if (process.env.SHOTS) { await g.p.waitForTimeout(1500); await g.p.screenshot({ path: `${process.env.SHOTS}/${n}-podium.png` }); } await g.p.waitForTimeout(1200); const gaps = await g.ev(`(${HAY})()`), lost = gaps.filter(([, d]) => !(d > -0.2 && d < 0.1)); g.ok(gaps.length === 12 && !lost.length, 'every bird stands on the hay, not above it' + (lost.length ? ': ' + lost.join(' ') : '')); g.ok(await g.ev('game.cup.list.length === 12 && game.cup.list.every((p, i) => { const Y = game.film.yard, r = Y.race.racers.find((q) => q.spec.id === p.id), at = Y.world.podium[i]; return Math.abs(r.x - at[0]) < 0.1 && r.y > Y.world.height(r.x, r.z) + 1; })'), 'all twelve birds have a bale to stand on'); await g.key('Enter', 1500); g.ok((await g.state()) === 'title', 'and back to the title'); await g.done();
   },
   async two(n) {
     const g = new Player(n, await page()); await g.open('?test&skip'); await g.until("game.state === 'title'", 'title'); await g.key('ArrowRight'); await g.key('Enter', 400); g.ok((await g.state()) === 'players', 'single race asks for players'); await g.key('ArrowRight'); await g.key('Enter', 500); g.ok((await g.ev('game.players.length')) === 2, 'two players on one keyboard');

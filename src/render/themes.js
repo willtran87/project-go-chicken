@@ -376,13 +376,16 @@ const yard = {
     const coop = makeProp('coop'); coop.scale.setScalar(1.7); coop.position.set(1.5, G(1.5, 25) - 0.1, 25); coop.rotation.y = Math.PI + 0.16; w.scene.add(coop); coop.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(coop); w.roof = [(b.min.x + b.max.x) / 2, b.max.y, (b.min.z + b.max.z) / 2];
     for (const [n, x, z, yaw, s] of [['barn', -40, 62, 2.6, 1], ['silo', -64, 60, 0, 1], ['water_tower', 44, 54, 2.6, 0.9], ['oak', -22, 34, 1, 1.25], ['oak', 27, 36, 3, 1.3], ['apple_tree', 17, 22, 2, 1.0], ['apple_tree', -15, 21, 4, 1.05], ['poplar', 60, 70, 0, 1.3], ['poplar', 70, 66, 0, 1.1], ['poplar', -84, 72, 0, 1.2], ['tractor', 27, 14, 2.2, 0.8], ['hay_round', -17, 13.4, 0.6, 1.1], ['hay_round', -21, 15, 2.1, 1.1], ['hay_round', -19, 14, 1.2, 1.1], ['crate', 13.4, 11, 0.5, 1], ['churn', 15.6, 11.6, 0, 1.2], ['churn', 16.8, 10.6, 1, 1.1], ['pumpkin', -15.6, 11, 1, 1.2], ['pumpkin', -14.2, 12.4, 3, 0.8], ['sunflower', -11.6, 13.4, 3.4, 1.2], ['sunflower', -9.8, 14.4, 3, 1.35], ['sunflower', 10.6, 14, 2.9, 1.25], ['sunflower', 12.2, 14.4, 3.3, 1.1], ['scarecrow', 24, 24, 2.9, 1.2], ['cow', 36, 30, 3.6, 1], ['cow', 46, 38, 1, 1], ['bush', -6.5, 17, 0, 1.1], ['bush', 8.6, 18, 2, 1], ['bush', 20, 18, 1, 1.2]]) w.put(n, x, z, { yaw, s, dy: n === 'hay_round' && x === -19 ? 3.6 : 0 });
     for (let x = -60; x <= 60; x += 6) if (Math.abs(x + 40) > 14) w.put('fence', x, 33, { yaw: Math.PI / 2, y: G(x, 33) - 0.1 });
-    // the podium, a little way along the lane
-    const X = -40, Z = 13; const box = new THREE.Box3().setFromObject(makeProp('hay_square')), S = 0.62, H = (box.max.y - box.min.y) * S * 0.97, W = (box.max.x - box.min.x) * S * 1.04, y0 = G(X, Z) - box.min.y * S - 0.05;
-    w.podium = [[0, 3], [1, 2], [-1, 1]].map(([dx, h]) => { for (let i = 0; i < h; i++) w.put('hay_square', X + dx * W, Z, { y: y0 + i * H, yaw: i % 2 ? 0.05 : -0.04, s: S }); return [X + dx * W, G(X, Z) + h * H, Z]; });
+    // The podium, a little way along the lane. A bale is 4 wide and 2.1 tall. Loose straw sticks out further, so its box is no guide: anything stacked by that hangs in the air.
+    const X = -40, Z = 13, S = 0.62, W = 4.12 * S, H = 2.1 * S;
+    const pile = (x, z, h, turn, y = G(x, z) - 0.05) => { for (let i = 0; i < h; i++) w.put('hay_square', x, z, { y: y + i * (H - 0.02), yaw: i % 2 ? 0.05 : turn, s: S }); return y + (h - 1) * (H - 0.02) + H; };
+    w.taken.push({ x: X, z: Z + 1.5, hx: 9.3, hz: 4.5, c: 1, n: 0 }); // nothing grows up through the bales, or in front of anyone's face
+    w.podium = [[0, 3, -0.4], [1, 2, 0], [-1, 1, 0]].map(([dx, h, aside]) => [X + dx * W + aside, pile(X + dx * W, Z, h, -0.04), Z]);
+    w.prize = [X + 0.76, w.podium[0][1], Z - 0.3];
     // everyone else cheers from bales on either side, fourth place nearest
-    const seats = [1, -1].map((side) => [[5.85, 2.2, 1, [5.15, 6.55]], [6, 4.6, 2, [5, 7, 6]]].flatMap(([dx, dz, h, spots]) => {
-      const x = X + side * dx, z = Z + dz, g = G(x, z); for (let i = 0; i < h; i++) w.put('hay_square', x, z, { y: g - box.min.y * S - 0.05 + i * H, yaw: side * (i % 2 ? 0.05 : 0.12), s: S });
-      return spots.map((at) => [X + side * at, g + h * H, z, side]);
+    const seats = [1, -1].map((side) => [[[5.85], 2.2, 1, [5.2, 6.5]], [[4.72, 7.28], 4.6, 2, [4.25, 6.95, 5.3]]].flatMap(([bales, dz, h, spots]) => {
+      const z = Z + dz, ground = G(X + side * 6, z) - 0.05, top = Math.max(...bales.map((dx) => pile(X + side * dx, z, h, side * 0.12, ground)));
+      return spots.map((at) => [X + side * at, top, z, side]);
     }));
     for (let i = 0; i < 9; i++) w.podium.push(seats[i % 2][i >> 1]);
     w.put('oak', X - 15, Z + 14, { s: 1.2 }); w.put('coop', X + 9, Z + 17, { yaw: Math.PI, s: 1.2 }); w.put('barn', X - 6, Z + 44, { yaw: Math.PI, s: 1 });
