@@ -7,32 +7,32 @@ const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new TH
 const q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), e1 = new THREE.Euler();
 
 /** Feathers get a soft velvety rim; everything can be scorched, gilded or flashed. */
-function dress(src, kind, fx, rich, tint) {
+function dress(src, kind, fx, rich) {
   const C = rich && kind === 'feather' ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial;
-  const m = new C({ vertexColors: true, side: kind === 'feather' || kind === 'cloth' ? THREE.DoubleSide : THREE.FrontSide, roughness: { feather: 0.78, skin: src.roughness, eye: 0.06, cloth: 0.88 }[kind] ?? 0.7, envMapIntensity: kind === 'eye' ? 1.6 : 0.9 });
+  const m = new C({ vertexColors: true, side: kind === 'feather' || kind === 'cloth' ? THREE.DoubleSide : THREE.FrontSide, roughness: { feather: 0.78, skin: src.roughness, eye: 0.06, cloth: 0.88 }[kind] ?? 0.7, metalness: kind === 'skin' ? src.metalness : 0, envMapIntensity: kind === 'eye' ? 1.6 : 0.9 });
   if (m.isMeshPhysicalMaterial) { m.sheen = 0.55; m.sheenRoughness = 0.5; m.sheenColor.set('#fff3e6'); }
   m.name = kind;
   m.onBeforeCompile = (s) => {
-    s.uniforms.uFx = fx.v; s.uniforms.uRim = fx.rim; if (tint) s.uniforms.uTint = { value: new THREE.Color(tint) };
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 uFx; uniform vec3 uRim;' + (tint ? ' uniform vec3 uTint;' : ''))
+    s.uniforms.uFx = fx.v; s.uniforms.uRim = fx.rim;
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 uFx; uniform vec3 uRim;')
       .replace('#include <color_fragment>', `#include <color_fragment>
-        ${tint ? 'diffuseColor.rgb = uTint * (0.3 + 0.85 * dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)));' : ''}
         { float l = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.018, 0.014, 0.016) + l * 0.05, uFx.x); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.50, 0.045) * (0.45 + l * 0.75), uFx.y); }`)
       .replace('#include <opaque_fragment>', `{ float r = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 3.2) * (gl_FrontFacing ? 1.0 : 0.0); outgoingLight += uRim * r * (0.25 + 0.75 * clamp(normal.y * 0.5 + 0.5, 0.0, 1.0)) * (0.35 + diffuseColor.rgb);
         outgoingLight += vec3(1.0, 0.56, 0.08) * uFx.y * (0.10 + r * 1.5); outgoingLight = mix(outgoingLight, vec3(2.4), uFx.z); }
         #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => 'bird' + kind + (m.isMeshPhysicalMaterial ? 'p' : 's') + (tint ? 't' : '');
+  m.customProgramCacheKey = () => 'bird' + kind + (m.isMeshPhysicalMaterial ? 'p' : 's');
   return m;
 }
 
+const TAIL_GIVE = { duchess: 0.5, vane: 0.2 };
 const SPRUNG = { tail1: [0.5, 1], tail2: [0.8, 1], tail3: [1.1, 1], comb: [1.0, 1], wattle: [1.5, -1], scarf1: [0.7, 1], scarf2: [1.0, 1], scarf3: [1.3, 1] };
 
 export class Character {
-  static async create(spec, opts) { return new Character(spec, await loadModel(spec.model ?? spec.id), opts); }
+  static async create(spec, opts) { return new Character(spec, await loadModel(spec.id), opts); }
 
   constructor(spec, gltf, { rich = true, shadow = true, rim = '#ffffff', rimPower = 0.35 } = {}) {
-    this.spec = spec; this.kin = spec.model ?? spec.id; // whose body this is
+    this.spec = spec;
     this.fx = { v: { value: new THREE.Vector4(0, 0, 0, 0) }, rim: { value: new THREE.Color(rim).multiplyScalar(rimPower) } };
     this.root = new THREE.Group(); // world position and heading
     this.tilt = new THREE.Group(); this.body = new THREE.Group();
@@ -45,14 +45,13 @@ export class Character {
       if (o.isBone) this.bones[o.name] = o;
       if (o.isSkinnedMesh) {
         const lod = (o.name.startsWith('lo') || o.parent.name === 'lo') ? 'lo' : 'hi', kind = o.material.name;
-        o.material = this.mats[kind] ??= dress(o.material, kind, this.fx, rich, kind === 'feather' ? spec.tint : null);
+        o.material = this.mats[kind] ??= dress(o.material, kind, this.fx, rich);
         o.castShadow = shadow; o.receiveShadow = true; o.frustumCulled = false;
         this.lods[lod].push(o);
       }
     });
     this.rest = {}; this.clipRotations = new Map();
     for (const [n, b] of Object.entries(this.bones)) { const q = b.getWorldQuaternion(new THREE.Quaternion()); this.rest[n] = [q, q.clone().invert()]; }
-    if (spec.shape) this.model.scale.set(...spec.shape); // only once the resting pose has been measured
     this.mixer = new THREE.AnimationMixer(this.model);
     this.act = {};
     for (const c of gltf.animations) { const a = this.mixer.clipAction(c); a.play(); a.paused = true; a.weight = 0; this.act[c.name] = { a, w: 0, to: 0, dur: c.duration }; }
@@ -65,8 +64,8 @@ export class Character {
 
   fitHelmet() { // the helmet lives in head-bone space, so undo the bone's own rotation
     const b = this.bones.head, inv = this.rest.head[1]; this.helmet.quaternion.copy(inv);
-    const s = { pip: 0.42, bertha: 0.42, squeaks: 0.3, disco: 0.42 }[this.kin] ?? 0.38;
-    this.helmet.scale.setScalar(s); this.helmet.position.copy(new THREE.Vector3(0, { squeaks: 0.16, disco: 0.42 }[this.kin] ?? 0.2, 0.02).applyQuaternion(inv)); void b;
+    const s = { pip: 0.42, bertha: 0.42, squeaks: 0.3, disco: 0.42, stilts: 0.34, clomp: 0.41 }[this.spec.id] ?? 0.38;
+    this.helmet.scale.setScalar(s); this.helmet.position.copy(new THREE.Vector3(0, { squeaks: 0.16, disco: 0.42 }[this.spec.id] ?? 0.2, 0.02).applyQuaternion(inv)); void b;
   }
 
   setLod(hi) { if (this.hi === hi) return; this.hi = hi; for (const m of this.lods.hi) m.visible = hi; for (const m of this.lods.lo) m.visible = !hi; }
@@ -116,6 +115,7 @@ export class Character {
     // offsets don't accumulate on a held pose, even when a clip is paused.
     for (const [bone, q] of this.clipRotations) bone.quaternion.copy(q);
     this.mixer.update(0);
+    if (this.tuck) this.bones.tail1.scale.setScalar(this.tuck); // the clips set every bone's size, so this has to come after
     for (const [bone, q] of this.clipRotations) q.copy(bone.quaternion);
 
     // ---- secondary motion: feathers, comb and scarf trail behind what the body does
@@ -124,7 +124,8 @@ export class Character {
       const p = this.spring[n], k = 120 / amp, c = 9;
       p.vx += (-k * p.x - c * p.vx - yawRate * 26 * amp) * dt; p.vy += (-k * p.y - c * p.vy + (vy * 2.2 + acc * 0.35) * amp) * dt;
       p.x = clamp(p.x + p.vx * dt, -0.8, 0.8); p.y = clamp(p.y + p.vy * dt, -0.7, 0.7);
-      this.add(n, p.y * sg * (n.startsWith('tail') ? 0.7 : 1), p.x * (n.startsWith('tail') || n.startsWith('scarf') ? 1 : 0), n === 'comb' || n === 'wattle' ? p.x * sg : 0);
+      const give = n.startsWith('tail') ? TAIL_GIVE[this.spec.id] ?? 1 : 1;
+      this.add(n, p.y * sg * (n.startsWith('tail') ? 0.7 * give : 1), p.x * (n.startsWith('tail') || n.startsWith('scarf') ? give : 0), n === 'comb' || n === 'wattle' ? p.x * sg : 0);
     }
     // eyes lead the turn
     const steer = s.steer ?? 0; this.look += ((this.lookAt ?? s.look ?? -steer * 0.42) - this.look) * (1 - Math.exp(-dt * 9));
@@ -171,9 +172,10 @@ function legBlur(spec) {
     for (let i = 0; i < 9; i++) { g.strokeStyle = `rgba(255,255,255,${0.25 + 0.08 * (i % 4)})`; g.lineWidth = 3 + (i % 3) * 2.5; g.beginPath(); const r = 24 + (i * 4.1) % 34; g.arc(0, 0, r, i * 1.37, i * 1.37 + 1.5 + (i % 3) * 0.5); g.stroke(); }
     return new THREE.CanvasTexture(c);
   })();
-  const o = new THREE.Group(), color = { pip: '#ff9a40', squeaks: '#ff8a1c', disco: '#a99fc8', cotton: '#8fa0cc' }[spec.id] ?? '#f5b548';
+  const o = new THREE.Group(), color = { pip: '#ff9a40', squeaks: '#ff8a1c', disco: '#a99fc8', cotton: '#8fa0cc', stilts: '#ff9a70', clomp: '#f58a58', duchess: '#a9b4d4' }[spec.id] ?? '#f5b548';
+  const size = spec.id === 'stilts' ? 1.6 : 1, wide = spec.id === 'clomp' ? 0.27 : 0.2;
   const mat = new THREE.MeshBasicMaterial({ map: swirl, color, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false });
-  for (const s of [-1, 1]) { const h = new THREE.Mesh(new THREE.BufferGeometry(), mat); h.position.set(s * 0.2, 0.36, 0.02); h.rotation.y = Math.PI / 2; h.userData.s = 1; const m = new THREE.Mesh(new THREE.PlaneGeometry(0.98, 0.98), mat); h.add(m); o.add(h); }
+  for (const s of [-1, 1]) { const h = new THREE.Mesh(new THREE.BufferGeometry(), mat); h.position.set(s * wide, 0.36 * size, 0.02); h.rotation.y = Math.PI / 2; h.userData.s = 1; const m = new THREE.Mesh(new THREE.PlaneGeometry(0.98 * size, 0.98 * size), mat); h.add(m); o.add(h); }
   o.visible = false;
   return o;
 }

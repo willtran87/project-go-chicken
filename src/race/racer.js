@@ -11,10 +11,10 @@ export const CAST = [
   { id: 'cotton', name: 'Cotton', line: 'Ninety percent fluff. Ten percent grudge.', top: 2, acc: 4, turn: 3.5, drift: 4, mass: 1.5, scale: 1, voice: 1.35, color: '#ff6fa3' },
   { id: 'squeaks', name: 'Mr. Squeaks', line: 'Not a real chicken. Please do not tell him.', top: 3, acc: 4, turn: 3, drift: 2, mass: 2, scale: 1, voice: 1.5, color: '#ff8a1c' },
   // Prototype birds. Until they have models of their own they borrow one: `model` says whose, `tint` recolours the feathers and `shape` stretches it.
-  { id: 'stilts', name: 'Stilts', line: 'All leg. The chicken is mostly a rumour.', top: 4, acc: 2, turn: 3, drift: 3.5, mass: 1.5, scale: 1, voice: 1.2, color: '#c3cbd6', model: 'ace', tint: '#c3cbd6', shape: [0.74, 1.36, 0.74] },
-  { id: 'clomp', name: 'Clomp', line: 'Never skipped leg day. Never skipped lunch.', top: 2.5, acc: 4.5, turn: 2.5, drift: 2, mass: 4.5, scale: 1.05, voice: 0.75, color: '#9b5a34', model: 'bertha', tint: '#a8623a', shape: [1.08, 0.86, 0.96] },
-  { id: 'duchess', name: 'Duchess', line: 'Does not race. Simply arrives first.', top: 3.5, acc: 3, turn: 4.5, drift: 1.5, mass: 3, scale: 1, voice: 0.9, color: '#2f55d4', model: 'disco', tint: '#3f66ee' },
-  { id: 'vane', name: 'Vane', line: 'Flat out. Also, just flat.', top: 3, acc: 3, turn: 2, drift: 4.5, mass: 4, scale: 1, voice: 0.8, color: '#4a505c', model: 'ace', tint: '#4a505c', shape: [0.3, 1.08, 1.12] },
+  { id: 'stilts', name: 'Stilts', line: 'All leg. The chicken is mostly a rumour.', top: 4, acc: 2, turn: 3, drift: 3.5, mass: 1.5, scale: 1, voice: 1.2, color: '#c3cbd6' },
+  { id: 'clomp', name: 'Clomp', line: 'Never skipped leg day. Never skipped lunch.', top: 2.5, acc: 4.5, turn: 2.5, drift: 2, mass: 4.5, scale: 1.05, voice: 0.75, color: '#9b5a34' },
+  { id: 'duchess', name: 'Duchess', line: 'Does not race. Simply arrives first.', top: 3.5, acc: 3, turn: 4.5, drift: 1.5, mass: 3, scale: 1, voice: 0.9, color: '#2f55d4' },
+  { id: 'vane', name: 'Vane', line: 'Flat out. Also, just flat.', top: 3, acc: 3, turn: 2, drift: 4.5, mass: 4, scale: 1, voice: 0.8, color: '#4a505c' },
 ];
 
 export const GRAVITY = 34;
