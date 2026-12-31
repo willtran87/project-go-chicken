@@ -134,3 +134,13 @@ Original prompt: can you do both cups, and make sure to make them interesting an
 - One Small Flap and Free-Range Fall have closer finishes, but places still rarely change late there.
 - How it feels still has to be judged by playing.
 - Win shares per bird over 288 races of computer birds: 6 to 20%, against 7 to 22% before.
+
+## Race camera, boost kick and landings
+
+- The chase camera has its own file, `src/race/chase-cam.js`, which runs without a browser. Settings has a new row, Race camera: Calm, Punchy (the default) and Wild, all in `FEELS`. Calm is the old camera exactly, compared over 40,500 frames. It is the default for anyone whose device asks for reduced motion.
+- Before, every boost widened the view by the same 10.5 degrees over 0.18 s. Now it hits in 0.08 s, springs back, and grows with the boost (`boostSize`). The bird's stretch, its sparks, the sound and the gamepad rumble grow with it on every setting.
+- Slides swing the camera out smoothly instead of moving it 0.35 m in one frame, and it looks into the bend, so the bird moves off centre. Hard landings push the camera down and throw dust to both sides (`landSize`); plain hops hardly do.
+- Platinum courses keep their own cameras and add the same two knocks, about 30% softer.
+- Only drawing changed, so races and time trials run as before. `tools/test-camera.mjs` is part of npm test: the bird stays in the picture, nothing jumps, and repeated boosts don't add up.
+- A menu that opens under a resting mouse pointer no longer picks the row beneath it. In a small window the arrow keys used to start on Done in Settings.
+- The values came from measurements and still pictures. Punchy was then picked as the one that feels best, so it stays the default.

@@ -81,6 +81,7 @@ const flows = {
     await g.key('Escape', 300);
     await g.p.locator('[data-k=settings]').click();
     await g.p.locator('[data-k=split]').click();
+    await g.p.locator('[data-k=camera]').click();
     g.ok(await g.ev(`game.huds.every((h,i) => {
       const box = h.root.getBoundingClientRect();
       return box.x === i * innerWidth / 2 && box.y === 0 && box.width === innerWidth / 2 && box.height === innerHeight;
@@ -92,6 +93,7 @@ const flows = {
     await g.until("game.fresh <= 0 && game.items[game.focus]?.dataset.k === 'settings'", 'back at the pause menu');
     await g.key('Escape', 350);
     await g.until("!game.paused", 'resumed in the new layout');
+    await g.until("game.settings.camera === 'wild' && game.session.view.cams.every((c) => c.feel === 'wild')", 'and with the new camera');
     await g.finish(); await g.until("game.state === 'results'", 'results'); if (process.env.SHOTS) { await g.p.waitForTimeout(900); await g.p.screenshot({ path: `${process.env.SHOTS}/results.png` }); } await g.done();
   },
   async trial(n) {
@@ -116,7 +118,7 @@ const flows = {
     await corn(0, 10); await corn(1, 10); await shot('two'); await g.key('KeyM', 100); g.ok((await man(0, 'stat.moves')) === 0 && (await man(1, 'stat.moves')) === 1 && (await man(1, 'bouncy')), 'M is player 2 only'); await g.key('KeyR', 100); g.ok((await man(0, 'stat.moves')) === 1 && (await man(1, 'stat.moves')) === 1, 'R is player 1 only'); await g.done();
   },
   async menus(n) {
-    const g = new Player(n, await page()); await g.open('?test&skip'); await g.until("game.state === 'title'", 'title'); await g.p.locator('[data-k=settings]').click(); await g.p.waitForTimeout(300); const m = await g.ev('game.settings.music'); await g.key('ArrowRight'); g.ok((await g.ev('game.settings.music')) === m + 1, 'music goes up'); await g.p.locator('[data-k=quality]').click(); g.ok((await g.ev('game.settings.quality')) === 'high', 'picture setting changes'); await g.key('Escape', 400); g.ok((await g.p.locator('.title').count()) === 1, 'Escape goes back');
+    const g = new Player(n, await page()); await g.open('?test&skip'); await g.until("game.state === 'title'", 'title'); await g.p.locator('[data-k=settings]').click(); await g.p.waitForTimeout(300); const m = await g.ev('game.settings.music'); await g.key('ArrowRight'); g.ok((await g.ev('game.settings.music')) === m + 1, 'music goes up'); await g.p.locator('[data-k=quality]').click(); g.ok((await g.ev('game.settings.quality')) === 'high', 'picture setting changes'); await g.p.locator('[data-k=camera]').click(); g.ok((await g.ev('game.settings.camera')) === 'wild', 'race camera changes'); await g.key('Escape', 400); g.ok((await g.p.locator('.title').count()) === 1, 'Escape goes back');
     await g.p.reload(); await g.p.waitForFunction('window.ready', null, { timeout: 45000 }); g.ok((await g.ev('game.settings.music')) === m + 1, 'settings survive a reload'); await g.p.locator('[data-k=help]').click(); await g.p.waitForTimeout(300); g.ok((await g.p.locator('.help').count()) === 1, 'help opens'); await g.key('Enter', 400); await g.key('ArrowDown'); await g.key('ArrowUp'); await g.p.locator('[data-k=race]').click(); await g.p.waitForTimeout(400); await g.key('Escape', 400); g.ok((await g.state()) === 'title', 'and back again'); const farm = async (m) => { await g.ev(`game.mode = '${m}'; game.toTracks()`); return g.p.locator('.poster .row').first().innerText(); }; await g.ev('game.records.best = { farm: 31.22 }; game.records.trial = {}'); g.ok(/No time yet/.test(await farm('trial')), 'a best lap is not passed off as a time trial'); g.ok(/Best lap 0:31\.22/.test(await farm('race')), 'and says it is a lap, to the hundredth');
     await g.done();
   },

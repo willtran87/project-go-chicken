@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { handoff } from '../cinematic/platinum.js';
 import { Opening, stand } from '../cinematic/opening.js';
 import { clamp, lerp, smooth, wrapPi } from '../race/path.js';
+import { boostSize, landSize } from '../race/chase-cam.js';
 import { MOVES } from '../race/moves.js';
 import { CLASSES, ITEMS, POINTS } from '../race/race.js';
 import { CAST } from '../race/racer.js';
@@ -34,7 +35,8 @@ const load = (k, d) => { try { return JSON.parse(localStorage.getItem('gochicken
 export class Game {
   constructor(canvas, ui) {
     this.canvas = canvas; this.ui = ui;
-    this.settings = { music: 7, sfx: 8, quality: 'auto', blur: 1, autorun: false, split: 'stack', rumble: true, ...load('settings', {}) };
+    addEventListener('pointermove', (e) => { this.mouse = e.clientX + ',' + e.clientY; }); // where it was: a page that opens under a resting pointer isn't being pointed at
+    this.settings = { music: 7, sfx: 8, quality: 'auto', blur: 1, camera: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'calm' : 'punchy', autorun: false, split: 'stack', rumble: true, ...load('settings', {}) };
     this.records = load('records', {}); this.pipe = new Pipeline(canvas); this.controls = new Controls(load('controls', {})); this.input = new Input(this.settings, this.controls); this.audio = new Sound(this.settings);
     this.auto = { q: load('autoq', 'high'), slow: 0, n: 0 }; this.pipe.setQuality(this.settings.quality === 'auto' ? this.auto.q : this.settings.quality);
     this.wipe = el('<div class="layer wipe"><div><svg class="egg" viewBox="0 0 100 130" aria-hidden="true"><path d="M50 4C74 4 94 48 94 80a44 44 0 0 1-88 0C6 48 26 4 50 4Z" fill="var(--cream)" stroke="var(--ink)" stroke-width="6"/><path d="M7 72l14-9 12 12 13-14 13 13 13-13 12 12 9-6M12 98l11-7 12 10 14-11 14 11 13-10 11 7" fill="none" stroke="var(--yolk)" stroke-width="7" stroke-linejoin="round"/></svg><h2></h2><p></p></div></div>'); this.screen = el('<div class="layer"></div>'); this.hudLayer = el('<div class="layer"></div>'); ui.append(this.hudLayer, this.screen, this.wipe, this.touchPads());
@@ -75,7 +77,7 @@ export class Game {
   /** Buttons with data-k run actions[k]. Works with keys, pads, mouse and touch. */
   menu(html, actions, { cancel, start = 0, hint = true, move } = {}) {
     const root = this.show(html); this.actions = actions; this.onCancel = cancel; this.onMove = move; this.items = [...root.querySelectorAll('button[data-k]')]; this.focus = clamp(start, 0, this.items.length - 1);
-    this.items.forEach((b, i) => { b.tabIndex = -1; b.onpointerenter = (e) => { if (e.pointerType !== 'touch') this.setFocus(i, true); }; b.onclick = () => { this.setFocus(i); this.fire(b.dataset.k); }; }); this.setFocus(this.focus);
+    this.items.forEach((b, i) => { b.tabIndex = -1; b.onpointermove = (e) => { if (e.pointerType !== 'touch' && this.focus !== i && this.mouse !== e.clientX + ',' + e.clientY) this.setFocus(i, true); }; b.onclick = () => { this.setFocus(i); this.fire(b.dataset.k); }; }); this.setFocus(this.focus);
     if (hint) root.append(el(`<div class="hint">${cancel ? '<span><kbd data-does="cancel"></kbd>Back</span>' : ''}<span><kbd data-does="ok"></kbd>Choose</span></div>`)); this.hintKeys(); if (cancel) this.backButton(root, cancel); this.fresh = 0.12; return root;
   }
 
@@ -229,7 +231,7 @@ export class Game {
     if (t === 'hoop') { A.play('item', { v: 0.5 }); }
     if (t === 'lap') { A.play(e.last ? 'final' : 'lap', { v: 0.8 }); if (e.last) { A.duck(0.25, 1.1); if (fans) A.play('cheer', { v: 0.35 }); if (this.players.length === 1) A.hurry(1.09); } if (!this.track.sectors && this.best(r.laps.at(-1))) A.play('record', { v: 0.5 }); }
     else if (t === 'lamp') this.input.rumble(dev, 0.55, 0.8, 165);
-    else if (t === 'itemready') A.play('item', { v: 0.7 }); else if (t === 'hit') { this.input.rumble(dev, 0.9, 0.6, 320); A.duck(0.5, 0.35); } else if (t === 'boost') this.input.rumble(dev, 0.25, 0.7, 180); else if (t === 'land' && e.impact > 9) this.input.rumble(dev, 0.5, 0.3, 90); else if (t === 'bump' || t === 'wall') this.input.rumble(dev, 0.4, 0.4, 90);
+    else if (t === 'itemready') A.play('item', { v: 0.7 }); else if (t === 'hit') { this.input.rumble(dev, 0.9, 0.6, 320); A.duck(0.5, 0.35); } else if (t === 'boost') { const k = boostSize(e.t, r.boostP); this.input.rumble(dev, 0.1 + k * 0.3, 0.45 + k * 0.35, 110 + k * 130); } else if (t === 'land' && e.impact > 9) { const k = landSize(e.impact); this.input.rumble(dev, 0.3 + k * 0.4, 0.3, 70 + k * 70); } else if (t === 'bump' || t === 'wall') this.input.rumble(dev, 0.4, 0.4, 90);
     else if (t === 'finish') {
       if (r.hoopCount > (this.records.hoops?.[this.track.id] ?? 0)) {
         (this.records.hoops ??= {})[this.track.id] = r.hoopCount;
@@ -336,7 +338,7 @@ export class Game {
     };
     const num = (k) => (d = 1) => { S[k] = clamp(S[k] + (typeof d === 'number' ? d : 1), 0, 10); st(); draw(k); if (k === 'sfx') this.audio.play('corn', { v: 0.8 }); };
     const pips = (k) => () => `<span class="pips">${Array.from({ length: 10 }, (_, i) => `<i class="${i < S[k] ? 'f' : ''}"></i>`).join('')}</span><span class="num">${S[k]}</span>`;
-    const rows = { music: ['Music', pips('music'), num('music')], sfx: ['Sound effects', pips('sfx'), num('sfx')], quality: ['Picture', () => ({ auto: `Automatic (${this.auto.q})`, high: 'High', medium: 'Medium', low: 'Low' })[S.quality], cyc('quality', ['auto', 'high', 'medium', 'low'])], blur: ['Speed blur', () => ({ 0: 'Off', 0.5: 'Gentle', 1: 'Full' })[S.blur], cyc('blur', [1, 0.5, 0])], split: ['Two-player split', () => (S.split === 'side' ? 'Side by side' : 'Top and bottom'), cyc('split', ['stack', 'side'])], autorun: ['Run automatically', () => (S.autorun ? 'On' : 'Off'), cyc('autorun', [false, true])], rumble: ['Gamepad rumble', () => (S.rumble ? 'On' : 'Off'), cyc('rumble', [true, false])] };
+    const rows = { music: ['Music', pips('music'), num('music')], sfx: ['Sound effects', pips('sfx'), num('sfx')], quality: ['Picture', () => ({ auto: `Automatic (${this.auto.q})`, high: 'High', medium: 'Medium', low: 'Low' })[S.quality], cyc('quality', ['auto', 'high', 'medium', 'low'])], blur: ['Speed blur', () => ({ 0: 'Off', 0.5: 'Gentle', 1: 'Full' })[S.blur], cyc('blur', [1, 0.5, 0])], camera: ['Race camera', () => ({ calm: 'Calm', punchy: 'Punchy', wild: 'Wild' })[S.camera], cyc('camera', ['calm', 'punchy', 'wild'])], split: ['Two-player split', () => (S.split === 'side' ? 'Side by side' : 'Top and bottom'), cyc('split', ['stack', 'side'])], autorun: ['Run automatically', () => (S.autorun ? 'On' : 'Off'), cyc('autorun', [false, true])], rumble: ['Gamepad rumble', () => (S.rumble ? 'On' : 'Off'), cyc('rumble', [true, false])] };
     const draw = (k) => { const b = this.screen.querySelector(`[data-k="${k}"] b`); if (b) b.innerHTML = rows[k][1](); };
     this.menu(`<div class="layer dim"><div class="sheet paper"><h1>Settings</h1>${Object.entries(rows).map(([k, r]) => `<button class="opt" data-k="${k}" data-adj="${k}"><span>${r[0]}</span><b>${r[1]()}</b></button>`).join('')}<button class="opt" data-k="controls"><span>Controls</span><b>Change</b></button><div class="menu"><button class="ticket" data-k="back">Done</button></div></div></div>`, { ...Object.fromEntries(Object.entries(rows).map(([k, r]) => [k, (d) => { if (typeof d !== 'number' && ['music', 'sfx'].includes(k)) { S[k] = (S[k] + 1) % 11; st(); draw(k); } else r[2](typeof d === 'number' ? d : 1); }])), controls: () => this.remap(() => this.options(back, Object.keys(rows).length)), back }, { cancel: back, start, hint: false });
   }
