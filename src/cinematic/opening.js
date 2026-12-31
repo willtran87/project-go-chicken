@@ -40,6 +40,16 @@ export class Opening {
     box.setFromObject(this.logo); this.logoBox = box.getSize(V(0, 0, 0)); this.logoMid = box.getCenter(V(0, 0, 0)); this.logoLight = new THREE.DirectionalLight('#fff1d8', 0);
     this.hurdles = A.race.hazards.filter((h) => h.kind === 'hurdle'); this.hs = this.hurdles[0].s;
     const y = this.yard.world; this.roof = y.roof;
+    // the lap behind the title has one jump: note where the ramp ends and the track carries on
+    const M = A.world.track.main; let lip = M.sAt(16), land; while (!M.metaAt(lip).gap) lip += 0.25; for (land = lip; M.metaAt(land).gap;) land += 0.25;
+    this.leap = { lip, land, top: 0 }; this.leap.top = this.ride(lip - 0.5);
+  }
+
+  /** Height of the pack's path at `s`: up the ramp, then an arc down to the clay. */
+  ride(s) {
+    const { track } = this.arena.world, M = track.main, { lip, land, top } = this.leap, at = M.wrap(s);
+    if (at < lip - 0.25 || at >= land) return M.val(M.y, at) + track.ground(M, at, 0, this.under ??= {}).ramp;
+    const u = (at - lip) / (land - lip), end = M.val(M.y, land); return end + (top - end) * Math.cos((u * Math.PI) / 2) + 1.6 * Math.sin(u * Math.PI);
   }
 
   play() { this.t = 0; this.shot = -1; this.done = false; this.fired = new Set(); this.white = 0; this.logo.visible = false; this.hideHazards(false); this.tidy(); this.live = true; }
@@ -134,9 +144,11 @@ export class Opening {
   title(t, dt, b, all, first) { // the pack jogs on for ever behind the letters
     const M = this.arena.world.track.main, q = t - 31.5, S = this.sfx; if (first) { this.hideHazards(true); this.egg.visible = this.fox.visible = false; for (const n of NAMES) b[n].view.lookAt = null; this.logo.visible = true; this.s = M.sAt(11); }
     this.s = M.wrap((this.s ?? 0) + dt * 21); const s = this.s;
-    all.forEach((r, k) => { const w = Math.sin(t * 0.7 + k * 1.9), S1 = s + [3.6, 1.6, -1.2, 2.4, -3.2, -2.6, 0.2, -5][k] + w, m = M.metaAt(M.wrap(S1)); run(r, S1, [0.2, -2.3, 2.6, -4.2, -1.2, 4.6, 4.4, 1.0][k] + Math.sin(t * 0.5 + k) * 0.5, { v: 24, steer: Math.cos(t * 0.7 + k * 1.9) * 0.3, grounded: !m.gap, flap: !!m.gap }); });
-    // smooth the camera so banks and crests feel like a camera car
-    const want = this.at(s + 13.5, 0.6, 2.7), look = this.at(s, 0, 3.6); if (first || !this.cp) { this.cp = want.clone(); this.cl = look.clone(); } const k = 1 - Math.exp(-dt * 7); this.cp.addScaledVector(want.clone().sub(this.cp), k); this.cl.addScaledVector(look.clone().sub(this.cl), k); if (this.cp.distanceTo(want) > 8) { this.cp.copy(want); this.cl.copy(look); }
+    all.forEach((r, k) => { const w = Math.sin(t * 0.7 + k * 1.9), S1 = s + [3.6, 1.6, -1.2, 2.4, -3.2, -2.6, 0.2, -5][k] + w, air = !!M.metaAt(M.wrap(S1)).gap, h = this.ride(S1) - M.val(M.y, M.wrap(S1));
+      run(r, S1, [0.2, -2.3, 2.6, -4.2, -1.2, 4.6, 4.4, 1.0][k] + Math.sin(t * 0.5 + k) * 0.5, { v: 24, h, steer: Math.cos(t * 0.7 + k * 1.9) * 0.3, grounded: !air, flap: air }); r.g.y = air ? M.metaAt(M.wrap(S1)).floor ?? 0 : r.y; r.g.ramp = air ? 0 : h;
+      if (!first && r.air !== air) { r.view.impulse(air ? 3 : -6); if (!air) for (let j = 0; j < 7; j++) this.arena.view.puff(r.x + rand(-0.6, 0.6), r.y + 0.15, r.z + rand(-0.6, 0.6), [0.86, 0.5, 0.32], 0.6, 0.5, 2); } r.air = air; });
+    // smooth the camera so banks and crests feel like a camera car, and keep it above the pack over the jump: any lower and all it sees is the back of the ramp
+    const want = this.at(s + 13.5, 0.6, 2.7), look = this.at(s, 0, 3.6), { lip, land } = this.leap, over = smooth(lip - 40, lip - 16, s) * (1 - smooth(land - 2, land + 10, s)); want.y = lerp(want.y, Math.max(this.ride(s), this.ride(s + 13.5)) + 2.9, over); look.y = lerp(look.y, this.ride(s) + 3.6, over); if (first || !this.cp) { this.cp = want.clone(); this.cl = look.clone(); } const k = 1 - Math.exp(-dt * 7); this.cp.addScaledVector(want.clone().sub(this.cp), k); this.cl.addScaledVector(look.clone().sub(this.cl), k); if (this.cp.distanceTo(want) > 8) { this.cp.copy(want); this.cl.copy(look); }
     const asp = innerWidth / innerHeight, fov = asp < 1 ? 62 : 44; this.cam(this.cp, this.cl, fov, 0, { bars: 0.11 * (1 - smooth(33.4, 34.4, t)), dof: 0.75, focus: 5, range: 26 });
     // letters hang in front of the camera, wherever it goes
     const c = this.now.free; c.aspect = asp; c.updateMatrixWorld(); const D = 9, H = 2 * D * Math.tan((fov * Math.PI) / 360), W = H * asp, sc = Math.min((W * 0.74) / this.logoBox.x, (H * 0.5) / this.logoBox.y); this.logo.scale.setScalar(sc); this.logo.quaternion.copy(c.quaternion); this.logo.position.copy(c.position).addScaledVector(V(0, 0, -1).applyQuaternion(c.quaternion), D).addScaledVector(V(0, 1, 0).applyQuaternion(c.quaternion), H * 0.17);

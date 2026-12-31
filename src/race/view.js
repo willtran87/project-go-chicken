@@ -12,7 +12,7 @@ import { clamp, lerp, smooth, wrapPi } from './path.js';
 
 const TAU = Math.PI * 2, rand = (a, b) => a + Math.random() * (b - a), pick = (a) => a[Math.floor(Math.random() * a.length)];
 const TIER = [[1, 1, 1], [0.35, 1.5, 2.4], [2.6, 1.3, 0.2], [2.6, 0.35, 2.2]];
-const FEATHERS = { ace: [1, 0.98, 0.94], marigold: [0.95, 0.55, 0.16], scorch: [0.12, 0.62, 0.3], pip: [1, 0.84, 0.3], disco: [0.5, 0.3, 0.9], bertha: [0.4, 0.45, 0.55], cotton: [0.95, 0.9, 1], squeaks: [1, 0.82, 0.12] };
+export const FEATHERS = { ace: [1, 0.98, 0.94], marigold: [0.95, 0.55, 0.16], scorch: [0.12, 0.62, 0.3], pip: [1, 0.84, 0.3], disco: [0.5, 0.3, 0.9], bertha: [0.4, 0.45, 0.55], cotton: [0.95, 0.9, 1], squeaks: [1, 0.82, 0.12] };
 
 /** Follows one racer. */
 export class ChaseCam {

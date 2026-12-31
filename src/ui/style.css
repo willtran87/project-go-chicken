@@ -209,8 +209,11 @@ kbd { font: 800 .88em/1 var(--txt); display: inline-block; min-width: 1.75em; te
 }
 @media (prefers-reduced-motion: reduce) { .slot { transition: none; } }
 
-/* Equipment prompts occupy the space vacated by the road map. */
-.platinum .guide { position:absolute;width:auto; top:1.3em; right:1.2em; background:var(--panel); color:var(--cream); border-left:.32em solid var(--yolk); padding:.45em .8em; border-radius:.18em; font:800 1.24em/1.05 var(--txt); max-width:36%; }
+/* The control prompt hangs under the course map. */
+.corner { position:absolute; right:1.2em; top:1.1em; max-width:36%; display:flex; flex-direction:column; align-items:flex-end; gap:.7em; }
+.corner .map { position:static; flex:none; }
+.hud.q2 .corner { right:4.6em; } /* clear of the shared map in the middle */
+.platinum .guide { position:relative; width:auto; max-width:none; background:var(--panel); color:var(--cream); border-left:.32em solid var(--yolk); padding:.45em .8em; border-radius:.18em; font:800 1.24em/1.05 var(--txt); }
 .platinum .guide:empty {display:none}
 .reef .guide { --water:var(--aqua); border-color:var(--water); padding-bottom:.6em; }
 .reef .guide[data-flow="against"] { --water:var(--ember); }
@@ -236,25 +239,24 @@ kbd { font: 800 .88em/1 var(--txt); display: inline-block; min-width: 1.75em; te
 @media (orientation:portrait) {
   .touch .platinum .msg:has(.note) { top:20%; bottom:auto; }
 }
-.platinum.multibawk .map {top:4.6em}
 .platinum.multibawk .slot { left:1.4em; top:4.7em; margin:0; width:4.8em; height:4.8em; }
 .platinum.multibawk .msg {top:5%}
 .platinum.multibawk .msg .count {font-size:4.5em}
 .platinum.multibawk.split .msg .count {font-size:3.8em}
-.platinum.split .guide {font-size:1.12em;top:1em}
+.platinum.split .guide {font-size:1.12em}
 .platinum .place .n {font-size:5.4em}
 .platinum .place {right:1.35em}
 .platinum .guide kbd {padding:0 .24em;margin:0 .09em}
 .platinum .order div {transition:transform .17s ease-out}
 .platinum-board { inset:50% 0 0 50%; container-type:size; }
-.platinum-board > div { width:86%; font:800 min(5.7cqh,3.6cqw)/1 var(--txt); }
+.platinum-board { grid-template-columns:auto auto; place-content:center; gap:min(4cqh,2.6cqw); }
+.platinum-board > div { font:800 min(5.7cqh,3.5cqw)/1 var(--txt); }
+.shared.platinum-board .map { width:min(68cqh,36cqw); height:min(68cqh,36cqw); }
 .platinum-board b { font:400 1em var(--big); color:var(--yolk); }
 .platinum-board small { display:block; margin:.3em 0 .7em; }
-.platinum-board > div > div { height:12.4em; position:relative; }
-.platinum-board .runner { position:absolute; inset:0 0 auto; height:12.5%; display:grid; grid-template-columns:2.4em 1.8em 5.5em 2em 1fr 4.2em; gap:.25em; align-items:center; white-space:nowrap; }
+.platinum-board .field { height:12.4em; width:16.6em; position:relative; }
+.platinum-board .runner { position:absolute; inset:0 0 auto; height:12.5%; display:grid; grid-template-columns:2.4em 1.8em 5.6em 1.6em 1fr; gap:.25em; align-items:center; white-space:nowrap; }
 .platinum-board .runner > :last-child { text-align:right; font-variant-numeric:tabular-nums; }
 .platinum-board .runner img { width:1.55em; height:1.55em; }
 .platinum-board .runner b { color:var(--team); font-size:.8em; }
-.platinum-board .runner i { height:.46em; border-radius:1em; background:#fff2d821; overflow:hidden; }
-.platinum-board .runner i::after { content:''; display:block; height:100%; background:var(--team,var(--silver)); transform-origin:left; transform:scaleX(var(--progress,0)); }
 .handoff { position:absolute; left:50%; bottom:11.5%; transform:translateX(-50%); width:max-content; max-width:90%; padding:.32em .8em .4em; text-align:center; background:var(--panel); border-radius:.32em; text-shadow:none; color:var(--cream); font:400 min(4.2vh,4.2vw)/1.1 var(--big); }

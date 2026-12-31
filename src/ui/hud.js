@@ -1,21 +1,25 @@
 import { MOVES } from '../race/moves.js';
 import { clamp } from '../race/path.js';
 import { ITEMS } from '../race/race.js';
+import { ARC, LEG, planAt } from '../tracks/platinum.js';
 
 export const ORD = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th'];
 export const clock = (t) => { if (t === null || t === undefined) return '--:--.--'; const c = Math.floor(t * 100 + 1e-6), two = (n) => String(n).padStart(2, '0'); return `${Math.floor(c / 6000)}:${two(Math.floor(c / 100) % 60)}.${two(c % 100)}`; }; // the tiny extra stops 31.22 showing as 31.21
 const el = (h) => { const t = document.createElement('template'); t.innerHTML = h.trim(); return t.content.firstChild; };
 
 /** Fit the playable route, including forks. A downhill course has a hidden
- * return spline for the grid, so draw exactly to its last timing gate. */
+ * return spline for the grid, so draw exactly to its last timing gate.
+ * Platinum loops are stored as a straight line; planAt bends them. */
 export function mapSvg(race, runner = null) {
-  const { track, sectors } = race, M = track.main;
+  const { track, sectors, platinum } = race, M = platinum ? { len: track.len, pos: (s, d) => planAt(platinum.id, s, d) } : track.main;
   const samples = (p, end = p.len) => {
     const points = [];
     for (let d = 0; d < end; d += 4) points.push(p.pos(d));
     points.push(p.pos(end));
     return points;
   };
+  // Between the moons there is nothing to run on, so that part of the line is broken.
+  const flights = platinum?.id === 'orbit' ? [0, 1, 2].map((i) => Array.from({ length: 31 }, (_, j) => M.pos(i * LEG + ARC + ((LEG - ARC) * j) / 30))) : [];
   const main = samples(M, sectors?.at(-1)), branches = track.branches.map((b) => samples(b.path));
   const points = main.concat(...branches);
   const bounds = (axis) => {
@@ -34,13 +38,14 @@ export function mapSvg(race, runner = null) {
   </g>`;
   const map = el(`<svg class="map" viewBox="0 0 100 100" aria-label="Course map">
     ${branches.map((b) => route(b, 'var(--ink)', 5.4)).join('')}${route(main, 'var(--ink)', 7.6)}
-    ${branches.map((b) => route(b, 'var(--aqua)', 2.5)).join('')}${route(main, 'var(--cream)', 4)}
+    ${branches.map((b) => route(b, 'var(--aqua)', 2.5)).join('')}${route(main, 'var(--cream)', 4)}${flights.map((f) => route(f, 'var(--ink)', 4.2).replace('/>', ' style="stroke-dasharray:2.4 4.6;stroke-linecap:butt"/>')).join('')}
     ${sectors ? gate(main[0], 'var(--comb)', 9) + sectors.slice(0, -1).map((d) => gate(M.pos(d), 'var(--aqua)', 8)).join('') : ''}
     ${flag}
     ${race.hoops.map((h) => `<g class="map-hoop" transform="translate(${at(h.x, h.z)})"><circle r="4" fill="var(--ink)"/><circle r="2.6" stroke="var(--yolk)" stroke-width="1.8" fill="none"/></g>`).join('')}
     <g class="runners"></g>
   </svg>`);
   map.at = at;
+  map.pos = platinum && M.pos;
   map.dots = map.querySelector('.runners');
   map.hoops = [...map.querySelectorAll('.map-hoop')];
   map.runner = runner;
@@ -82,11 +87,16 @@ export class Hud {
         this.readout = el('<span class="lap-readout"></span>');
         q('.lap').append(this.readout);
       }
-      this.guide = el('<div class="guide"></div>');
-      q('.hud > div').append(this.guide);
-      if (n === 3 && i === 0 && !race.platinum.pin) this.sharedStandings(ui, race);
     }
-    if (n < 3 && (!race.platinum || race.platinum.pin)) { this.map = mapSvg(race, this.r); q('.hud > div').append(this.map); this.mapDots(this.map, race); }
+    if (n < 3) { this.map = mapSvg(race, this.r); q('.hud > div').append(this.map); this.mapDots(this.map, race); }
+    if (race.platinum) { // the control prompt sits under the map
+      this.guide = el('<div class="guide"></div>');
+      const corner = el('<div class="corner"></div>');
+      if (this.map) corner.append(this.map);
+      corner.append(this.guide);
+      q('.hud > div').append(corner);
+      if (n === 3 && i === 0) this.sharedStandings(ui, race);
+    }
     if (race.racers.length < 2) { this.e.place.style.display = 'none'; this.e.order.style.display = 'none'; }
     for (const r of race.racers) { const d = el(`<div class="${r === this.r ? 'me' : ''}"><i class="sh"></i><img src="${icons.face[r.spec.id]}" alt=""></div>`); this.e.order.append(d); (this.rows ??= new Map()).set(r, d); }
     ui.append(this.root); this.last = {};
@@ -116,19 +126,22 @@ export class Hud {
     for (const [, icon] of map.pts) map.dots.append(icon);
   }
 
-  // The fourth quadrant normally holds the shared road map. Show the
-  // whole field and each racer's objective on the non-circuit courses.
+  // The fourth quadrant holds the shared map. Platinum adds the whole field
+  // beside it.
   sharedStandings(ui, race) {
     const { name, tag } = race.track.def;
-    this.board = el(`<div class="shared platinum-board"><div><b>${name}</b><small>${tag}</small><div></div></div></div>`);
-    const list = this.board.firstChild.lastChild;
+    this.board = el(`<div class="shared platinum-board"><div><b>${name}</b><small>${tag}</small><div class="field"></div></div></div>`);
+    const list = this.board.querySelector('.field');
+    this.sharedMap = mapSvg(race);
+    this.mapDots(this.sharedMap, race);
+    this.board.append(this.sharedMap);
     this.standings = race.racers.map(r => {
       const label = r.human === null ? '' : 'P' + (r.human + 1);
       const row = el(`<div class="runner"><strong></strong><img src="${this.icons.face[r.spec.id]}" alt="">
-        <span>${r.spec.name}</span><b>${label}</b><i></i><span></span></div>`);
+        <span>${r.spec.name}</span><b>${label}</b><span></span></div>`);
       if (label) row.style.setProperty('--team', `var(--p${r.human})`);
       list.append(row);
-      return {r, row, bar: row.querySelector('i')};
+      return {r, row};
     });
     ui.append(this.board);
   }
@@ -138,8 +151,8 @@ export class Hud {
     for (const [r, icon] of map.pts) {
       if (!map.runner && r.human !== null) collected &= r.hoops;
       if (r.done) { icon.style.display = 'none'; continue; }
-      const p = r.track.def.circuit ? r.track.main.pos(r.s, r.d) : map.downhill && r.lap === 0 ? r.track.main.pos(0) : r;
-      const yaw = r.dir + (r.track.def.circuit ? p.yaw : 0);
+      const p = map.pos ? map.pos(r.z, r.d) : map.downhill && r.lap === 0 ? r.track.main.pos(0) : r;
+      const yaw = r.dir + (map.pos ? p.yaw : 0);
       const turn = r.human !== null ? ' rotate(' + (-yaw * 180 / Math.PI).toFixed(1) + ')' : '';
       icon.setAttribute('transform', 'translate(' + map.at(p.x, p.z) + ')' + turn);
     }
@@ -174,12 +187,12 @@ export class Hud {
     else if (t === 'lap') {
       const l = this.r.laps.at(-1);
       const title = race.sectors ? `Sector ${e.lap}` : e.last ? 'Final lap!' : `Lap ${e.lap}`;
+      const best = !race.sectors && l <= Math.min(...this.r.laps) && this.r.laps.length > 1;
       if (this.segments) {
         // A ring or current boost just beyond a line shouldn't erase the split.
         this.splitUntil = race.time + 1.55;
-        this.say(`${title}<small>Lap ${e.lap - 1} &nbsp; ${clock(l)}</small>`, 'note lap-call' + (e.last ? ' last' : ''));
+        this.say(`${title}<small>Lap ${e.lap - 1} &nbsp; ${clock(l)}${best ? ', your best so far' : ''}</small>`, 'note lap-call' + (e.last ? ' last' : ''));
       } else {
-        const best = !race.sectors && l <= Math.min(...this.r.laps) && this.r.laps.length > 1;
         this.say(`${title}<small>${clock(l)}${best ? ', your best so far' : ''}</small>`, 'note');
       }
     }
@@ -213,13 +226,11 @@ export class Hud {
       });
     }
     if (this.guide) {
-      if (this.standings) for (const { r: bird, row, bar } of this.standings) {
+      if (this.standings) for (const { r: bird, row } of this.standings) {
         this.set('rank' + bird.i, bird.rank, rank => {
           row.style.transform = `translateY(${rank * 100}%)`;
           row.firstChild.textContent = ORD[rank];
         });
-        const progress = bird.total / (race.laps * race.track.len);
-        this.set('progress' + bird.i, bird.done ? 1 : clamp(progress, 0, 1), v => bar.style.setProperty('--progress', v));
         this.set('objective' + bird.i, bird.done ? clock(bird.time) : 'Lap ' + bird.lap, v => row.lastChild.textContent = v);
       }
       const [count,guide] = race.platinum.hint(r);
@@ -227,7 +238,7 @@ export class Hud {
       this.set('segment', i, () => {
         this.segments.forEach((bar, j) => bar.style.setProperty('--filled', j < i ? 1 : 0));
       });
-      this.segments[i].style.setProperty('--filled', clamp(r.s / race.track.len, 0, 1));
+      this.segments[i].style.setProperty('--filled', r.done ? 1 : clamp(r.s / race.track.len, 0, 1));
       if (this.readout) this.set('readout', count, v => this.readout.textContent = v);
       if (race.platinum.id === 'reef') {
         const current = r.current ?? 0;
@@ -245,19 +256,20 @@ export class Hud {
     if (this.s.best) this.set('late', r.time > this.s.best, (v) => this.root.classList.toggle('late', v));
     this.set('corn', r.kernels, (v) => (this.e.corn.textContent = v));
     if (this.sig) {
-      this.set('sig', r.kernels >= this.sig.corn && !r.done, (v) => { this.e.purse.classList.toggle('ready', v); if (v && !this.told && race.phase === 'race' && !race.platinum) { this.told = true; this.say(`${this.sig.name}<small>${this.sig.tip}</small>`, 'note', 1700); } });
+      this.set('sig', r.kernels >= this.sig.corn && !r.done, (v) => { this.e.purse.classList.toggle('ready', v); if (v && race.phase === 'race') this.s.game.audio.play('ready', { v: 0.32 }); if (v && !this.told && race.phase === 'race' && !race.platinum) { this.told = true; this.say(`${this.sig.name}<small>${this.sig.tip}</small>`, 'note', 1700); } });
       this.set('key', this.moveKey(), (key) => (this.e.sig.innerHTML = key + this.sig.name)); // it can change mid-race, by picking up a gamepad or from Settings
       this.set('live', r.moveT > 0, (v) => this.e.purse.classList.toggle('live', v));
       if (this.sig.time) this.set('left', Math.ceil((r.moveT / this.sig.time) * 40) / 40, (v) => this.e.purse.style.setProperty('--left', v)); // how much of the move is left
     }
     this.set('rank', r.rank, (v) => { this.e.pn.textContent = v + 1; this.e.ps.textContent = ORD[v].slice(1); this.e.place.dataset.p = v + 1; this.e.place.classList.remove('pop'); void this.e.place.offsetWidth; this.e.place.classList.add('pop'); });
     const list = Object.keys(ITEMS), show = r.roll > 0 ? list[Math.floor(this.t * 14) % list.length] : r.item;
+    if (r.roll > 0) this.set('tick', Math.floor(this.t * 14), () => this.s.game.audio.play('tick', { v: 0.24, rate: 1.4 - r.roll * 0.4 }));
     this.set('item', show ?? '', (v) => { this.e.img.hidden = !v; if (v) this.e.img.src = this.icons.item[v]; });
     this.set('spin', r.roll > 0, (v) => this.e.slot.classList.toggle('spin', v)); this.set('has', !!r.item, (v) => this.e.slot.classList.toggle('has', v)); this.set('num', r.itemN > 1 && r.item ? `x${r.itemN}` : '', (v) => (this.e.num.textContent = v));
     if (this.n === 1) for (const [q, d] of this.rows) if (d.rank !== q.rank) { d.rank = q.rank; d.style.transform = `translateY(${(q.rank - 4) * 2.45}em)`; d.firstChild.textContent = q.rank + 1; }
     const fox = race.things.find((x) => x.t === 'fox' && x.target === r && x.near < 70), ch = !fox && race.things.find((x) => (x.t === 'chick' && x.target === r && Math.hypot(x.x - r.x, x.z - r.z) < 34)), w = r.done ? '' : r.wrong > 1.2 ? 'wrong' : fox ? 'fox' : ch ? 'chick' : '';
-    this.set('warn', w, (v) => { this.e.warn.classList.toggle('on', !!v); this.e.warn.innerHTML = v === 'wrong' ? 'Wrong way!' : v ? `<img src="${this.icons.item[v]}" alt="">${v === 'fox' ? 'Fox behind you!' : 'Angry chick!'}` : ''; });
-    if (this.map) Hud.moveDots(this.map); void L;
+    this.set('warn', w, (v) => { if (v === 'wrong') this.s.game.audio.play('wrong', { v: 0.45 }); this.e.warn.classList.toggle('on', !!v); this.e.warn.innerHTML = v === 'wrong' ? 'Wrong way!' : v ? `<img src="${this.icons.item[v]}" alt="">${v === 'fox' ? 'Fox behind you!' : 'Angry chick!'}` : ''; });
+    if (this.map) Hud.moveDots(this.map); if (this.sharedMap) Hud.moveDots(this.sharedMap); void L;
   }
   remove() { clearTimeout(this.tm); this.root.remove(); this.board?.remove(); }
 }

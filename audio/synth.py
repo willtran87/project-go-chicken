@@ -159,6 +159,37 @@ def clink(f=2900): t = T(.6); return fade(sum(a * np.sin(2 * np.pi * f * r * t) 
 def pot(f=420): t = T(.5); return fade(sum(a * np.sin(2 * np.pi * f * r * t) * np.exp(-t / q) for r, a, q in [(1, 1, .12), (1.59, .8, .09), (2.14, .5, .07), (3.6, .4, .04)]) + filt(noise(len(t)), 'highpass', 3000) * np.exp(-t / .004)) * .4
 
 
+# ------------------------------------------------------------------ the racing engine: punchy drums, a running bass and driving chords
+@lru_cache(None)
+def punch(): t = T(.3); return fade(np.tanh(1.7 * np.sin(2 * np.pi * np.cumsum(50 + 190 * np.exp(-t / .017)) / SR) * np.exp(-t / .105)) + filt(noise(len(t)), 'highpass', 2600) * np.exp(-t / .0035) * .55)
+@lru_cache(None)
+def crack(): t = T(.32); return fade(np.tanh(1.5 * (np.sin(2 * np.pi * np.cumsum(188 + 90 * np.exp(-t / .012)) / SR) * np.exp(-t / .06) * .8 + filt(noise(len(t)), 'highpass', 1300) * np.exp(-t / .085) * .85)))
+@lru_cache(None)
+def openhat(): t = T(.3); return fade(filt(noise(len(t)), 'highpass', 6500) * np.exp(-t / .085) * .6)
+@lru_cache(None)
+def riser(d): t = T(d); u = t / d; n = noise(len(t)); return fade((filt(n, 'highpass', 3500) * u ** 2.4 + filt(n, 'bandpass', [700, 3000]) * u ** 1.6 * (1 - u)) * .8, .01, .02)
+
+
+@lru_cache(None)
+def synbass(m, d):
+    t = T(d + .03); x = _saw(np.full(len(t), hz(m)), t, n=24, slope=.95) + .5 * np.sign(np.sin(2 * np.pi * hz(m) * t)); lo, hi = filt(x, 'lowpass', 340), filt(x, 'lowpass', 1500); k = np.exp(-t / .075)
+    return np.tanh((lo * 1.1 + hi * k * .9) * .8) * adsr(len(t), .004, .03) * .62
+
+
+@lru_cache(None)
+def crunch(m, d):
+    """A chugging power chord: root, fifth and octave through a hot amplifier."""
+    t = T(d + .04); x = sum(_saw(np.full(len(t), hz(m + i + e)), t, n=20, slope=1.) * a for i, a in ((0, 1), (7, .8), (12, .55)) for e in (-.05, .06))
+    return filt(filt(np.tanh(x * 1.6), 'lowpass', 3600), 'highpass', 110) * adsr(len(t), .003, .04) * (.55 + .45 * np.exp(-t / .12)) * .36
+
+
+@lru_cache(None)
+def lead(m, d):
+    """Three bright saws a hair apart, for tunes that have to cut through."""
+    t = T(d + .05); f = np.full(len(t), hz(m)); x = sum(_saw(f * 2 ** (e / 12), t, .14, 5.8, 22, .9, .16) for e in (-.09, 0, .1))
+    return filt(x, 'lowpass', 6500) * adsr(len(t), .008, .05) * (.75 + .25 * np.exp(-t / .1)) * .15
+
+
 # ------------------------------------------------------------------ chickens
 FORM = [(950, 260, 1.0), (1900, 380, .75), (3100, 520, .42), (4600, 900, .16)]
 

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { Race, CLASSES } from '../src/race/race.js';
 import { Track, rng } from '../src/race/path.js';
 import { CAST } from '../src/race/racer.js';
-import { courses, KICKERS, LEG, ARC, BUMPERS, FLIGHT, tide, nest } from '../src/tracks/platinum.js';
+import { courses, KICKERS, LEG, ARC, BUMPERS, FLIGHT, tide, nest, weave } from '../src/tracks/platinum.js';
 
 // Make a new decision every 150 ms. Both active drivers use the course
 // mechanic. Only the last one actively steers for rings and bumpers.
@@ -19,9 +19,10 @@ function drive(race, r, strategy) {
   const aim = strategy === 'aim';
   const { s } = r, { time, platinum } = race;
   if (platinum.id === 'orbit') {
-    const u = s % LEG, side = Math.floor(s / LEG) === 1 ? -1 : 1;
+    const u = s % LEG, side = Math.floor(s / LEG) === 1 ? -1 : 1, bend = weave(s + 8).k;
     c.hopP = (u > 154 && u < ARC && r.grounded) || (u > 202 && r.jet);
-    if (aim) steer(u < 74 ? 5 : u < 130 ? -4 : side * 4);
+    // Take the inside of every bend, and line up for the rings in between.
+    if (aim) steer(Math.abs(bend) > 0.008 ? Math.sign(bend) * 5 : u < 130 ? 0 : side * 4);
   } else if (platinum.id === 'fall') {
     if (FLIGHT - r.total < 140) {
       c.hopP = !r.chute && FLIGHT - r.total < 57;

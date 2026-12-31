@@ -238,7 +238,7 @@ export class Race {
   }
 
   useItem(r, back) {
-    if (!r.item || r.roll > 0 || r.busy || r.done) return;
+    if (!r.item || r.roll > 0 || r.busy || r.done || r.recovery > 0) return; // nothing to gain while being fished out of the sea
     const k = r.item;
     const leader = k === 'fox' && this.racers.find((q) => !q.done && q.rank === this.order.length);
     if (k === 'fox' && (!leader || leader === r)) {

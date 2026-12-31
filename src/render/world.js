@@ -273,13 +273,15 @@ export class World {
       const mat = (this.rampMat ??= new THREE.MeshStandardMaterial({ map: rampTexture(T.ramp ?? ['#c98b4c', '#fff3dc', '#d8322c']), roughness: 0.7 }));
       const m = this.patch(z.path, z.s0, z.len, z.d, z.w, mat, { lift: 0.08, nx: 4, ns: 12 }); m.castShadow = true;
       // the drop at the lip and the two sides
-      const pos = [], idx = [], q = {}, P = (s, d, y) => { z.path.pos(s, d, q); pos.push(q.x, q.y + y, q.z); };
+      // boarded all round, with a painted band along the top edge. `u` runs along the wall, in metres
+      const pos = [], uvs = [], idx = [], q = {}, P = (s, d, y, u, top = y) => { z.path.pos(s, d, q); pos.push(q.x, q.y + y, q.z); uvs.push(u / 2, 1 - (top - y) / 2.4); };
       const e = z.s0 + z.len, H = z.h + 0.08;
-      P(e, z.d - z.w, H); P(e, z.d + z.w, H); P(e, z.d - z.w, -0.4); P(e, z.d + z.w, -0.4); idx.push(0, 1, 2, 1, 3, 2);
-      for (const sd of [-1, 1]) for (let i = 0; i < 8; i++) { const a = pos.length / 3; for (const k of [i, i + 1]) { const t = k / 8; P(z.s0 + z.len * t, z.d + sd * z.w, z.h * t * (0.55 + 0.45 * t) + 0.08); P(z.s0 + z.len * t, z.d + sd * z.w, -0.4); } idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+      P(e, z.d - z.w, H, -z.w); P(e, z.d + z.w, H, z.w); P(e, z.d - z.w, -0.4, -z.w, H); P(e, z.d + z.w, -0.4, z.w, H); idx.push(0, 1, 2, 1, 3, 2);
+      for (const sd of [-1, 1]) for (let i = 0; i < 8; i++) { const a = pos.length / 3; for (const k of [i, i + 1]) { const t = k / 8, s = z.s0 + z.len * t, y = z.h * t * (0.55 + 0.45 * t) + 0.08; P(s, z.d + sd * z.w, y, z.len * t); P(s, z.d + sd * z.w, -0.4, z.len * t, y); } idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2)); g.setIndex(idx);
       const f = g.toNonIndexed(); f.computeVertexNormals();
-      const mm = new THREE.Mesh(f, new THREE.MeshStandardMaterial({ color: (T.ramp ?? ['#8a5a34'])[0], roughness: 0.8, side: THREE.DoubleSide })); mm.name = 'zone'; mm.castShadow = true; mm.receiveShadow = true; this.statics.add(mm);
+      const wall = (this.rampWall ??= new THREE.MeshStandardMaterial({ map: wallTexture(T.ramp ?? ['#8a5a34', '#fff3dc', '#d8322c']), roughness: 0.8, side: THREE.DoubleSide }));
+      const mm = new THREE.Mesh(f, wall); mm.name = 'zone'; mm.castShadow = true; mm.receiveShadow = true; this.statics.add(mm);
     } else if (z.t === 'bounce') {
       const c = z.path.pos(z.s0 + z.len / 2, z.d), g = makeProp('shroom'); g.name = 'zone';
       g.scale.set(1.75, 0.34, 1.75); g.position.set(c.x, c.y - 1.25, c.z); this.scene.add(g); z.view = g; z.pop = 0;
@@ -432,6 +434,17 @@ export function canvasTexture(w, h, draw, srgb = true) {
   return t;
 }
 
+// The boards round the sides and back of a ramp, in the ramp's own colours.
+const wallTexture = ([a, b, c]) => {
+  const t = canvasTexture(128, 256, (g) => {
+    g.fillStyle = a; g.fillRect(0, 0, 128, 256);
+    for (let i = 0; i < 4; i++) { g.fillStyle = `rgba(${i % 2 ? '255,230,190' : '60,30,10'},.13)`; g.fillRect(i * 32, 0, 30, 256); g.fillStyle = 'rgba(40,20,10,.45)'; g.fillRect(i * 32 + 30, 0, 2, 256); }
+    g.fillStyle = 'rgba(40,20,10,.28)'; g.fillRect(0, 150, 128, 10);
+    g.fillStyle = c; g.fillRect(0, 0, 128, 46); g.fillStyle = b; g.beginPath(); g.moveTo(0, 40); g.lineTo(32, 6); g.lineTo(64, 6); g.lineTo(32, 40); g.closePath(); g.fill(); g.beginPath(); g.moveTo(64, 40); g.lineTo(96, 6); g.lineTo(128, 6); g.lineTo(96, 40); g.closePath(); g.fill();
+  });
+  t.wrapS = THREE.RepeatWrapping;
+  return t;
+};
 const rampTexture = ([a, b, c]) => canvasTexture(256, 256, (g) => {
   g.fillStyle = a; g.fillRect(0, 0, 256, 256);
   for (let i = 0; i < 8; i++) { g.fillStyle = `rgba(${i % 2 ? '255,230,190' : '60,30,10'},.13)`; g.fillRect(0, i * 32, 256, 30); g.fillStyle = 'rgba(40,20,10,.5)'; g.fillRect(0, i * 32 + 30, 256, 2); }
