@@ -1,11 +1,11 @@
 import * as T from 'three';
+import { PALETTE } from '../ui/palette.js';
 
 export const TAU = Math.PI * 2,
   PI = Math.PI;
-export const ink = '#22203e',
-  cream = '#fff1cf',
+export const { ink, cream } = PALETTE,
   red = '#ff494b',
-  gold = '#ffbb22',
+  gold = PALETTE.yolk,
   mint = '#28d5c1';
 export const sides = [-1, 1];
 export function group(parent, x = 0, y = 0, z = 0, yaw = 0) {

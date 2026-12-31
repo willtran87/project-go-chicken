@@ -197,7 +197,11 @@ export class Race {
   finishAll() {
     this.rank();
     const rest = this.racers.filter((r) => !r.done).sort((a, b) => a.rank - b.rank);
-    for (const r of rest) { const left = ((this.sectors?.at(-1) ?? this.laps * this.track.len) - r.total) / 25; r.time += Math.max(0.3, left); r.estimated = true; r.done = true; this.order.push(r); }
+    const end = this.sectors?.at(-1) ?? this.laps * this.track.len; let last = Math.max(0, ...this.order.map((r) => r.time));
+    for (const r of rest) { // each carries on at its own pace, but never past a bird that is ahead now
+      const pace = r.time > 5 ? Math.max(12, r.total / r.time) : 25;
+      last = r.time = Math.max(last + 0.01, r.time + Math.max(0.3, (end - r.total) / pace)); r.estimated = true; r.done = true; this.order.push(r);
+    }
     return this.order;
   }
 

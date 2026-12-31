@@ -230,7 +230,7 @@ export function makeHoops(view) {
   const k = (view.actorKit ??= kit(true));
   return view.race.hoops.map((h) => {
     const g = group(view.scene, h.x, h.y, h.z, h.yaw);
-    k.ring(g, '+#ffa700', 0, 0, 0, 3.1);
+    k.ring(g, '+' + gold, 0, 0, 0, 3.1);
     k.ring(g, '+#fff8a8', 0, 0, 0, 2.87, 2.87, 0.9);
     for (let j = 0; j < 8; j++) k.rock(g, gold, Math.cos((j * PI) / 4) * 3.15, Math.sin((j * PI) / 4) * 3.15, 0, 0.44);
     // A travelling glint stays on the rim so the opening is always clear.

@@ -174,6 +174,16 @@ const flows = {
     for (const [name, peak, drift] of angles) g.ok(peak < 0.25 && drift < 0.01, `${name} keeps facing forward during victory and holds a steady gaze`);
     await g.done();
   },
+  async labels(n) {
+    const g = new Player(n, await page()); await g.open('?test&skip'); await g.until("game.state === 'title'", 'title'); await g.p.mouse.click(5, 5);
+    const hint = () => g.ev("[...document.querySelectorAll('.hint kbd')].map((k) => k.textContent).join(' ')"), beds = () => g.ev("Object.entries(game.audio.beds).filter(([, b]) => b.v).map(([k]) => k).sort().join(' ')"), tune = () => g.ev('game.audio.now?.name');
+    const frames = (k = 2) => g.ev(`(async () => { for (let i = 0; i < ${k}; i++) await new Promise(requestAnimationFrame); })()`);
+    await g.ev("game.toPlayers('race')"); await frames(); g.ok((await hint()) === 'Esc Enter', 'menus name the keys'); await g.ev("game.input.used = 'pad'"); await frames(); g.ok((await hint()) === 'B A', 'and the buttons on a gamepad'); await g.ev("game.input.used = 'keys'"); await frames(); g.ok((await hint()) === 'Esc Enter', 'and the keys again');
+    await g.ev("race('forest', { skip: 3 })"); g.ok((await beds()) === 'night' && (await tune()) === 'forest', 'crickets and music in the forest');
+    const sig = () => g.ev("game.huds[0].e.sig.textContent"); await g.ev('game.session.view.humans[0].kernels = 9; run(2)'); const a = await sig(); await g.ev("game.input.used = 'pad'; run(2)"); const b = await sig(); g.ok(a.startsWith('R') && b.startsWith('Left bumper') , `the move label follows the gamepad (${a}, ${b})`); await g.ev("game.input.used = 'keys'");
+    await g.ev('(() => { const s = game.session; let k = 0; while (!s.view.humans[0].done && k++ < 48000) s.race.step(1 / 120, []); game.results(); game.actions.pick(); })()'); await g.until("game.state === 'tracks' && !game.busy", 'other course'); g.ok((await beds()) === '' && (await tune()) === 'title', 'the forest goes quiet and the menu music is back');
+    await g.ev("race('museum', { skip: 3 })"); g.ok((await beds()) === 'crowd night', 'the museum has its visitors'); await g.ev('game.pause(); game.actions.quit()'); await g.until("game.state === 'title' && !game.busy", 'leave for the title'); g.ok((await beds()) === '', 'and nothing follows you out'); await g.done();
+  },
   async sound(n) {
     const g = new Player(n, await page()); await g.open(); await g.key('Enter', 600); g.ok(await g.ev('game.audio.running'), 'a key press starts the sound');
     await g.ev('{ const A = game.audio, a = A.ctx.createAnalyser(); a.fftSize = 8192; A.master.connect(a); window.level = async (ms = 700) => { let sum = 0, k = 0, peak = 0; const b = new Float32Array(8192), t = performance.now(); while (performance.now() - t < ms) { a.getFloatTimeDomainData(b); for (const x of b) { sum += x * x; k++; peak = Math.max(peak, Math.abs(x)); } await new Promise((r) => setTimeout(r, 60)); } return [Math.sqrt(sum / k), peak]; } }');

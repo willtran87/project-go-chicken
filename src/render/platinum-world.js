@@ -2,6 +2,7 @@ import * as T from 'three';
 import { group, kit, sides, ink, cream, gold, TAU, PI, paint, softenCloseup } from './tour-kit.js';
 import { airlock, balloon, city, lunarDeck, reefStone } from './landmark-finishes.js';
 import { badge, rivets, star } from './detail-art.js';
+import { PALETTE } from '../ui/palette.js';
 import { mantaRay } from './reef-life.js';
 import { planet as gasGiant } from './set-finishes.js';
 import { release } from './assets.js';
@@ -42,7 +43,7 @@ const sector = TAU / 3,
   glideCentre = (R - glideRadius) * Math.sin(moonTurn / 2) / Math.sin(sector / 2),
   moonCentre = glideCentre * Math.cos(sector / 2) - (R - glideRadius) * Math.cos(moonTurn / 2),
   cyan = '+#47eafa',
-  yellow = '+#ffbf28',
+  yellow = '+' + gold,
   pink = '+#fb4380';
 const v = new T.Vector3(),
   q = new T.Quaternion(),
@@ -433,7 +434,7 @@ export class PlatinumWorld {
         const size = c.measureText(label).width + 72;
         c.fillStyle = ink;
         c.fillRect((w - size) / 2 - 8, 0, size + 16, 128);
-        c.fillStyle = finish ? '#ffbd24' : last ? '#cb273d' : '#096e86';
+        c.fillStyle = finish ? gold : last ? PALETTE.comb : PALETTE.teal;
         c.fillRect((w - size) / 2, 0, size, 128);
         c.fillStyle = finish ? ink : cream;
         c.textAlign = 'center';

@@ -10,9 +10,9 @@ Eight birds, sixteen courses, four cups. A 3D arcade racer for one to four playe
 
 | | |
 |---|---|
-| ![A chicken sliding past a cow on a dirt farm track](docs/screenshots/sunrise-acres.webp) | ![A chicken sliding across a checked tablecloth in a giant kitchen](docs/screenshots/breakfast-rush.webp) |
+| ![Chickens sliding round a dirt corner on the farm](docs/screenshots/sunrise-acres.webp) | ![A chicken sliding across a checked tablecloth in a giant kitchen](docs/screenshots/breakfast-rush.webp) |
 | **Sunrise Acres.** Mind the windmill. | **Breakfast Rush.** You are not on the menu. |
-| ![A chick sliding through a glowing mushroom forest at night](docs/screenshots/foxwood-hollow.webp) | ![A pack of chickens racing round a packed stadium at sunset](docs/screenshots/cluckosseum.webp) |
+| ![A chick running at a boost pad in a glowing mushroom forest at night](docs/screenshots/foxwood-hollow.webp) | ![Chickens on the starting grid of a packed stadium at sunset](docs/screenshots/cluckosseum.webp) |
 | **Foxwood Hollow.** The house has legs. | **The Cluckosseum.** Ten thousand fans, no handrails. |
 
 ## Silver Egg Cup

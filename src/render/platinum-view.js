@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { PALETTE } from '../ui/palette.js';
 import { loadTexture } from './assets.js';
 import { spectators } from './crowd.js';
 import { Character } from './character.js';
@@ -372,7 +373,7 @@ export class PlatinumView {
     if (this.landing) {
       this.landing.visible = FLIGHT - r.total < 145 && !r.done && !r.recovery;
       this.landing.position.set(r.x, -r.track.len + 0.6, 0);
-      this.landing.material.color.set(Math.abs(r.d - nest(this.race.time)) < 3.4 ? '#5dff83' : '#ff5348');
+      this.landing.material.color.set(Math.abs(r.d - nest(this.race.time)) < 3.4 ? PALETTE.go : PALETTE.ember);
     }
   }
   lod(cam, n) {
