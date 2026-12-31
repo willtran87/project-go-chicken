@@ -66,6 +66,11 @@ for (const { id } of CAST) {
     for (let t = 0; t < 12 && M.delta(r.s, end) < 6; t += DT) race.step(DT, [{ steer: r.ai.drive(DT).steer, go: 1, brake: 0, hop: !r.grounded }]); } }
   ok(!again, 'after a fall, every bird in every class can clear the gap it fell into'); ok(!wrong, 'and falling is never progress'); }
 
+{ // turned round, then lifted back on: the wrong way warning goes with it
+  const p = pair('ace', { gap: 60 }); p.me.wrong = 2; p.me.respawn(); ok(p.me.wrong === 0, 'the wrong way warning ends when a bird is put back on the course');
+  p.me.wrong = 2; p.me.place(40, 0); ok(p.me.wrong === 0, 'and when it is placed anew');
+}
+
 // saved controls from before there were moves
 const flat = (C, sets) => sets.flatMap((s) => Object.values(C.sets[s]).flat()), sound = (C) => ['solo', 'p0', 'p1', 'p2', 'p3'].every((s) => { const k = flat(C, [s]); return new Set(k).size === k.length; }) && (() => { const k = flat(C, ['wasd', 'arrows']); return new Set(k).size === k.length; })() && Object.values(C.sets).every((s) => Object.values(s).every((k) => k.length && k.every(Boolean)));
 const old = (change = () => {}) => { const s = JSON.parse(JSON.stringify(new Controls().sets)); for (const k in s) { delete s[k].move; if (k[0] === 'p') s[k].item = ['b3', 'b4']; } change(s); return new Controls(s); };

@@ -12,6 +12,7 @@ import {
   paddleLine,
   EDGE,
   bend,
+  weave,
   altitude,
   nest,
   tide,
@@ -24,9 +25,14 @@ const pull = (x, target, rate, dt) => lerp(x, target, 1 - Math.exp(-rate * dt));
 const items = ['shell', 'pepper', 'crow', 'pepper3', 'golden'];
 // Decide once per approach, independent of frame rate and item RNG. Less
 // experienced rivals take the safe line more often and still race for rings.
+// How hard a bend on the moons throws a bird to the outside, in metres a second.
+const thrown = (r, turn = weave(r.s)) => -clamp(turn.k * 7.5, -0.24, 0.24) * r.v * (r.grounded ? 0.85 : 0.4);
+
 function attempts(r, index, chance) {
   return (r.ai.wobble + r.lap * 0.37 + index * 0.618) % 1 < chance;
 }
+// Bumpers never move, so finishers can treat them like any other obstacle.
+const posts = BUMPERS.map(([d, s]) => ({ d, s, size: 2.4 }));
 function note(r, text) {
   r.emit('skill', { text });
 }
@@ -179,8 +185,9 @@ export class Platinum {
     let d = (next?.d ?? 0) + error * 4 + r.ai.bias * 0.5;
     if (this.id === 'orbit') {
       const local = s % LEG;
-      if (local < 130) d = (local < 77 ? 4 : -4) + error * 3;
-      else d += error * 3;
+      // Hug the inside of the bend, but step round a rock that stands there.
+      if (local < 138) d = this.dodge(r, clamp(weave(s + 9).k * 260, -7, 7) + error * 5, 22 + sk * 18);
+      else d = this.dodge(r, d + error * 3, 22 + sk * 18);
       const launch = attempts(r, Math.floor(s / LEG), 0.18 + sk * 0.87);
       c.hopP = (launch && local > 154 + (1 - sk) * 20 + r.ai.bias * 3 && local < ARC && r.grounded) ||
         (local > (sk > 0.78 && r.sling ? 210 : 244) && r.jet);
@@ -199,7 +206,7 @@ export class Platinum {
         c.hop = r.y + r.vy * 0.3 < (next?.h ?? 0) + error * 3.5;
       }
     }
-    c.steer = clamp((d - r.d - r.dx * 0.14) * 0.48, -1, 1);
+    c.steer = clamp((d - r.d - r.dx * 0.14) * 0.48 - (this.id === 'orbit' ? thrown(r) / 16 : 0), -1, 1);
     return c;
   }
 
@@ -256,10 +263,42 @@ export class Platinum {
   }
 
   // Past the line nothing counts any more, but a tumble still ends and gold
-  // and helmets still wear off while everyone waits for the results.
+  // and helmets still wear off while everyone waits for the results. On the
+  // loops each bird carries on round the course, as it would on the road.
   rest(r, dt) {
     r.save();
     this.wearOff(r, dt);
+    if (this.id === 'fall') return;
+    const place = r.place_ - 1, orbit = this.id === 'orbit';
+    r.v = pull(r.v, r.busy ? 9 : 25, 1.5, dt);
+    r.z += r.v * dt;
+    r.s = r.z % this.race.track.len;
+    // Three lanes, so birds that finish together don't run through each other.
+    const lane = this.dodge(r, [0, -3.4, 3.4][place % 3], 34);
+    r.dx = pull(r.dx, clamp((lane - r.d) * 1.9, -9, 9), 6, dt);
+    r.d += r.dx * dt;
+    r.x = -r.d;
+    r.dir = this.pin ? -Math.atan2(r.dx, Math.max(18, r.v)) : -r.dx * 0.027;
+    r.steer = 0;
+    const flying = orbit && r.s % LEG >= ARC;
+    r.y = pull(r.y, flying ? 0.8 : this.id === 'reef' ? 0.6 * Math.sin(r.time + r.z * 0.05) : 0, 4, dt);
+    r.vy = 0;
+    r.flap = flying;
+    r.grounded = this.pin || (orbit && !flying && r.y < 0.2);
+  }
+
+  /** Shift a lane just far enough to miss whatever stands in the next stretch. */
+  dodge(r, lane, reach) {
+    for (const o of this.pin ? posts : this.obstacles) {
+      const gap = this.delta(o.s, this.id === 'fall' ? r.total : r.s);
+      if (gap < -2 || gap > reach) continue;
+      const at = o.sway ? obstacleD(o, this.race.time + gap / Math.max(12, r.v)) : o.d, room = o.size + 1.5;
+      // Pass on the side the bird is already on. Changing its mind late is how it would crash.
+      let side = Math.sign(r.d - at) || 1;
+      if (Math.abs(at + side * room) > 9.2) side = -side;
+      if ((lane - at) * side < room) lane = at + side * room;
+    }
+    return clamp(lane, -8.5, 8.5);
   }
 
   fly(r, c, dt) {
@@ -402,7 +441,8 @@ export class Platinum {
     // Even a last-second pepper must not turn a safe pull into a crash.
     if (sky && r.chute) r.v = Math.min(r.v, 20 + left);
     r.dx = pull(r.dx, r.steer * lateral * steering, water ? 4.8 : r.kickT > 0 ? 4.6 : 7, dt);
-    const drift = sky ? gust(r.s) : this.pin ? -bend(r.s) * r.v * 0.81 : 0;
+    const turn = this.id === 'orbit' ? weave(r.s) : null;
+    const drift = sky ? gust(r.s) : this.pin ? -bend(r.s) * r.v * 0.81 : turn ? thrown(r, turn) : 0;
     r.d = clamp(r.d + (r.dx - r.kx + drift) * dt, -limit, limit);
     if (this.pin && Math.abs(r.d) >= limit && r.dx * r.d > 0) {
       if (Math.abs(r.dx) > 5) {
@@ -416,7 +456,7 @@ export class Platinum {
     const prev = r.s;
     // The inside of a hairpin is shorter. The bank pulls a fast ball wide
     // unless the driver steers in, making the racing line matter.
-    const radiusFactor = this.pin ? clamp(1 + r.d * r.path.val(r.path.k, r.s), 0.72, 1.35) : 1;
+    const radiusFactor = this.pin ? clamp(1 + r.d * r.path.val(r.path.k, r.s), 0.72, 1.35) : turn ? turn.stretch * clamp(1 - r.d * turn.k, 0.72, 1.35) : 1;
     r.s += (r.v * dt) / radiusFactor;
     const along = offset + r.s;
     r.x = -r.d;
@@ -437,6 +477,7 @@ export class Platinum {
           r.kernels = Math.min(10, r.kernels + 1);
           if (g.high && !r.jet) r.jet = true;
           r.boost(g.high ? 1.85 : water ? 1.45 : 1.15, 0.28 + Math.min(3, r.streak) * 0.085, 'pad');
+          r.emit('ring', { streak: r.streak, high: !!g.high });
           note(r, g.high ? 'High orbit!' : r.streak > 1 ? 'Ring chain ×' + r.streak : 'Gold ring!');
         } else r.streak = 0;
       }

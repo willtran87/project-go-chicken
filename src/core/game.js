@@ -131,7 +131,7 @@ export class Game {
 
   rosterStep(dt) {
     this.rosterT += dt; const Y = this.film.yard, P = Y.world.perch, gap = this.players.length === 1 ? P.gap : 1.95;
-    if (!this.busy && (this.fresh -= dt) < 0) this.players.forEach((p, i) => { const n = this.input.nav(p.dev, dt); if (n.cancel) { this.audio.play('back', { v: 0.7 }); if (p.locked) { p.locked = false; this.card(i); } else if (i === 0) this.leaveRoster(); return; } if (p.locked) return; if (n.x) this.turn(i, n.x); if (n.ok) this.lock(i); });
+    if (!this.busy && (this.fresh -= dt) < 0) this.players.forEach((p, i) => { const n = this.input.nav(p.dev, dt); if (n.cancel) { if (p.locked) { p.locked = false; this.card(i); } else if (i === 0) this.leaveRoster(); else return; this.audio.play('back', { v: 0.7 }); return; } if (p.locked) return; if (n.x) this.turn(i, n.x); if (n.ok) this.lock(i); });
     if (this.state !== 'roster') return;
     const cam = Y.free, one = this.players.length === 1, asp = innerWidth / innerHeight, tx = one ? (3.5 - this.players[0].bird) * gap : 0; this.camX = lerp(this.camX ?? tx, tx, 1 - Math.exp(-dt * 6)); const wide = one ? 6.4 : Math.max(9.5, 16.4 / (0.573 * asp));
     CAST.forEach((c, i) => { const r = Y.race.racers.find((q) => q.spec.id === c.id), p = this.players.find((q) => q.bird === i), x = (3.5 - i) * gap, v = r.view; stand(r, x, P.y, P.z, Math.PI + clamp((cam.position.x - x) * -0.08, -0.5, 0.5), { floor: 0.02 }); v.play(p?.locked ? 'win' : p ? 'ready' : 'idle'); v.lookAt = p ? 0 : clamp(-(this.camX - x) * 0.12, -0.8, 0.8); });
@@ -203,18 +203,30 @@ export class Game {
   }
 
   hudUp() {
-    const s = this.session, n = s.view.cams.length, rects = layout(n, this.settings.split === 'side'); this.show(''); this.huds = s.view.cams.map((c, i) => new Hud(this.hudLayer, s, i, rects[i], this.icons, n, () => this.moveKey(i)));
-    if (n > 2 && (!s.race.platinum || s.race.platinum.pin)) { const h = n === 3 ? el('<div class="shared" style="left:50%;top:50%;width:50%;height:50%"></div>') : el('<div class="hub"></div>'); this.bigMap = mapSvg(s.race); this.huds[0].mapDots(this.bigMap, s.race); h.append(this.bigMap); this.hudLayer.append(h); }
+    const s = this.session, n = s.view.cams.length, rects = layout(n, this.settings.split === 'side'); this.show(''); this.heard = {}; this.huds = s.view.cams.map((c, i) => new Hud(this.hudLayer, s, i, rects[i], this.icons, n, () => this.moveKey(i)));
+    if (n === 4 || (n === 3 && !s.race.platinum)) { const h = n === 3 ? el('<div class="shared" style="left:50%;top:50%;width:50%;height:50%"></div>') : el('<div class="hub"></div>'); this.bigMap = mapSvg(s.race); this.huds[0].mapDots(this.bigMap, s.race); h.append(this.bigMap); this.hudLayer.append(h); }
     s.view.hud = { event: (t, e) => this.huds?.forEach((h) => h.event(t, e)) };
   }
 
   raceEvent(t, e) {
     const A = this.audio, r = e.r, me = r && r.human !== null, dev = me ? this.players[r.human].dev : null;
     if (t === 'count') A.play('count', { v: 0.8 }); else if (t === 'go') A.play('go', { v: 0.9 });
+    const race = this.session.race, fans = AMBIENCE[this.track.id]?.crowd;
+    // not the same thing twice in a row: true if `k` was last heard more than `gap` seconds ago
+    const fresh = (k, gap, who = r) => { const id = k + who.human, was = (this.heard ??= {})[id]; if (was !== undefined && race.time - was < gap) return false; this.heard[id] = race.time; return true; };
+    if (t === 'hit') { const by = e.from?.owner ?? (e.from?.spec ? e.from : null); if (by && by !== r && by.human !== null && !by.done && fresh('laugh', 2.5, by)) A.play('laugh', { v: 0.5, rate: by.spec.voice ?? 1 }); }
     if (!me) return;
     if (r.done && t !== 'finish') return;
+    if (t === 'rank' && race.phase === 'race' && race.time > 3) {
+      if (r.rank > e.was) { if (fresh('passed', 3)) A.play('passed', { v: 0.32 }); }
+      else if (!r.rank && fresh('lead', 9)) { A.play('lead', { v: 0.42 }); if (fans) A.play('cheer', { v: 0.45 }); }
+      else if (fresh('pass', 1.3)) A.play('pass', { v: 0.42 });
+      const near = race.racers.filter((q) => q !== r && !q.done).sort((a, b) => Math.abs(a.total - r.total) - Math.abs(b.total - r.total))[0]; if (near && fresh('flyby', 0.8)) this.session.view.sound('flyby', near, { v: 0.9 });
+    }
+    if (t === 'launch' && this.track.id !== 'fall' && fresh('whee', 9)) A.play('whee', { v: 0.36, rate: (r.spec.voice ?? 1) * 0.95 });
+    if (t === 'hit' && r.rank < 2 && fans && fresh('aww', 10)) A.play('aww', { v: 0.4 });
     if (t === 'hoop') { A.play('item', { v: 0.5 }); }
-    if (t === 'lap') { A.play(e.last ? 'final' : 'lap', { v: 0.8 }); if (e.last) { A.duck(0.25, 1.1); if (this.players.length === 1) A.hurry(1.09); } if (!this.track.sectors) this.best(r.laps.at(-1)); }
+    if (t === 'lap') { A.play(e.last ? 'final' : 'lap', { v: 0.8 }); if (e.last) { A.duck(0.25, 1.1); if (fans) A.play('cheer', { v: 0.35 }); if (this.players.length === 1) A.hurry(1.09); } if (!this.track.sectors && this.best(r.laps.at(-1))) A.play('record', { v: 0.5 }); }
     else if (t === 'lamp') this.input.rumble(dev, 0.55, 0.8, 165);
     else if (t === 'itemready') A.play('item', { v: 0.7 }); else if (t === 'hit') { this.input.rumble(dev, 0.9, 0.6, 320); A.duck(0.5, 0.35); } else if (t === 'boost') this.input.rumble(dev, 0.25, 0.7, 180); else if (t === 'land' && e.impact > 9) this.input.rumble(dev, 0.5, 0.3, 90); else if (t === 'bump' || t === 'wall') this.input.rumble(dev, 0.4, 0.4, 90);
     else if (t === 'finish') {
@@ -222,9 +234,13 @@ export class Game {
         (this.records.hoops ??= {})[this.track.id] = r.hoopCount;
         save('records', this.records);
       }
-      this.best(this.track.sectors ? r.time : r.laps.at(-1)); A.duck(0.12, 3.6); A.play('finish', { v: 0.7 }); if (this.players.length === 1 || !this.jingled) { this.jingled = true; setTimeout(() => A.jingle?.(e.place <= 3 || this.mode === 'trial' ? 'win' : 'lose'), 350); } }
+      const record = this.best(this.track.sectors ? r.time : r.laps.at(-1)); A.duck(0.12, 3.6); A.play('finish', { v: 0.7 }); if (fans && (record || e.place <= 3)) A.play('cheer', { v: 0.6 }); if (this.players.length === 1 || !this.jingled) { this.jingled = true; setTimeout(() => A.jingle?.(e.place <= 3 || this.mode === 'trial' ? 'win' : 'lose'), 350); } }
   }
-  best(t) { const b = (this.records.best ??= {}), id = recordKey(this.track); if (t && (!b[id] || t < b[id])) { b[id] = t; save('records', this.records); } }
+  /** Keep the best time. True when it beats one that was already there. */
+  best(t) { const b = (this.records.best ??= {}), id = recordKey(this.track), was = b[id]; if (!t || (was && t >= was)) return false; b[id] = t; save('records', this.records); return !!was; }
+
+  /** Air rushing past, louder the faster you go. There is none under the sea. */
+  wind(on = true) { const top = on && this.track.id !== 'reef' ? Math.max(0, ...this.session.view.humans.map((r) => (r.done ? 0 : r.v))) : 0; this.audio.bed('wind', Math.round(clamp((top - 22) / 30, 0, 1) * 8) * 0.045); }
 
   raceStep(dt) {
     const s = this.session, I = this.input;
@@ -234,11 +250,12 @@ export class Game {
     const lost = !this.over && I.lost(this.players.map((p) => p.dev)); if (lost) { this.pause(`${lost} has come unplugged. Plug it back in to carry on.`); return; }
     if (c.some((x) => x.pauseP) && !this.over) { this.pause(); return; }
     s.update(dt, c.map((x, i) => (s.race.racers.find((r) => r.human === i)?.done ? undefined : x))); this.ghostStep(dt); this.huds.forEach((h) => h.update(dt)); if (this.bigMap) Hud.moveDots(this.bigMap);
+    this.wind();
     const H = s.view.humans; if (H.every((r) => r.done)) { this.over += dt; if (this.over > 3.4 || (this.over > 1.2 && I.anyP)) this.results(); }
   }
 
   pause(why = '') {
-    this.paused = true; this.audio.muffle(true); this.audio.play('back', { v: 0.6 }); const go = () => { this.paused = false; this.show(''); this.audio.muffle(false); };
+    this.paused = true; this.wind(false); this.audio.muffle(true); this.audio.play('back', { v: 0.6 }); const go = () => { this.paused = false; this.show(''); this.audio.muffle(false); };
     const open = (start = 0) => this.menu(`<div class="layer dim"><div class="sheet paper"><h1>Taking a breather</h1>${why ? `<p class="why">${why}</p>` : ''}<div class="menu">${[['go', 'Back to the race'], ...(this.mode === 'cup' ? [] : [['again', 'Start again']]), ['settings', 'Settings'], ['quit', this.mode === 'cup' ? 'Leave the cup' : 'Leave the race']].map(([k, a]) => `<button class="ticket" data-k="${k}">${a}</button>`).join('')}</div></div></div>`, { go, again: () => { this.audio.muffle(false); this.startRace(this.track); }, settings: () => this.options(() => open(this.mode === 'cup' ? 1 : 2)), quit: () => { this.audio.muffle(false); this.leave(); } }, { cancel: go, start }); open();
   }
 

@@ -57,7 +57,7 @@ export class Racer {
 
   place(s, d) {
     const p = this.track.main.pos(s, d);
-    this.path = this.track.main; this.s = this.track.main.wrap(s); this.d = d;
+    this.path = this.track.main; this.s = this.track.main.wrap(s); this.d = d; this.wrong = 0;
     this.x = p.x; this.z = p.z; this.y = this.track.ground(this.path, this.s, d, this.g).y; this.dir = p.yaw; this.lastSafe = this.s;
     this.save();
   }
@@ -98,7 +98,7 @@ export class Racer {
 
   /** Knock the chicken over. Returns false if something protected them. */
   hit(kind, from, power = 1) {
-    if (this.done || this.busy || this.golden > 0 || this.safe > 0 || this.tiny || this.mighty) return false;
+    if (this.done || this.busy || this.recovery > 0 || this.golden > 0 || this.safe > 0 || this.tiny || this.mighty) return false;
     if (this.bouncy) { this.spring(); return false; }
     if (this.shell > 0) { this.shell = 0; this.safe = 0.9; this.emit('shellbreak'); return false; }
     this.endDrift(false);
@@ -133,7 +133,7 @@ export class Racer {
   respawn() {
     if (this.state === 'respawn') return;
     this.endDrift(false);
-    this.lowGravity = false; this.state = 'respawn'; this.stateT = 0; this.stateLen = 1.7; this.v = 0; this.vy = 0; this.kx = this.kz = 0; this.boostT = 0; this.flap = false; this.trick = 0; this.moveT = 0; this.hatchBoost = false;
+    this.lowGravity = false; this.wrong = 0; this.state = 'respawn'; this.stateT = 0; this.stateLen = 1.7; this.v = 0; this.vy = 0; this.kx = this.kz = 0; this.boostT = 0; this.flap = false; this.trick = 0; this.moveT = 0; this.hatchBoost = false;
     this.kernels = Math.max(0, this.kernels - 2);
     const M = this.track.main; let s = this.lastSafe;
     for (let k = 0; k < RUNUP; k++) if (M.metaAt(s + k).gap) { s += k - RUNUP; break; }

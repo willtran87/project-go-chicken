@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import { Race } from '../src/race/race.js';
 import { Track, clamp } from '../src/race/path.js';
 import { CAST } from '../src/race/racer.js';
+import { canMove } from '../src/race/moves.js';
 import {
-  courses, ARC, LEG, nest, KICKERS, BUMPERS, paddleLine, altitude, mountainAngle, CHUTE, DROP, FLIGHT, tide, tideOffset,
+  courses, weave, ARC, LEG, nest, KICKERS, BUMPERS, paddleLine, altitude, mountainAngle, CHUTE, DROP, FLIGHT, tide, tideOffset,
 } from '../src/tracks/platinum.js';
 import { frameAt, orbitEye } from '../src/render/platinum-world.js';
 import { mantaRay } from '../src/render/reef-life.js';
@@ -105,7 +106,10 @@ for (let leg = 0; leg < 3; leg++) {
   for (let s = 0; s <= ARC - 40; s += 10) {
     frameAt('orbit', leg * LEG + s, 0, 0, camera, rotation);
     camera.add(new Vector3(0, orbitEye.height, -orbitEye.back).applyQuaternion(rotation));
-    frameAt('orbit', leg * LEG + s + 40, 0, 0, target, rotation);
+    // Metres of road, which is longer than the course wherever it bends.
+    let ahead = leg * LEG + s;
+    for (let road = 0; road < 40; road += 0.5) ahead += 0.5 / weave(ahead).stretch;
+    frameAt('orbit', ahead, 0, 0, target, rotation);
     const up = new Vector3(0, 1, 0).applyQuaternion(rotation);
     assert.ok(camera.sub(target).dot(up) > 0, 'moon runway sightline');
   }
@@ -388,9 +392,53 @@ for (const id of ['orbit', 'reef', 'multibawk']) for (const [bird, act] of [['ac
   race.step(dt, [{ go: 1, steer: 0, ...act }, { go: 1, steer: 0 }]);
   assert.ok(q.busy, `${bird} reaches a lapped bird on ${id}`);
 }
+// Being fished out of the sea is no time to spend an item or a move, or to be hit.
+{
+  const { race, r } = start('fall');
+  Object.assign(r, { recovery: 1, item: 'pepper', itemN: 1, kernels: 10 });
+  race.useItem(r);
+  assert.ok(r.item === 'pepper' && !canMove(race, r) && !r.hit('crow', null, 0.6), 'nothing is wasted while recovering');
+  r.recovery = 0;
+  assert.ok(canMove(race, r), 'and moves come back afterwards');
+}
+// One Small Flap has real bends both ways, and never one too tight for its road.
+{
+  const turns = new Set();
+  let tight = 0;
+  for (let s = 0; s < 3 * LEG; s++) {
+    const { k } = weave(s);
+    tight = Math.max(tight, Math.abs(k));
+    if (Math.abs(k) > 0.02 && s % LEG < ARC) turns.add(Math.floor(s / LEG) + ':' + Math.sign(k));
+  }
+  assert.ok(turns.size === 6, 'every moon bends both ways');
+  assert.ok(tight * 11.5 < 0.75, 'and the inside kerb never folds over itself');
+}
+// Computer birds go round the rocks on those bends rather than through them.
+{
+  const track = new Track(courses.find((c) => c.id === 'orbit'));
+  for (const cls of ['chick', 'rooster']) {
+    const race = new Race(track, { entries: CAST.map(({ id }) => ({ id })), seed: 11, cls });
+    let rocks = 0;
+    race.on((type, e) => { if (type === 'hit' && e.kind === 'swat') rocks++; });
+    for (let i = 0; i < 120 * 240 && race.order.length < CAST.length; i++) race.step(dt, []);
+    assert.ok(race.order.length === CAST.length && rocks < 10, `${rocks} rocks hit by eight birds in ${cls}`);
+  }
+}
+// On a lap that joins up, finishers carry on round it, off the clock.
+for (const id of ['orbit', 'reef', 'multibawk']) {
+  const { race, r, play } = start(id);
+  play(120 * 3, { go: 1, steer: 0 });
+  Object.assign(r, { done: true, golden: 3, shell: 5, state: 'tumble', stateT: 0, stateLen: 1 });
+  const { total, time, lap } = r, laps = r.laps.length, travelled = () => race.platinum.delta(r.s, from);
+  const from = r.s;
+  play(120 * 6);
+  assert.ok(!r.golden && !r.shell && r.state === 'run', 'finishers recover on ' + id);
+  assert.ok(travelled() > 60, `and keep going on ${id}: ${travelled().toFixed(0)} m`);
+  assert.ok(r.time === time && r.laps.length === laps && r.lap === lap && r.total === total, 'without adding to their race on ' + id);
+}
 // Nobody waits for the results mid-tumble or wearing gold that has run out.
 {
-  const { race, r, play } = start('orbit');
+  const { race, r, play } = start('fall');
   Object.assign(r, { done: true, golden: 3, shell: 5, state: 'tumble', stateT: 0, stateLen: 1 });
   const { total, time } = r;
   play(120 * 6);

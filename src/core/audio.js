@@ -26,7 +26,7 @@ export class Sound {
     this.index = await retry(() => fetch(url('audio/index.json')).then((r) => r.json())); await this.get('sfx');
   }
 
-  volume() { if (!this.ctx) return; this.mus.gain.value = (this.settings.music / 10) ** 1.5 * 0.62; this.fx.gain.value = (this.settings.sfx / 10) ** 1.5 * 0.95; }
+  volume() { if (!this.ctx) return; this.mus.gain.value = (this.settings.music / 10) ** 1.5 * 1.25; this.fx.gain.value = (this.settings.sfx / 10) ** 1.5 * 0.95; }
   unlock() { if (this.ctx?.state === 'suspended') this.ctx.resume(); }
   get running() { return this.ctx?.state === 'running'; }
 

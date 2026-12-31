@@ -21,6 +21,15 @@ import {
   bend,
   incline,
   mountainAngle,
+  ridge,
+  ridgeSlope,
+  sector,
+  moonTurn,
+  moonRadius,
+  moonCentre,
+  moonFrame,
+  weave,
+  PIER,
   altitude,
   FLIGHT,
   PEAK,
@@ -34,14 +43,7 @@ import {
   obstacleH,
 } from '../tracks/platinum.js';
 
-// Each third of the circuit turns 45 degrees on the ground and 75 in
-// flight. Solve for the two circle centres so their tangents meet exactly.
-const sector = TAU / 3,
-  moonTurn = PI / 4,
-  R = ARC / moonTurn,
-  glideRadius = GAP / (sector - moonTurn),
-  glideCentre = (R - glideRadius) * Math.sin(moonTurn / 2) / Math.sin(sector / 2),
-  moonCentre = glideCentre * Math.cos(sector / 2) - (R - glideRadius) * Math.cos(moonTurn / 2),
+const R = moonRadius,
   cyan = '+#47eafa',
   yellow = '+' + gold,
   pink = '+#fb4380';
@@ -49,27 +51,22 @@ const v = new T.Vector3(),
   q = new T.Quaternion(),
   axis = new T.Vector3(0, 0, 1);
 const haze = { orbit: '#26164d', fall: '#84e2ff', reef: '#127ead', multibawk: '#170c39' };
-export const orbitEye = { height: 5.7, back: 9.6 };
+export const orbitEye = { height: 6.7, back: 9.6 }; // high enough to see over the horizon and round the next bend
 
 // Keep both the runner and the airborne rings in the same course frame.
 export function frameAt(id, s, d, h, p, rot) {
   rot.identity();
   if (id === 'orbit') {
-    s = (s % (3 * LEG) + 3 * LEG) % (3 * LEG);
-    const k = Math.floor(s / LEG), u = s - k * LEG, flying = u > ARC;
-    const radius = flying ? glideRadius : R;
-    const centre = flying ? glideCentre : moonCentre;
-    const mid = k * sector + (flying ? sector / 2 : 0);
-    const a = mid + (flying ? u - ARC - GAP / 2 : u - ARC / 2) / radius;
-    rot.setFromAxisAngle(v.set(1, 0, 0), a);
-    const bank = flying ? (k === 1 ? -0.36 : 0.36) * Math.sin(PI * (u - ARC) / GAP) ** 2 : 0;
-    rot.multiply(q.setFromAxisAngle(axis, bank));
-    p.set(0, centre * Math.cos(mid) + radius * Math.cos(a), centre * Math.sin(mid) + radius * Math.sin(a));
+    // Swing sideways over the curve of the moon, then turn to face along the bend.
+    const { flying, angle, up, along } = moonFrame(s), { x, slope, k } = weave(s), lean = x / R;
+    rot.setFromAxisAngle(v.set(1, 0, 0), angle);
+    p.set(-R * Math.sin(lean), up, along).add(v.set(0, R * (Math.cos(lean) - 1), 0).applyQuaternion(rot));
+    rot.multiply(q.setFromAxisAngle(axis, lean)).multiply(q.setFromAxisAngle(v.set(0, 1, 0), -Math.atan(slope)));
+    if (flying) rot.multiply(q.setFromAxisAngle(axis, 0.72 * Math.tanh(k * 24)));
     p.add(v.set(-d, h, 0).applyQuaternion(rot));
   } else if (id === 'fall') {
     const a = mountainAngle(s);
-    const radius = PEAK + 7 * (Math.cos(3 * a) - 1) + 4 * (1 - Math.cos(5 * a));
-    const dr = -21 * Math.sin(3 * a) + 20 * Math.sin(5 * a);
+    const radius = ridge(a), dr = ridgeSlope(a);
     const roll = -(0.16 + 0.08 * Math.cos(3 * a)) * smooth(diveStart + 80, diveStart, s);
     rot.setFromEuler(new T.Euler(incline(s), a - Math.atan2(dr, radius), roll, 'YXZ'));
     p.set(PEAK - radius * Math.cos(a), altitude(s) - DROP, radius * Math.sin(a));
@@ -226,6 +223,23 @@ export class PlatinumWorld {
       profile.push(new T.Vector2((R - 0.42) * Math.sin(a), (R - 0.42) * Math.cos(a)));
     }
     const crust = new T.LatheGeometry(profile, 96), observatory = airlock();
+    // The road is one strip, so it stays in one piece round the bends.
+    const strip = (from, to, half, looks, pick) => {
+      const points = [], uvs = [], geometry = new T.BufferGeometry(), at = new T.Vector3(), turn = new T.Quaternion();
+      for (let s = from, n = 0; s < to; s += 2, n += 6) {
+        const corner = (ds, k) => { frameAt(this.id, s + ds, k * half, 0, at, turn); points.push(at.x, at.y, at.z); uvs.push((k + 1) / 2, ds / 2); };
+        for (const [ds, k] of [[0, -1], [0, 1], [2, -1], [2, -1], [0, 1], [2, 1]]) corner(ds, k);
+        geometry.addGroup(n, 6, pick(s - from));
+      }
+      geometry.setAttribute('position', new T.Float32BufferAttribute(points, 3));
+      geometry.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2));
+      geometry.computeVertexNormals();
+      const road = new T.Mesh(geometry, looks);
+      road.receiveShadow = true;
+      this.scene.add(road);
+    };
+    const flat = (color) => new T.MeshStandardMaterial({ color, roughness: 0.75 });
+    const stripe = flat('#545687'), hot = [flat('#f88c30'), flat('#ffcb45')];
     const palette = [
       ['#766c9d', '#413c69', cyan],
       ['#e8966e', '#9f5254', yellow],
@@ -239,10 +253,18 @@ export class PlatinumWorld {
       sphere.position.copy(moon.position);
       sphere.quaternion.copy(moon.quaternion);
       this.scene.add(sphere);
+      // Where the road runs, seen from this moon's own centre.
+      const back = moon.quaternion.clone().invert();
+      const way = Array.from({ length: 46 }, (_, j) => {
+        const p = new T.Vector3();
+        frameAt(this.id, i * LEG + j * 4, 0, 0, p, new T.Quaternion());
+        return p.sub(moon.position).applyQuaternion(back);
+      });
       for (let j = 0; j < 135; j++) {
         const radius = 86 * Math.sqrt(r()), a = r() * TAU, x = radius * Math.sin(a);
-        if (Math.abs(x) < 19) continue;
-        const d = group(moon, x, Math.sqrt(R * R - radius * radius), radius * Math.cos(a));
+        const spot = new T.Vector3(x, Math.sqrt(R * R - radius * radius), radius * Math.cos(a));
+        if (way.some((p) => p.distanceTo(spot) < 19)) continue;
+        const d = group(moon, spot.x, spot.y, spot.z);
         d.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), d.position.clone().normalize());
         const sz = r() * 4.5 + 1;
         K.tube(d, crater, 0, -0.34, 0, sz, 0.35);
@@ -253,7 +275,7 @@ export class PlatinumWorld {
       for (let n = 0; n < 8; n++)
         for (const k of sides) {
           const s = i * LEG + 12 + n * 21;
-          const dist = 17 + r() * 5;
+          const dist = 19 + r() * 5;
           const seat = place(g, this.id, s, k * dist, Math.sqrt((R - 0.6) ** 2 - dist ** 2) - R);
           seat.rotateZ(k * Math.asin(dist / R));
           if (i === 0) {
@@ -339,19 +361,30 @@ export class PlatinumWorld {
           K.box(gate, j % 4 ? beacon : cream, 18 * Math.sin(angle), 18 * Math.cos(angle), -0.48, 2.34, 0.58, 0.3, 0, 0, -angle);
         }
       }
+      strip(i * LEG, i * LEG + ARC, 11.5, [deck, stripe, ...hot], (s) => (s >= 144 ? (s % 4 ? 2 : 3) : s % 8 ? 0 : 1));
       for (let s = 0; s < ARC; s += 2) {
-        const a = place(g, this.id, i * LEG + s + 1);
-        K.box(a, s >= 144 ? (s % 4 ? '#f88c30' : '#ffcb45') : s % 8 ? deck : '#545687', 0, -0.19, 0, 23, 0.38, 2.02);
+        const a = place(g, this.id, i * LEG + s + 1), bend = weave(i * LEG + s + 1);
+        // Round a bend the outside edge is longer than the inside one.
+        const span = (x) => bend.stretch * (1 + bend.k * x);
         if (s < 144) {
+          // Arrows on the outside of every bend, pointing the way it goes.
+          if (s % 10 === 0 && Math.abs(bend.k) > 0.017) {
+            const way = Math.sign(bend.k), board = group(a, way * 13.2, 2.05, 0, way * 0.3);
+            K.box(board, ink, 0, 0, 0, 3.5, 2.1, 0.3);
+            for (const j of sides) {
+              K.tube(a, ink, way * (13.2 + j * 1.2), 0.5, 0.1, 0.13, 2);
+              for (const x of [-0.72, 0.72]) K.box(board, i === 1 ? yellow : beacon, x, j * 0.34, -0.2, 1.16, 0.4, 0.1, 0, 0, j * way * 0.66);
+            }
+          }
           for (const k of sides) {
-            K.box(a, i === 1 ? '+#ff5c29' : beacon, k * 8.6, 0.045, 0, 0.16, 0.05, 2.07);
+            K.box(a, i === 1 ? '+#ff5c29' : beacon, k * 8.6, 0.045, 0, 0.16, 0.05, 2.07 * span(k * 8.6));
             if (!(s % 10)) K.box(a, cream, k * 7.8, 0.05, 0, 1.4, 0.07, 0.33);
             if (!(s % 18)) K.box(a, '#ddd9fa', k * 1.2, 0.06, 0, 2.72, 0.08, 0.38, 0, k * 0.54);
           }
         }
         for (const k of sides) {
-          K.box(a, ink, k * 11, 0, 0, 0.85, 0.53, 2.04);
-          if (!(s % 4)) K.box(a, beacon, k * 11, 0.32, 0, 0.55, 0.18, 1.84);
+          K.box(a, ink, k * 11, -0.32, 0, 0.85, 1.17, 2.06 * span(k * 11));
+          if (!(s % 4)) K.box(a, beacon, k * 11, 0.32, 0, 0.55, 0.18, 1.84 * span(k * 11));
           if (s >= 144 && !(s % 8)) K.box(a, '+#fff7db', k * 2, 0.054, 0, 4.95, 0.06, 1.1, 0, k * 0.59);
         }
       }
@@ -639,6 +672,45 @@ export class PlatinumWorld {
       for (let j = 0; j < 6; j++) K.ball(cloud, i % 4 ? '#ffffff' : '#d4e8ff',
         (r() - 0.5) * size * 1.5, (r() - 0.5) * size * 0.5, (r() - 0.5) * size, size, 0.59 * size, size);
     }
+    // The launch pier juts out from the summit on a long gantry, and slopes
+    // with the flight line so every bird starts with its feet on the planks.
+    const pier = place(g, this.id, PIER - 11);
+    const timber = ['#e3ab62', '#cc8d47'], beam = '#8a4b2c';
+    for (let i = 0; i < 23; i++) K.box(pier, timber[i % 2], 0, -0.24, i - 11.5, 27, 0.44, 0.96);
+    for (let i = -9; i <= 9; i++) K.box(pier, i % 2 ? cream : PALETTE.comb, i * 1.42, 0.02, 10.35, 1.42, 0.1, 1.3);
+    for (let i = 0; i < 24; i++) for (let j = 0; j < 2; j++) K.box(pier, (i + j) % 2 ? cream : ink, (i - 11.5) * 1.08, 0.01, 7.1 + j * 1.08, 1.08, 0.07, 1.08);
+    for (const z of [-11, -4, 3, 10]) K.box(pier, beam, 0, -0.85, z, 27.4, 0.8, 0.8);
+    for (const k of sides) {
+      K.box(pier, beam, k * 13.6, -0.35, -0.5, 0.7, 1.1, 23.4);
+      for (let z = -11; z <= 5; z += 4) {
+        // Leave a way on from the gantry.
+        if (k > 0 && z === -7) continue;
+        K.tube(pier, beam, k * 13.6, 1.1, z, 0.2, 2);
+        K.ball(pier, gold, k * 13.6, 2.2, z, 0.32);
+        if (z < 5 && !(k > 0 && z === -11)) K.pole(pier, cream, [k * 13.6, 1.8, z], [k * 13.6, 1.8, z + 4], 0.07);
+      }
+      // Masts and a line of flags over the edge.
+      K.tube(pier, beam, k * 13.6, 4.9, 9.4, 0.3, 10.6);
+      K.ball(pier, gold, k * 13.6, 10.5, 9.4, 0.55);
+      K.pole(pier, beam, [k * 9, -0.9, 9], [k * 9 + 34, -27, -3], 0.42);
+      K.pole(pier, beam, [k * 9, -0.9, -9], [k * 9 + 34, -27, -7], 0.42);
+      K.box(pier, beam, 48, 0.75, -7 + k * 2.9, 69, 0.24, 0.24);
+      for (let x = 15; x < 82; x += 5.5) K.tube(pier, beam, x, 0.1, -7 + k * 2.9, 0.16, 1.8);
+    }
+    const sag = (u) => 10 - 6.4 * u * (1 - u);
+    for (let i = 0; i < 18; i++) {
+      const u = (i + 0.5) / 18, x = (u - 0.5) * 27.2;
+      K.cone(pier, [PALETTE.comb, PALETTE.yolk, PALETTE.teal, cream][i % 4], x, sag(u) - 0.62, 9.4, 0.52, 1.1, 0.08, PI);
+      K.pole(pier, cream, [x - 0.76, sag(i / 18), 9.4], [x + 0.76, sag((i + 1) / 18), 9.4], 0.05);
+    }
+    for (let x = 14; x < 84; x += 1.5) K.box(pier, timber[Math.round(x / 1.5) % 2], x, -0.3, -7, 1.42, 0.3, 5.8);
+    for (let x = 14; x < 74; x += 12) {
+      K.pole(pier, beam, [x, -0.6, -7], [x + 12, -5.5, -7], 0.26);
+      K.pole(pier, beam, [x, -5.5, -7], [x + 12, -0.6, -7], 0.26);
+    }
+    K.box(pier, beam, 45, -5.6, -7, 64, 0.5, 0.7);
+    K.rock(pier, '#96afc9', 84, -9, -7, 30, 24, 34);
+    K.ball(pier, '#ecf9ff', 86, 2, -7, 16, 5, 17);
     // The two fly-through banners hang between pairs of festival balloons.
     this.flybys = [DROP, 2 * DROP].map((s, i) => {
       const gate = place(g, this.id, s);
@@ -1149,7 +1221,8 @@ export class PlatinumWorld {
   dispose() {
     const materials = new Set();
     this.scene.traverse((o) => {
-      if (o.material && !o.material.userData.keep) materials.add(o.material);
+      // the moon road has a list of materials, everything else has one
+      for (const m of [o.material ?? []].flat()) if (!m.userData.keep) materials.add(m);
     });
     release(this.scene);
     materials.forEach((m) => m.dispose());

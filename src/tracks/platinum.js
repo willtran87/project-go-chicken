@@ -67,6 +67,82 @@ export function mountainAngle(s) {
   const t = clamp((s - 2 * DROP) / (diveStart - 2 * DROP), 0, 1);
   return 2 * Math.PI * (forward(s) - correction * (1 - t * t * (3 - 2 * t))) / circumference;
 }
+// The summit is lobed, so the flight line swings in and out as it goes round.
+export const ridge = (a) => PEAK + 7 * (Math.cos(3 * a) - 1) + 4 * (1 - Math.cos(5 * a));
+export const ridgeSlope = (a) => -21 * Math.sin(3 * a) + 20 * Math.sin(5 * a);
+// Each third of the moon circuit turns 45 degrees on the ground and 75 in
+// flight. Solve for the two circle centres so their tangents meet exactly.
+export const sector = (2 * Math.PI) / 3,
+  moonTurn = Math.PI / 4,
+  moonRadius = ARC / moonTurn,
+  glideRadius = GAP / (sector - moonTurn),
+  glideCentre = ((moonRadius - glideRadius) * Math.sin(moonTurn / 2)) / Math.sin(sector / 2),
+  moonCentre = glideCentre * Math.cos(sector / 2) - (moonRadius - glideRadius) * Math.cos(moonTurn / 2);
+export function moonFrame(s) {
+  s = ((s % (3 * LEG)) + 3 * LEG) % (3 * LEG);
+  const k = Math.floor(s / LEG),
+    u = s - k * LEG,
+    flying = u > ARC,
+    radius = flying ? glideRadius : moonRadius,
+    centre = flying ? glideCentre : moonCentre,
+    mid = k * sector + (flying ? sector / 2 : 0),
+    angle = mid + (flying ? u - ARC - GAP / 2 : u - ARC / 2) / radius;
+  return { k, u, flying, angle, up: centre * Math.cos(mid) + radius * Math.cos(angle), along: centre * Math.sin(mid) + radius * Math.sin(angle) };
+}
+// One Small Flap swings from side to side as it goes round: a long sweep on
+// the first moon, a chicane on the second, a sweep the other way on the third,
+// and one banked curve through every flight. Each entry is [middle, reach,
+// swing to the right, and whether it swings back past the middle]. All of them
+// begin and end dead straight, so pads, landings and the start line are too.
+const bends = [
+  [74, 66, 24], [250, 68, -30],
+  [LEG + 76, 68, 11, true], [LEG + 250, 68, 30],
+  [2 * LEG + 74, 66, -24], [2 * LEG + 250, 68, 30],
+];
+/** How far right the road has swung, how steeply, its curvature (right is
+ * positive), and how much road there is in each metre of the course. */
+export function weave(s) {
+  const length = 3 * LEG;
+  s = ((s % length) + length) % length;
+  let x = 0, slope = 0, rate = 0;
+  for (const [middle, reach, swing, twice] of bends) {
+    const t = (s - middle) / reach, u = 1 - t * t;
+    if (u <= 0) continue;
+    if (twice) {
+      const a = swing / 0.238;
+      x += a * t * u ** 3;
+      slope += (a * u * u * (1 - 7 * t * t)) / reach;
+      rate += (a * u * t * (42 * t * t - 18)) / reach ** 2;
+    } else {
+      x += swing * u ** 3;
+      slope += (-6 * swing * t * u * u) / reach;
+      rate += (-6 * swing * u * (1 - 5 * t * t)) / reach ** 2;
+    }
+  }
+  const stretch = Math.hypot(1, slope);
+  return { x, slope, k: rate / stretch ** 3, stretch };
+}
+/** Where a bird is on the little course map. The moons are seen from the
+ * side, because that loop stands upright; every other course from above. */
+export function planAt(id, s, d = 0) {
+  if (id === 'orbit') {
+    // Swings to the right lean in toward the middle of the map.
+    const { angle, up, along } = moonFrame(s), { x, slope } = weave(s);
+    const ahead = Math.atan2(-Math.cos(angle), -Math.sin(angle)), yaw = ahead - Math.atan(slope);
+    return { x: -along - x * Math.cos(ahead) - d * Math.cos(yaw), z: up + x * Math.sin(ahead) + d * Math.sin(yaw), yaw };
+  }
+  if (id === 'fall') {
+    const a = mountainAngle(s), r = ridge(a), yaw = a - Math.atan2(ridgeSlope(a), r);
+    return { x: PEAK - r * Math.cos(a) - d * Math.cos(yaw), z: r * Math.sin(a) + d * Math.sin(yaw), yaw };
+  }
+  if (id === 'reef') {
+    const a = (2 * Math.PI * s) / REEF, r = REEF / (2 * Math.PI);
+    return { x: r - (r + d) * Math.cos(a), z: (r + d) * Math.sin(a), yaw: a };
+  }
+  return circuit.pos(s, d);
+}
+// Everyone sets off from a pier on the summit. Its edge is this far past the line.
+export const PIER = 5;
 export const nest = (time) => 7 * Math.sin(time * 0.74);
 // Three complete gust cycles keep one side from getting a free ride each lap.
 export const gust = (s) => (s < 305 || s > 1000 ? 0 : Math.sin(((s - 305) * 6 * Math.PI) / 695) * 4.4);
@@ -81,9 +157,9 @@ export const courses = [
     'One Small Flap',
     'Moon hopping',
     'Cross all three moons on every lap',
-    'Hop on the striped launch pad. Tap again in space to fire your jets. Fly through the high pink ring to recharge your jets!',
+    'Cut inside the bends and hop the rocks. Hop on the striped pad, then tap again in space to fire your jets. The high pink ring recharges them!',
     LEG * 3,
-    'forest',
+    'neon',
     3,
   ],
   [
@@ -113,7 +189,7 @@ export const courses = [
     'Race three laps through the neon hills',
     'Run inside your ball. Bounce off bumpers and let the paddles fling you forward. Tap Hop on the stripes for a power launch!',
     CIRCUIT,
-    'stadium',
+    'neon',
     4,
   ],
 ].map(([id, name, format, tag, tip, length, music, difficulty]) => ({
@@ -125,7 +201,7 @@ export const courses = [
   music,
   difficulty,
   platinum: true,
-  recordId: ({ orbit: 'orbit.loop', fall: 'fall.mountain', reef: 'reef.loop' }[id] ?? id) + '.' + laps + 'laps',
+  recordId: ({ orbit: 'orbit.bends', fall: 'fall.mountain', reef: 'reef.loop' }[id] ?? id) + '.' + laps + 'laps',
   laps,
   circuit: id === 'multibawk',
   main: id === 'multibawk' ? road : [
@@ -148,10 +224,12 @@ export function layoutFor(id) {
   if (id === 'orbit')
     for (let i = 0; i < 3; i++) {
       const a = i * LEG,
-        sign = i === 1 ? -1 : 1;
+        sign = i === 1 ? -1 : 1,
+        inside = i === 2 ? 1 : -1;
       row(a + 24, sign * 4);
-      hazard('rock', a + 76, -3, 1.1, 1.85, 3);
-      hazard('rock', a + 117, 4, 1, 2);
+      // Both rocks guard the quick line through a bend. Go wide, or hop them.
+      hazard('rock', a + 76, 3 * inside, 1.1, 1.85, 3);
+      hazard('rock', a + 117, -4 * inside, 1, 2);
       gates.push({ s: a + 239, d: -sign * 5, h: 1.5, size: 3.9, high: false });
       gates.push({ s: a + 239, d: sign * 4, h: 10, size: 4.5, high: true });
       gate(a + 303, sign * 3, 1.5, 4.2);

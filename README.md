@@ -41,8 +41,8 @@ Each race takes three full laps. The moons, reef and pinball speedway loop throu
 
 | | |
 |---|---|
-| ![Two chickens in spacesuits soaring past a ringed planet](public/shots/orbit.webp) | ![Chickens in wingsuits banking past a mountain waterfall](public/shots/fall.webp) |
-| **One Small Flap.** Hop on the stripes for the upper route. Tap Hop again in space, then fly through the pink ring to recharge the jets for a second burst. Miss the launch and you can take the lower gold ring. | **Free-Range Fall.** Bank around the mountain. Hold Hop to spread the suit and gain height, then release to dive for speed. On lap three, tap Hop between 115 m and 18 m and steer the chute into the moving nest. Opening early gives you more time to line up. |
+| ![Chickens in spacesuits running into a bend on a moon, under a ringed planet](public/shots/orbit.webp) | ![Chickens in wingsuits banking past a mountain waterfall](public/shots/fall.webp) |
+| **One Small Flap.** Three moons, each with a bend both ways. Cut inside, mind the rocks, then hop on the stripes for the upper route. Tap Hop again in space, then fly through the pink ring to recharge the jets for a second burst. Miss the launch and you can take the lower gold ring. | **Free-Range Fall.** Bank around the mountain. Hold Hop to spread the suit and gain height, then release to dive for speed. On lap three, tap Hop between 115 m and 18 m and steer the chute into the moving nest. Opening early gives you more time to line up. |
 | ![A chicken diving with a mask and air tanks](public/shots/reef.webp) | ![Pinball racers on the neon speedway](public/shots/multibawk.webp) |
 | **Clucklantis.** Follow the turquoise current for speed. Hold Hop to dive and release it to float up. The fish turn first. Change depth as the tide reverses for a speed burst and steer through the rings for item eggs in races. | **Multibawk!** Run inside a clear ball for three laps of a banked circuit. Cut inside the hairpin or aim for one of sixteen bumpers to ricochet across the track. Five pairs of paddles fling you forward on contact. Tap Hop on the stripes to charge the next pair, then steer to aim your launch. First to the yolk wins. |
 
@@ -56,7 +56,7 @@ On Platinum courses the item eggs give peppers, shells, crows or golden eggs. Ri
 
 On the Silver Egg and Golden Feather courses, try to pass through three different gold hoops in one race. The third gives you a longer boost. Finish the race to save your best hoop count and earn a gold badge for a perfect run. Each split-screen player has their own hoops.
 
-The map shows shortcuts in turquoise, uncollected hoops in gold and the finish in checks. Blue gates mark the sector splits on Absolute Zero. In three or four-player races the shared map keeps each hoop visible until everyone has collected it. The stars in Cluckworld reset each lap. The envelope on the Eggspress stays lit until you make the delivery.
+Every course has a map, and on the Platinum courses a broken line marks where you fly. It shows shortcuts in turquoise, uncollected hoops in gold and the finish in checks. Blue gates mark the sector splits on Absolute Zero. In three or four-player races the shared map keeps each hoop visible until everyone has collected it. The stars in Cluckworld reset each lap. The envelope on the Eggspress stays lit until you make the delivery.
 
 When the last human player finishes, any rivals still running are placed by progress. A time marked ≈ is an estimate for one of those rivals. Finished birds can keep running without taking pickups or bumping anyone still racing.
 
