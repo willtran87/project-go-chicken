@@ -7,6 +7,7 @@ import { alignToRoad, forkChef, hurdle, movingProp, pumpkin, rollingEgg, tractor
 import { walkingCow } from '../render/cow.js';
 import { flameMaterial } from '../render/materials.js';
 import { Particles } from '../render/particles.js';
+import { boostSize, ChaseCam, landSize } from './chase-cam.js';
 import { DRAFT } from './feel.js';
 import { moveSize } from './moves.js';
 import { clamp, lerp, smooth, wrapPi } from './path.js';
@@ -15,34 +16,6 @@ const STREAKS = 22, PALE = ['snow', 'wash'], streak = new THREE.Object3D(); // t
 const TAU = Math.PI * 2, rand = (a, b) => a + Math.random() * (b - a), pick = (a) => a[Math.floor(Math.random() * a.length)];
 const TIER = [[1, 1, 1], [0.35, 1.5, 2.4], [2.6, 1.3, 0.2], [2.6, 0.35, 2.2]];
 export const FEATHERS = { ace: [1, 0.98, 0.94], marigold: [0.95, 0.55, 0.16], scorch: [0.12, 0.62, 0.3], pip: [1, 0.84, 0.3], disco: [0.5, 0.3, 0.9], bertha: [0.4, 0.45, 0.55], cotton: [0.95, 0.9, 1], squeaks: [1, 0.82, 0.12] };
-
-/** Follows one racer. */
-export class ChaseCam {
-  constructor() { this.cam = new THREE.PerspectiveCamera(60, 1, 0.12, 1500); this.yaw = 0; this.y = 0; this.shake = 0; this.fov = 60; this.dist = 6; this.first = true; this.look = new THREE.Vector3(); this.t = 0; this.orbit = 0; }
-
-  snap(p) { this.yaw = p.dir; this.y = p.y; this.first = true; }
-
-  update(dt, p, o = {}) {
-    this.t += dt;
-    const r = p.r, back = o.back ? Math.PI : 0;
-    if (this.first) { this.yaw = p.dir; this.y = p.y; this.first = false; }
-    const lag = r.state === 'respawn' ? 5 : r.drift ? 4.4 : 6.2;
-    this.yaw += wrapPi(p.dir - this.yaw) * (1 - Math.exp(-dt * lag));
-    const fall = r.y < this.y ? 9 : 6; this.y += (p.y - this.y) * (1 - Math.exp(-dt * (r.grounded ? 13 : fall)));
-    const sp = clamp(r.v / 30, 0, 1.4), boost = r.boostT > 0 ? 1 : 0, wide = this.cam.aspect > 2.4;
-    this.dist += (lerp(5.0, 6.1, sp) + boost * 0.5 + (r.golden > 0 ? 0.6 : 0) - this.dist) * (1 - Math.exp(-dt * 4));
-    const fov = (wide ? 46 : this.cam.aspect < 1.1 ? 72 : 60) + sp * 7 + boost * 9; this.fov += (fov - this.fov) * (1 - Math.exp(-dt * (boost ? 9 : 3.5)));
-    const d = this.dist * (r.spec.scale ?? 1) * (wide ? 0.95 : 1), h = 2.55 + sp * 0.25, a = this.yaw + back + this.orbit, k = r.drift ? r.drift * 0.35 : 0;
-    const x = p.x - Math.sin(a) * d - Math.cos(a) * k, z = p.z - Math.cos(a) * d + Math.sin(a) * k;
-    this.shake = Math.max(0, this.shake - dt * 1.9);
-    const s = this.shake * this.shake * (o.shake ?? 1), n = (f, q) => Math.sin(this.t * f + q) * Math.sin(this.t * f * 0.73 + q * 2.1);
-    const c = this.cam; let cy = this.y + h; if (o.ground) cy = Math.max(cy, o.ground(x, z) + 0.9);
-    c.position.set(x + n(41, 1) * s * 0.55, cy + n(47, 4) * s * 0.55 + (boost ? n(60, 2) * 0.018 : 0), z + n(38, 7) * s * 0.55);
-    const f = back ? 2 : 4.2; this.look.set(p.x + Math.sin(a) * f, this.y + 1.05, p.z + Math.cos(a) * f);
-    c.up.set(0, 1, 0); c.lookAt(this.look); c.rotateZ((r.drift ? -r.drift * 0.03 : 0) + r.steer * 0.018 + n(33, 9) * s * 0.05);
-    c.fov = this.fov; this.boost = lerp(this.boost ?? 0, boost * 0.85 + smooth(0.95, 1.25, sp) * 0.25, 1 - Math.exp(-dt * 6));
-  }
-}
 
 /** Everything you see during a race. Reads the race; never changes it. */
 export class RaceView {
@@ -231,7 +204,9 @@ export class RaceView {
 
   event(t, e) {
     const r = e.r, me = r && this.camFor(r), fx = this.fx, b = r?.view;
+    if (me) me.event(t, e);
     switch (t) {
+      case 'driftend': b.tier = e.level; break; // the boost that follows leaves in the colour of its sparks
       case 'hoop':
       case 'prize':
       case 'putt':
@@ -245,10 +220,15 @@ export class RaceView {
       case 'launch': b.impulse(e.bump ? 2 : 3); this.sound(e.bump ? 'hop' : 'whoosh', r, { v: 0.5 }); break;
       case 'tuck': if (me) this.sound('flyby', r, { v: 0.35, rate: 0.7 }); break;
       case 'chain': fx.burst(6 * e.n, () => ({ cell: 'star', x: r.x, y: r.y + 0.5, z: r.z, vx: rand(-5, 5) + Math.sin(r.dir) * r.v * 0.6, vy: rand(1, 6), vz: rand(-5, 5) + Math.cos(r.dir) * r.v * 0.6, size: rand(0.25, 0.5), life: 0.6, color: TIER[Math.min(3, e.n - 1)], add: 0.8, drag: 1.6, grav: 8, spin: 6 })); if (me) this.sound('ring', r, { v: 0.4, rate: 0.8 + e.n * 0.12 }); break;
-      case 'land': { const k = clamp(e.impact / 14, 0, 1.2); b.impulse(-2.4 - k * 5); if (k > 0.35) { const c = this.dustColor(r); fx.burst(Math.round(6 + k * 12), (i) => { const a = (i / 12) * TAU; return { x: r.x, y: r.y + 0.15, z: r.z, vx: Math.cos(a) * rand(2, 6), vz: Math.sin(a) * rand(2, 6), vy: rand(0.3, 1.6), size: 0.5, grow: 2, life: 0.55, color: c, alpha: 0.7, drag: 4 }; }); this.sound('land', r, { v: 0.4 + k * 0.6 }); if (me) this.jolt(r, k * 0.35); } break; }
+      case 'land': { const k = clamp(e.impact / 14, 0, 1.2); b.impulse(-2.4 - k * 5); if (k > 0.35) { const c = this.dustColor(r); fx.burst(Math.round(6 + k * 12), (i) => { const a = (i / 12) * TAU; return { x: r.x, y: r.y + 0.15, z: r.z, vx: Math.cos(a) * rand(2, 6), vz: Math.sin(a) * rand(2, 6), vy: rand(0.3, 1.6), size: 0.5, grow: 2, life: 0.55, color: c, alpha: 0.7, drag: 4 }; }); this.sound('land', r, { v: 0.4 + k * 0.6 }); if (me) { this.jolt(r, k * 0.35); const hard = landSize(e.impact), onX = Math.sin(r.dir) * r.v * 0.8, onZ = Math.cos(r.dir) * r.v * 0.8; // dust thrown out to both sides, keeping up with the bird
+          if (hard > 0.2) fx.burst(Math.round(12 + hard * 20), (i) => { const s = i % 2 ? 1 : -1, w = rand(1.5, 9) * (0.6 + hard * 0.6), on = rand(0.75, 1.1); return { x: r.x + Math.cos(r.dir) * s * 0.5, y: r.y + 0.4, z: r.z - Math.sin(r.dir) * s * 0.5, vx: onX * on + Math.cos(r.dir) * s * w, vy: rand(0.4, 3), vz: onZ * on - Math.sin(r.dir) * s * w, size: rand(0.16, 0.34) + hard * 0.08, grow: 1.5, life: rand(0.3, 0.6), color: c, alpha: 0.6, drag: 2.6 }; }); } } break; }
       case 'drift': this.sound('drift', r, { v: 0.6 }); break;
       case 'driftlevel': if (e.level) { const c = TIER[e.level]; fx.burst(12, () => ({ cell: 'spark', x: r.x, y: r.y + 0.2, z: r.z, vx: rand(-6, 6), vy: rand(2, 7), vz: rand(-6, 6), size: 0.5, life: 0.4, color: c, add: 1, drag: 3 })); this.sound('charge' + e.level, r); } break;
-      case 'boost': { b.impulse(4); const big = e.kind === 'pepper' || e.kind === 'start' || e.t > 1.2; this.sound(e.kind === 'pepper' ? 'pepper' : e.kind === 'pad' ? 'pad' : 'boost', r); fx.burst(big ? 16 : 9, () => ({ cell: 'puff', x: r.x - Math.sin(r.dir) * 0.6, y: r.y + 0.5, z: r.z - Math.cos(r.dir) * 0.6, vx: rand(-3, 3) - Math.sin(r.dir) * 4, vy: rand(0, 3), vz: rand(-3, 3) - Math.cos(r.dir) * 4, size: 0.6, grow: 2.4, life: 0.5, color: [1, 0.95, 0.85], alpha: 0.7, drag: 3 })); if (me) this.jolt(r, big ? 0.35 : 0.2); if (big && Math.random() < 0.7) this.voice(r, 'bawk'); break; }
+      case 'boost': {
+        const big = e.kind === 'pepper' || e.kind === 'start' || e.t > 1.2, size = boostSize(e.t, r.boostP), tint = e.kind === 'drift' ? TIER[b.tier] ?? TIER[1] : [2.4, 1.6, 0.5];
+        b.impulse(2.6 + size * 2.6); this.sound(e.kind === 'pepper' ? 'pepper' : e.kind === 'pad' ? 'pad' : 'boost', r, { v: 0.78 + size * 0.3, rate: 1.08 - size * 0.12 });
+        fx.burst(Math.round(4 + size * 14), () => ({ cell: 'spark', x: r.x - Math.sin(r.dir) * 0.7, y: r.y + rand(0.2, 0.9), z: r.z - Math.cos(r.dir) * 0.7, vx: rand(-5, 5) - Math.sin(r.dir) * 7, vy: rand(0, 5), vz: rand(-5, 5) - Math.cos(r.dir) * 7, size: rand(0.3, 0.45 + size * 0.2), life: 0.45, color: tint, add: 1, drag: 2.5 }));
+        fx.burst(big ? 16 : 9, () => ({ cell: 'puff', x: r.x - Math.sin(r.dir) * 0.6, y: r.y + 0.5, z: r.z - Math.cos(r.dir) * 0.6, vx: rand(-3, 3) - Math.sin(r.dir) * 4, vy: rand(0, 3), vz: rand(-3, 3) - Math.cos(r.dir) * 4, size: 0.6, grow: 2.4, life: 0.5, color: [1, 0.95, 0.85], alpha: 0.7, drag: 3 })); if (me) this.jolt(r, big ? 0.35 : 0.2); if (big && Math.random() < 0.7) this.voice(r, 'bawk'); break; }
       case 'trick': b.impulse(3); this.sound('trick', r); this.voice(r, 'cluck'); fx.burst(8, () => ({ cell: 'star', x: r.x, y: r.y + 0.8, z: r.z, vx: rand(-4, 4), vy: rand(0, 5), vz: rand(-4, 4), size: 0.4, life: 0.6, color: [2.2, 1.8, 0.5], add: 0.6, drag: 2, spin: 6 })); break;
       case 'hit': {
         const k = e.kind; this.plume(r, k === 'squash' ? 10 : 22, 1.2); this.voice(r, 'bawk', 1.15); if (me) this.jolt(r, 0.75);

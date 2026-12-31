@@ -69,6 +69,7 @@ export class RaceSession {
     view.cams.forEach((c, i) => {
       const r = c.r, k = controls[r.human ?? 0];
       if (r.done) { c.doneT = (c.doneT ?? 0) + dt; c.orbit = smooth(0.2, 2.6, c.doneT) * 2.75 + Math.max(0, c.doneT - 2.6) * 0.12; }
+      c.feel = this.game.settings?.camera ?? 'calm';
       c.update(dt * this.rate, r.view.p, { back: k?.back && !r.done, ground: (x, z) => this.groundAt(x, z) });
       void i;
     });

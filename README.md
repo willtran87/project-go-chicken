@@ -153,12 +153,13 @@ npm run audio      # rebuild all sound (needs uv and ffmpeg)
 | When rivals decide to slide | `LIVELY` in `src/race/ai.js` for races, `SLIDE` for time trials |
 | How closely the main rivals follow the player, how soon sparks come, slide chains, slipstreams and bumps | `src/race/feel.js` (none of it applies to time trials) |
 | How fast the other rivals are, and how closely they stick to the player | `CLASSES` and `rubber()` in `src/race/race.js` |
+| How the race camera reacts to boosts, slides, bends and landings | `FEELS` in `src/race/chase-cam.js` |
 | Loudness limits | `output()` in `src/core/audio.js` |
 
 ## Tests
 
 ```
-npm test                         # signature moves, race feel, course rewards and full AI races on every course in every class
+npm test                         # signature moves, race feel, the camera, course rewards and full AI races on every course in every class
 node tools/balance-road.mjs      # compare racing lines, items and slides in the first three cups, optionally pass course IDs
 node tools/balance-platinum.mjs   # compare three scripted driving strategies in each class, optionally pass course IDs
 npx playwright install chromium  # once, for the two below

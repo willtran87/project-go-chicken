@@ -9,6 +9,7 @@ import { frameAt, orbitEye } from './platinum-world.js';
 import { outfit } from './platinum-suits.js';
 import { moveSize } from '../race/moves.js';
 import { smooth } from '../race/path.js';
+import { boostSize, FEELS, Knock, landSize } from '../race/chase-cam.js';
 import { FEATHERS } from '../race/view.js';
 import { BUMPERS, CHUTE, FLIGHT, PEAK, PIER, DROP, diveStart, KICKERS, paddleLine, circuit, nest, weave } from '../tracks/platinum.js';
 
@@ -85,11 +86,29 @@ class Camera {
     this.r = r;
     this.view = view;
     this.boost = this.shake = 0;
+    this.feel = 'calm';
+    this.kick = new Knock(9, 0.55);
+    this.drop = new Knock(11, 0.5);
+  }
+  // The same knocks as on the road (see chase-cam.js), a little softer: these courses already move a lot.
+  event(type, e) {
+    const F = FEELS[this.feel];
+    if (!F) return;
+    if (type === 'boost') this.kick.hit(boostSize(e.t, this.r.boostP) * F.kick * 0.7, F.kick * 0.8);
+    else if (type === 'land') this.drop.hit(-landSize(e.impact ?? 0) * F.drop * 0.7, F.drop * 0.8);
+  }
+  update(dt, p, o) {
+    this.follow(dt, p, o);
+    const kick = this.kick.step(dt), drop = this.drop.step(dt);
+    if (this.r.done || !(kick || drop)) return;
+    this.cam.translateZ(kick * 0.8);
+    this.cam.translateY(drop * 0.35);
+    this.cam.fov += kick * 5.5;
   }
   snap() {
     this.update(0);
   }
-  update(dt, p, { back } = {}) {
+  follow(dt, p, { back } = {}) {
     const { cam, r, view } = this,
       id = view.id;
     this.rear = back;
@@ -262,6 +281,7 @@ export class PlatinumView {
       this.world.cheer.value = 1;
     }
     if (!r) return;
+    if (r.human !== null) this.cams.find((c) => c.r === r)?.event(type, e);
     const b = r.view;
     const sounds = {
       launch: this.race.platinum.pin ? 'flipper' : this.id === 'fall' ? 'chute' : 'whoosh',
