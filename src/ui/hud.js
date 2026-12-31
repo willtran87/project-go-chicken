@@ -105,6 +105,11 @@ export class Hud {
     ui.append(this.root); this.last = {};
   }
 
+  /** Behind the loading cover: show what is slow to draw the first time, then put it all away again. */
+  rehearse(text, cls) { this.update(0.001); this.say(text, cls, 0); this.act(true); }
+  rest() { this.e.msg.replaceChildren(); this.act(false); }
+  act(on) { this.e.place.classList.toggle('pop', on); this.e.purse.classList.toggle('ready', on); this.e.slot.classList.toggle('spin', on); }
+
   setRect([left, top, width, height]) {
     Object.assign(this.root.style, { left: left * 100 + '%', top: top * 100 + '%', width: width * 100 + '%', height: height * 100 + '%' });
   }
