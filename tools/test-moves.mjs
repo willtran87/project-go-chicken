@@ -37,6 +37,11 @@ for (const { id } of CAST) {
 { const p = pair('scorch', { gap: 6 }); p.race.spawn(p.it, 'fried', { yaw: 0, off: -3, v: 0, life: 60, r: 1.15 }); p.tap(); p.run(0.1); ok(p.it.state !== 'run' && p.saw('hit')[0]?.kind === 'roast', 'Dragon Breath roasts the bird ahead'); ok(p.race.things.length === 0, 'and burns an egg in the way'); const q = pair('scorch', { gap: -5 }); q.tap(); q.run(0.5); ok(q.it.state === 'run', 'but not one behind'); }
 { const top = (id, mode) => pair(id, { mode }).me.top, slower = CAST.filter((c) => top(c.id, 'race') !== top(c.id, 'trial')).map((c) => c.id); ok(slower.join() === 'scorch' && top('scorch', 'race') < top('scorch', 'trial') && top('scorch', 'trial') === 25.4 + 5 * 0.42, 'only Scorch is slower in races, and is as fast as ever against the clock'); }
 
+{ // the flying start is timed by what a player presses, not by a bird that runs by itself
+  const start = (inp) => { const race = new Race(track, { entries: [{ id: 'ace', human: 0 }], cls: 'hen', seed: 3 }), seen = []; race.on((t, e) => seen.push(e.kind ?? t)); while (race.phase === 'count') race.step(DT, [{ ...IDLE, ...inp(race.countT) }]); return seen.join(' '); };
+  ok(!/flustered|start/.test(start(() => ({ push: 0 }))), 'auto-run and touch are not told off for starting early'); ok(/start/.test(start((t) => ({ push: t < 0.2 ? 1 : 0 }))), 'and can press hop for a flying start'); ok(/start/.test(start((t) => ({ go: t < 0.2 ? 1 : 0 }))) && /flustered/.test(start(() => ({}))), 'while run is timed as it always was');
+}
+
 // rules that every bird shares
 {
   const p = pair('ace', { gap: 60 });

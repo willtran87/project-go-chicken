@@ -105,6 +105,9 @@ export class Race {
   on(fn) { this.listeners.push(fn); return () => (this.listeners = this.listeners.filter((f) => f !== fn)); }
   emit(type, data = {}) { for (const f of this.listeners) f(type, data); }
 
+  /** How far ahead of `b` is `a`, along z? Platinum courses count distance on from lap to lap, so a lapped bird can be right alongside. */
+  gapZ(a, b) { return this.platinum ? this.platinum.delta(a.z, b.z) : a.z - b.z; }
+
   /** Advance one tick. `inputs` maps a human slot to its controls. */
   step(dt, inputs) {
     if (this.phase === 'count') {
@@ -113,7 +116,7 @@ export class Race {
       if (n < this.lastBeep && n > 0) { this.lastBeep = n; this.emit('count', { n }); }
       for (const r of this.racers) {
         const inp = r.human !== null && inputs[r.human] ? inputs[r.human] : this.platinum ? { go: this.countT < r.ai.startAt * 0.65 ? 1 : 0 } : r.ai.drive(dt);
-        r.goHeld = inp.go > 0.2 ? r.goHeld + dt : 0;
+        r.goHeld = (inp.push ?? inp.go) > 0.2 ? r.goHeld + dt : 0; // a bird that runs by itself hasn't pressed anything yet
       }
       if (this.countT <= 0) {
         this.phase = 'race'; this.emit('go');
@@ -255,7 +258,7 @@ export class Race {
       this.spawn(r, 'chick', { yaw: r.dir, off: 2, v: 39 * this.pace, life: 12, r: 0.95, target: t });
     } else if (k === 'fox') this.spawn(r, 'fox', { yaw: r.dir, off: 3, v: 52 * this.pace, life: 26, r: 1.7, target: leader });
     else if (k === 'crow') {
-      for (const q of this.racers) if (q !== r && Math.hypot(q.x - r.x, q.z - r.z) < 15 && Math.abs(q.y - r.y) < 6) { if (q.hit('crow', r, 0.6)) { const a = Math.atan2(q.x - r.x, q.z - r.z); q.kx += Math.sin(a) * 14; q.kz += Math.cos(a) * 14; } }
+      for (const q of this.racers) if (q !== r && Math.hypot(q.x - r.x, this.gapZ(q, r)) < 15 && Math.abs(q.y - r.y) < 6) { if (q.hit('crow', r, 0.6)) { const a = Math.atan2(q.x - r.x, this.gapZ(q, r)); q.kx += Math.sin(a) * 14; q.kz += Math.cos(a) * 14; } }
       for (const x of this.things) if (x.owner !== r && Math.hypot(x.x - r.x, x.z - r.z) < 18) x.dead = 'crow';
     }
   }

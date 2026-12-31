@@ -39,14 +39,17 @@ export function useMove(race, r) {
   }
 }
 
+/** Some moves change a bird's size while they last. */
+export const moveSize = (r) => (r.tiny ? 0.5 : r.mighty ? 1.3 : r.fluffy ? 1.18 : 1);
+
 /** Is this in the way of the flames? They fan out from the beak. */
-export function inBreath(r, o) {
-  const dx = o.x - r.x, dz = o.z - r.z, ahead = dx * Math.sin(r.dir) + dz * Math.cos(r.dir), side = Math.abs(dx * Math.cos(r.dir) - dz * Math.sin(r.dir));
+export function inBreath(race, r, o) {
+  const dx = o.x - r.x, dz = race.gapZ(o, r), ahead = dx * Math.sin(r.dir) + dz * Math.cos(r.dir), side = Math.abs(dx * Math.cos(r.dir) - dz * Math.sin(r.dir));
   return ahead > 0 && ahead < BREATH.reach && side < BREATH.mouth + ahead * BREATH.spread && Math.abs(o.y - r.y) < 3;
 }
 
 /** Every tick while the flames last. */
 export function breathe(race, r) {
-  for (const q of race.racers) if (q !== r && q.state === 'run' && inBreath(r, q)) q.hit('roast', r, 0.7);
-  for (const x of race.things) if (x.t !== 'fox' && x.owner !== r && inBreath(r, x)) x.dead ??= 'roast';
+  for (const q of race.racers) if (q !== r && q.state === 'run' && inBreath(race, r, q)) q.hit('roast', r, 0.7);
+  for (const x of race.things) if (x.t !== 'fox' && x.owner !== r && inBreath(race, r, x)) x.dead ??= 'roast';
 }

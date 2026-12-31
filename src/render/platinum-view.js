@@ -7,6 +7,7 @@ import { Particles } from './particles.js';
 export { PlatinumWorld } from './platinum-world.js';
 import { frameAt, orbitEye } from './platinum-world.js';
 import { outfit } from './platinum-suits.js';
+import { moveSize } from '../race/moves.js';
 import { smooth } from '../race/path.js';
 import { BUMPERS, CHUTE, FLIGHT, PEAK, DROP, diveStart, KICKERS, paddleLine, circuit, nest } from '../tracks/platinum.js';
 
@@ -14,6 +15,13 @@ const PI = Math.PI,
   vec = new T.Vector3(),
   anchor = new T.Vector3(),
   basis = new T.Quaternion();
+const rand = (a, b) => a + Math.random() * (b - a),
+  pick = (list) => list[Math.floor(Math.random() * list.length)];
+// The same sounds as on the road courses. A pepper is heard through its boost.
+const USED = { crow: 'crow', golden: 'golden', shell: 'helmet' },
+  BOOSTS = { pepper: 'pepper', pad: 'pad' },
+  MOVED = { scorch: 'roar', bertha: 'stomp', squeaks: 'boing', pip: 'pop', cotton: 'whoosh', disco: 'trick' };
+const DAZZLE = [[1.5, 0.6, 1.4], [0.6, 1.2, 1.7], [1.6, 1.3, 0.5]];
 const offset = (x, y, z) => vec.set(x, y, z).applyQuaternion(basis).add(anchor);
 
 function setCamera(cam, eye, target, fov) {
@@ -47,6 +55,21 @@ function halo(scene, color, radius, depthTest = true) {
   m.renderOrder = 4;
   scene.add(m);
   return m;
+}
+
+// A soft circle of light with no hard edge: a bubble round a bird, or a ring that spreads from one.
+function softCircle(fill, band) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d'),
+    r = g.createRadialGradient(64, 64, 10, 64, 64, 63);
+  r.addColorStop(0, `rgba(255,255,255,${fill * 0.3})`);
+  r.addColorStop(0.8 - band, `rgba(255,255,255,${fill})`);
+  r.addColorStop(0.8, 'rgba(255,255,255,.85)');
+  r.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = r;
+  g.fillRect(0, 0, 128, 128);
+  return new T.MeshBasicMaterial({ map: new T.CanvasTexture(c), transparent: true, opacity: 0.8, depthWrite: false, side: T.DoubleSide });
 }
 
 class Camera {
@@ -112,9 +135,10 @@ export class PlatinumView {
     this.audio = audio;
     this.id = world.id;
     this.t = 0;
-    this.fx = new Particles(this.scene, 1200);
+    this.fx = new Particles(this.scene, 2000);
     this.hoops = [];
     this.hz = [];
+    this.waves = [];
   }
   async init() {
     const { scene, race, world, id } = this;
@@ -134,8 +158,11 @@ export class PlatinumView {
         r.view = b;
         b.spot = halo(scene, '#110e36', 0.76);
         b.spot.material.opacity = 0.36;
-        b.glow = halo(scene, '#ffe457', 1.17);
-        scene.add(b.root);
+        b.glow = new T.Mesh((this.disc ??= new T.PlaneGeometry(2.7, 2.7)), (this.shine ??= softCircle(0.2, 0.22)).clone());
+        b.glow.renderOrder = 4;
+        b.size = 1;
+        b.base = b.root.scale.x;
+        scene.add(b.root, b.glow);
         return b;
       }),
     );
@@ -153,6 +180,50 @@ export class PlatinumView {
     this.update(0.01);
   }
 
+  // Heard by the nearest player, even when one of them is a lap ahead.
+  sound(name, r, o) {
+    const { platinum } = this.race;
+    const gap = (c) => platinum.delta(r.z, c.r.z);
+    const near = this.cams.reduce((a, b) => (Math.abs(gap(b)) < Math.abs(gap(a)) ? b : a));
+    this.audio.at(name, { x: r.x, y: r.y, z: near.r.z + gap(near) }, this.cams.map(() => near), o);
+  }
+
+  /** A racer's speed through the world, so an effect keeps up with the bird instead of dropping behind. */
+  carry(r) {
+    frameAt(this.id, r.z, r.d, r.y, anchor, basis);
+    const v = Math.max(0, r.v);
+    const { x: vx, y: vy, z: vz } = vec.set(Math.sin(r.dir) * v, 0, Math.cos(r.dir) * v).applyQuaternion(basis);
+    return { vx, vy, vz, drag: 0 };
+  }
+
+  /** A ring that spreads out flat round a bird and travels with it. */
+  wave(r, color, size, wait = 0) {
+    const m = new T.Mesh(this.disc, (this.ripple ??= softCircle(0, 0.16)).clone());
+    m.material.color.set(color);
+    m.material.blending = T.AdditiveBlending;
+    m.renderOrder = 4;
+    this.scene.add(m);
+    this.waves.push({ m, r, size, t: -wait });
+  }
+
+  updateWaves(dt) {
+    this.waves = this.waves.filter((w) => {
+      const { m, r } = w;
+      const u = (w.t += dt) / 0.6;
+      m.visible = u > 0;
+      if (u >= 1) {
+        this.scene.remove(m);
+        m.material.dispose();
+        return false;
+      }
+      frameAt(this.id, r.z, r.d, r.y + 0.25, m.position, m.quaternion);
+      m.rotateX(PI / 2);
+      m.scale.setScalar(0.4 + (w.size / 1.35) * (1 - (1 - Math.max(0, u)) ** 2));
+      m.material.opacity = 0.62 * (1 - Math.max(0, u));
+      return true;
+    });
+  }
+
   event(type, e) {
     this.hud?.event(type, e);
     const r = e.r;
@@ -164,28 +235,46 @@ export class PlatinumView {
     const b = r.view;
     const sounds = {
       launch: 'whoosh',
-      boost: 'boost',
+      boost: BOOSTS[e.kind] ?? 'boost',
       hop: 'hop',
       land: 'land',
       lamp: 'boing',
-      hit: 'hit',
+      hit: e.kind === 'roast' ? 'roast' : 'hit',
+      shellbreak: 'crack',
+      dazzled: 'bawk',
+      nomove: r.human !== null && 'clack',
       wall: 'clack',
       corn: 'corn',
       box: 'box',
-      move: 'trick',
-      use: 'throw',
+      move: MOVED[e.id],
+      use: USED[e.item],
       bump: 'bump',
       spring: 'boing',
     };
     if (sounds[type])
-      this.audio.at(sounds[type], r, this.cams, { v: r.human !== null ? 0.78 : 0.19, rate: type === 'lamp' ? 0.92 + Math.min(5, r.lamps) * 0.1 : 1 });
+      this.sound(sounds[type], r, { v: r.human !== null ? 0.78 : 0.19, rate: type === 'lamp' ? 0.92 + Math.min(5, r.lamps) * 0.1 : 1 });
+    const { x, y, z } = b.root.position;
+    if (type === 'use' && USED[e.item]) {
+      // A crow is felt a long way off. Gold and helmets stay close.
+      const loud = e.item === 'crow';
+      b.gawp = loud ? 1.1 : 0;
+      for (let i = 0; i < (loud ? 3 : 1); i++)
+        this.wave(r, e.item === 'shell' ? PALETTE.cream : PALETTE.gold, loud ? 11 : 4.5, i * 0.13);
+    }
+    if (type === 'move' && e.id === 'scorch') b.gawp = 0.9;
+    if (type === 'dazzled') b.dazzle = 1.5;
+    if (type === 'shellbreak') {
+      const cam = this.cams.find((c) => c.r === r);
+      if (cam) cam.shake = 0.4;
+      const { vx, vy, vz } = this.carry(r);
+      this.fx.burst(22, () => ({ cell: 'shard', x, y: y + 0.9, z, vx: vx + rand(-8, 8), vy: vy + rand(-3, 9), vz: vz + rand(-8, 8), size: rand(0.25, 0.5), life: 0.9, color: [1, 0.95, 0.86], grav: 9, spin: 8, drag: 0.8 }));
+    }
     if (this.race.platinum.pin && type === 'boost' && e.kind === 'pad') return;
     const flip = this.race.platinum.pin && type === 'launch';
     if (flip || type === 'move' || type === 'boost' || type === 'lamp' || type === 'hit' || type === 'finish') {
       b.impulse(type === 'hit' ? -4 : this.race.platinum.pin ? 1.65 : 3.5);
       const cam = this.cams.find((c) => c.r === r);
       if (cam) cam.shake = type === 'hit' ? 0.52 : flip || type === 'lamp' ? 0.27 : 0.16;
-      const { x, y, z } = b.root.position;
       this.fx.burst(type === 'finish' ? 90 : flip || type === 'lamp' ? 38 : 20, (i, rnd) => ({
         cell: i % 2 ? 'star' : 'spark',
         x,
@@ -232,6 +321,9 @@ export class PlatinumView {
         }
       }
       pose(root, id, z, d, y, heading, r.chute || landed);
+      b.size += (moveSize(r) - b.size) * (1 - Math.exp(-dt * 13));
+      root.scale.setScalar(b.base * b.size);
+      if (b.gawp > 0) b.gawp -= dt;
       if (landed) {
         root.position.y = -r.track.len + 0.18;
         if (r.recovery > 0 && r.rescue) {
@@ -281,6 +373,7 @@ export class PlatinumView {
         speed: (race.platinum.pin ? Math.min(25, Math.hypot(r.v, r.dx) * 0.52) : r.v) * (1 - t),
         boost: !race.platinum.pin && !r.done && r.boostT > 0,
         spin: r.hitSpin,
+        gawp: Math.min(1, Math.max(0, b.gawp ?? 0)),
         grounded: race.platinum.pin || r.grounded || landed || (id === 'orbit' && t > 0.5),
         vy: id === 'orbit' ? r.vy : 0,
       });
@@ -306,11 +399,15 @@ export class PlatinumView {
       }
       b.glow.visible = !!(r.golden || r.shell || r.moveT);
       if (b.glow.visible) {
-        b.glow.position.copy(root.position).add(vec.set(0, 0.84, 0).applyQuaternion(root.quaternion));
-        b.glow.material.color.set(r.golden ? '#ffcf16' : r.moveT ? r.spec.color : '#9ae7ff');
-        b.glow.scale.setScalar(1.08 + 0.12 * Math.sin(this.t * 13));
+        (b.heart ??= new T.Vector3()).copy(root.position).add(vec.set(0, 0.84 * b.size, 0).applyQuaternion(root.quaternion));
+        b.glow.material.color.set(r.golden ? PALETTE.gold : r.moveT ? r.spec.color : PALETTE.cream);
+        b.pulse = b.size * (1.04 + 0.05 * Math.sin(this.t * 9));
+        // Flicker before a helmet or gold runs out, as the bird itself does.
+        const left = r.golden || r.moveT || r.shell;
+        b.glow.material.opacity = !r.moveT && left < 1.6 && Math.sin(this.t * 24) < 0 ? 0.25 : 0.8;
       }
       if (r.done || race.phase !== 'race') continue;
+      this.trails(b, dt);
       if (race.platinum.pin && r.v > 8) {
         const { r: red, g: green, b: blue } = (b.trail ??= new T.Color(r.spec.color));
         this.fx.emit({
@@ -346,7 +443,32 @@ export class PlatinumView {
       }
     }
     this.updateFans?.(dt);
+    this.updateWaves(dt);
     this.fx.update(dt);
+  }
+
+  // What a move, an item or a dazzling looks like while it lasts.
+  trails(b, dt) {
+    const { r, root } = b,
+      { x, y, z } = root.position;
+    if (r.golden > 0 && Math.random() < dt * 60)
+      this.fx.emit({ cell: 'star', x: x + rand(-0.7, 0.7), y: y + rand(0, 1.5), z: z + rand(-0.7, 0.7), size: rand(0.18, 0.42), life: 0.6, color: [2.6, 1.8, 0.4], add: 1, spin: 5 });
+    if (b.dazzle > 0) {
+      b.dazzle -= dt;
+      if (Math.random() < dt * 26) {
+        const a = this.t * 5 + Math.random();
+        this.fx.emit({ cell: 'star', x: x + Math.cos(a) * 0.8, y: y + 1.5, z: z + Math.sin(a) * 0.8, size: rand(0.16, 0.3), life: 0.4, color: pick(DAZZLE), add: 0.5, spin: 4 });
+      }
+    }
+    if (!(r.moveT > 0 && r.spec.id === 'scorch')) return;
+    frameAt(this.id, r.z, r.d, r.y, anchor, basis);
+    for (b.breath = (b.breath ?? 0) + dt * 190; b.breath > 1; b.breath--) {
+      const a = r.dir + rand(-0.22, 0.22),
+        v = Math.max(0, r.v) + rand(20, 28);
+      const { x: vx, y: vy, z: vz } = vec.set(Math.sin(a) * v, rand(-1.6, 1.4), Math.cos(a) * v).applyQuaternion(basis);
+      const from = offset(Math.sin(r.dir) * 0.9, 1.15, Math.cos(r.dir) * 0.9);
+      this.fx.emit({ cell: Math.random() < 0.85 ? 'flame' : 'spark', x: from.x, y: from.y, z: from.z, vx, vy, vz, size: rand(0.4, 0.7), grow: 3.4, life: rand(0.28, 0.42), color: pick([[2.8, 0.7, 0.08], [2.6, 1.4, 0.3]]), alpha: 0.8, add: 1, drag: 0.4, rot: rand(-0.6, 0.6), spin: rand(-4, 4) });
+    }
   }
 
   // Bumper states, the landing guide and pickups belong to the active player.
@@ -387,7 +509,14 @@ export class PlatinumView {
       }
       b.glow.visible = !!active && b.root.visible && !b.r.done && !!(b.r.golden || b.r.shell || b.r.moveT);
       b.spot.visible = !!active && b.root.visible && !b.r.done && ((b.r.grounded && this.id === 'orbit') || this.race.platinum.pin);
-      b.glow.quaternion.copy(cam.quaternion);
+      if (b.glow.visible) {
+        // Draw it a little nearer the camera and smaller to match, so the ground never slices through it.
+        const near = Math.min(1.5, dist * 0.3),
+          far = b.heart.distanceTo(cam.position);
+        b.glow.position.copy(cam.position).sub(b.heart).multiplyScalar(near / far).add(b.heart);
+        b.glow.scale.setScalar((b.pulse * (far - near)) / far);
+        b.glow.quaternion.copy(cam.quaternion);
+      }
     }
   }
   intro(cam, t) {
@@ -414,6 +543,10 @@ export class PlatinumView {
   }
   dispose() {
     this.off();
+    for (const m of [this.shine, this.ripple]) {
+      m?.map.dispose();
+      m?.dispose();
+    }
     this.birds.forEach((b) => b.dispose());
   }
 }

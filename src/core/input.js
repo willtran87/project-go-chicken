@@ -9,6 +9,9 @@ const most = (g, codes) => Math.max(...codes.map((c) => push(g, c)));
 const on = (g, codes) => codes.some((c) => (c[0] === 'b' ? g.b[parseInt(c.slice(1), 10)] : push(g, c) > 0.5));
 const fresh = (g, codes) => codes.some((c) => (c[0] === 'b' ? g.e[parseInt(c.slice(1), 10)] : push(g, c) > 0.5 && push({ ...g, a: g.was }, c) <= 0.5));
 
+/** What stands in for a gamepad that has come unplugged: nothing pressed, nothing pushed. */
+const GONE = { p: { buttons: [], axes: [] }, b: [], e: [], a: [], was: [], x: 0, y: 0 };
+
 export class Input {
   constructor(settings, controls) {
     this.settings = settings; this.controls = controls; this.rest = null; this.down = new Set(); this.hit = new Set(); this.pads = []; this.rep = {}; this.touch = { on: false, steer: 0, hop: false, hopP: false, itemP: false, moveP: false, brake: false, tapOk: false }; this.used = 'keys'; this.anyP = false;
@@ -16,25 +19,39 @@ export class Input {
       if (e.target?.tagName === 'INPUT') return;
       const plain = !e.ctrlKey && !e.metaKey && !e.altKey && !refused(e.code); // leave the browser its own shortcuts
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Backspace', 'Slash', 'Tab'].includes(e.code) || (plain && (this.rest || controls.used(e.code)))) e.preventDefault();
-      if (!e.repeat) { this.down.add(e.code); this.hit.add(e.code); this.anyP = true; } this.used = 'keys';
+      if (!e.repeat) { this.down.add(e.code); this.hit.add(e.code); this.anyP = true; } this.used = 'keys'; if (plain && controls.used(e.code)) this.untouch();
     });
     addEventListener('keyup', (e) => this.down.delete(e.code));
     addEventListener('blur', () => this.down.clear());
     addEventListener('pointerdown', () => { this.anyP = true; });
   }
 
+  /** Somebody has picked up a real control, so stop running for them. The next touch turns it back on. */
+  untouch() { Object.assign(this.touch, { on: false, steer: 0, hop: false, brake: false }); }
+  /** Running without a run button: there is nothing to press at the start but hop. */
+  get auto() { return this.touch.on || this.settings.autorun; }
+  /** How many gamepads are plugged in right now. */
+  get plugged() { return this.pads.filter((g) => !g.gone).length; }
+
   /** Once a frame, before anything reads the controls. */
   poll() {
-    const g = navigator.getGamepads?.() ?? [];
-    let n = 0;
-    for (const p of g) {
-      if (!p || !p.connected || n > 3) continue;
+    // A gamepad keeps its place. If one drops out it leaves a gap, or the next player's would start driving its bird.
+    const live = [...(navigator.getGamepads?.() ?? [])].filter((p) => p?.connected), place = (p) => this.pads.findIndex((g) => g.index === p.index);
+    for (const p of live) if (place(p) < 0) { const gap = this.pads.findIndex((g) => g.gone && !live.some((q) => q.index === g.index)); if (gap >= 0) this.pads[gap].index = p.index; else if (this.pads.length < 4) this.pads.push({ ...GONE, index: p.index }); }
+    this.pads.forEach((g, n) => { if (!g.gone && !live.some((p) => p.index === g.index)) this.pads[n] = { ...GONE, index: g.index, gone: 'new', led: this.used === 'pad' }; });
+    for (const p of live) {
+      const n = place(p); if (n < 0) continue;
       const old = this.pads[n], was = old?.b ?? [], b = p.buttons.map((x) => x.pressed || x.value > 0.5);
-      this.pads[n] = { p, b, e: b.map((x, i) => x && !was[i]), a: p.axes.map((v) => dead(v)), was: old?.a ?? [], x: dead(p.axes[0] ?? 0) || (b[14] ? -1 : 0) + (b[15] ? 1 : 0), y: dead(p.axes[1] ?? 0, 0.4) || (b[12] ? -1 : 0) + (b[13] ? 1 : 0) };
-      if (this.pads[n].e.some(Boolean)) { this.used = 'pad'; this.anyP = true; }
-      n++;
+      this.pads[n] = { p, index: p.index, b, e: b.map((x, i) => x && !was[i]), a: p.axes.map((v) => dead(v)), was: old?.a ?? [], x: dead(p.axes[0] ?? 0) || (b[14] ? -1 : 0) + (b[15] ? 1 : 0), y: dead(p.axes[1] ?? 0, 0.4) || (b[12] ? -1 : 0) + (b[13] ? 1 : 0) };
+      if (this.pads[n].e.some(Boolean)) { this.used = 'pad'; this.anyP = true; this.untouch(); }
     }
-    this.pads.length = n;
+    if (this.used === 'pad' && this.pads.length && !this.plugged) this.used = 'keys';
+  }
+
+  /** Has a gamepad one of these players was using just come unplugged? Says so once. */
+  lost(devs) {
+    const n = this.pads.findIndex((g, i) => g.gone === 'new' && (devs.includes('pad' + i) || (devs[0] === 'solo' && g.led)));
+    if (n < 0) return null; this.pads[n].gone = 'told'; return devs[0] === 'solo' ? 'Your gamepad' : this.label('pad' + n);
   }
 
   /** Forget this frame's presses. */
@@ -69,8 +86,10 @@ export class Input {
       const x = most(g, P.r) - most(g, P.l); if (x) o.steer = Math.sign(x) * Math.abs(x) ** 1.35;
       o.go = Math.max(o.go, most(g, P.u)); o.brake = Math.max(o.brake, most(g, P.d)); o.goP ||= fresh(g, P.u); o.hop ||= on(g, P.hop); o.hopP ||= fresh(g, P.hop); o.itemP ||= fresh(g, P.item); o.moveP ||= fresh(g, P.move); o.back ||= on(g, P.back); o.pauseP ||= g.e[9];
     }
+    o.push = o.go; // what was really pressed: this times the flying start
     if (dev === 'solo' && this.touch.on) { const t = this.touch; o.steer = o.steer || t.steer; o.go = Math.max(o.go, t.brake ? 0 : 1); o.brake ||= t.brake ? 1 : 0; o.hop ||= t.hop; o.hopP ||= t.hopP; o.itemP ||= t.itemP; o.moveP ||= t.moveP; o.pauseP ||= t.pauseP; }
     if (this.settings.autorun && !o.brake) o.go = 1;
+    if (this.settings.autorun || (dev === 'solo' && this.touch.on)) { o.push = Math.max(o.push, o.hop ? 1 : 0); o.goP ||= o.hopP; }
     return o;
   }
 
@@ -88,10 +107,11 @@ export class Input {
     return o;
   }
 
-  rumble(dev, strong, weak, ms) { if (this.settings.rumble === false) return; const g = dev === 'solo' ? this.pads[0] : this.pads[+dev[3]]; if (dev === 'solo' && this.used !== 'pad') return; g?.p.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: weak })?.catch?.(() => {}); }
+  rumble(dev, strong, weak, ms) { if (this.settings.rumble === false) return; const g = dev === 'solo' ? this.pads.find((x) => !x.gone) : this.pads[+dev[3]]; if (dev === 'solo' && this.used !== 'pad') return; g?.p.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: weak })?.catch?.(() => {}); }
 
   /** Pads first; the keyboard fills in, split in half when two people need it. Returns null if there aren't enough. */
   assign(n) {
+    this.pads = this.pads.filter((g) => !g.gone); // nobody is racing yet, so close any gaps
     if (n === 1) return ['solo'];
     const g = this.pads.length, kb = g >= n ? 0 : Math.min(2, n - g);
     if (g + kb < n) return null;

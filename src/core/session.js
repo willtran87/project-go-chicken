@@ -42,7 +42,7 @@ export class RaceSession {
     Object.assign(L, { bloom: l.bloom, rays: l.rays, exposure: l.exposure, vig: l.vig, sat: l.sat, tilt: l.tilt ?? 0 }); L.lift.set(...l.lift); L.gain.set(...l.gain); L.tint.set(1, 1, 1);
   }
 
-  /** controls: array of { steer, go, goP, brake, hop, hopP, itemP, moveP, back } per human slot, or undefined for autopilot. */
+  /** controls: array of { steer, go, push, goP, brake, hop, hopP, itemP, moveP, back } per human slot, or undefined for autopilot. */
   update(dt, controls) {
     this.t += dt;
     const { race, view } = this;
@@ -51,7 +51,7 @@ export class RaceSession {
       if (!c) { this.inputs[i] = undefined; return; }
       const e = (this.edges[i] ??= { goP: false, hopP: false, item: false, move: false });
       e.goP ||= c.goP; e.hopP ||= c.hopP; e.item ||= c.itemP; e.move ||= c.moveP;
-      this.inputs[i] = { steer: c.steer, go: c.go, brake: c.brake, hop: c.hop, back: c.back, ...e };
+      this.inputs[i] = { steer: c.steer, go: c.go, push: c.push, brake: c.brake, hop: c.hop, back: c.back, ...e };
     });
     if (this.stage === 'intro' || this.stage === 'film') { view.update(dt, 1); this.world.update(dt); return; }
     this.acc += Math.min(dt, 0.1) * this.rate;

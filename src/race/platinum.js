@@ -208,17 +208,15 @@ export class Platinum {
     R.time += dt;
     R.rubber();
     for (const r of R.racers) {
-      if (r.done) continue;
+      if (r.done) {
+        this.rest(r, dt);
+        continue;
+      }
       const c = (r.human !== null && inputs[r.human]) || this.driver(r);
       r.save();
       r.time += dt;
       r.lapT += dt;
-      for (const key of ['moveT', 'golden', 'shell', 'safe', 'scare', 'roast', 'squash', 'skillT']) r[key] = Math.max(0, r[key] - dt);
-      r.tickBoost(dt);
-      if (r.busy && (r.stateT += dt) >= r.stateLen) {
-        r.state = 'run';
-        r.safe = Math.max(r.safe, 1.3);
-      }
+      this.wearOff(r, dt);
       if (r.roll > 0 && (r.roll -= dt) <= 0) {
         r.item = r.nextItem;
         r.itemN = r.item === 'pepper3' ? 3 : 1;
@@ -246,6 +244,22 @@ export class Platinum {
     }
     this.contacts();
     R.rank();
+  }
+
+  wearOff(r, dt) {
+    for (const key of ['moveT', 'golden', 'shell', 'safe', 'scare', 'roast', 'squash', 'skillT']) r[key] = Math.max(0, r[key] - dt);
+    r.tickBoost(dt);
+    if (r.busy && (r.stateT += dt) >= r.stateLen) {
+      r.state = 'run';
+      r.safe = Math.max(r.safe, 1.3);
+    }
+  }
+
+  // Past the line nothing counts any more, but a tumble still ends and gold
+  // and helmets still wear off while everyone waits for the results.
+  rest(r, dt) {
+    r.save();
+    this.wearOff(r, dt);
   }
 
   fly(r, c, dt) {

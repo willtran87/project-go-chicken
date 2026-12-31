@@ -373,4 +373,28 @@ for (const seed of [12, 71, 302]) {
   assert.equal(race.order.length, 8, 'pinball finish seed ' + seed);
   assert.ok(race.order.every((r) => r.total >= race.track.len * 3 && r.laps.length === 3 && !r.estimated));
 }
+// A lapped bird can be right alongside: distance runs on from lap to lap, but the course does not.
+for (const id of ['orbit', 'reef', 'multibawk']) for (const [bird, act] of [['ace', { item: true }], ['scorch', { move: true }]]) {
+  const race = new Race(new Track(courses.find((c) => c.id === id)), { entries: [{ id: bird, human: 0 }, { id: 'disco', human: 1 }], seed: 5, cls: 'hen' });
+  race.phase = 'race';
+  const [r, q] = race.racers;
+  Object.assign(r, { lap: 2, s: 60, d: 0, v: 20, kernels: 10, item: 'crow', itemN: 1 });
+  Object.assign(q, { lap: 1, s: 64, d: 0, v: 20 });
+  for (const b of [r, q]) {
+    b.total = b.z = (b.lap - 1) * race.track.len + b.s;
+    b.x = -b.d;
+  }
+  race.platinum.loot = [];
+  race.step(dt, [{ go: 1, steer: 0, ...act }, { go: 1, steer: 0 }]);
+  assert.ok(q.busy, `${bird} reaches a lapped bird on ${id}`);
+}
+// Nobody waits for the results mid-tumble or wearing gold that has run out.
+{
+  const { race, r, play } = start('orbit');
+  Object.assign(r, { done: true, golden: 3, shell: 5, state: 'tumble', stateT: 0, stateLen: 1 });
+  const { total, time } = r;
+  play(120 * 6);
+  assert.ok(!r.golden && !r.shell && r.state === 'run', 'finishers recover');
+  assert.ok(r.total === total && r.time === time, 'without moving or running up the clock');
+}
 console.log('Platinum course frames, launch, landing, currents, controls and pinball circuit passed.');

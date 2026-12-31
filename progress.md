@@ -101,3 +101,13 @@ Original prompt: can you do both cups, and make sure to make them interesting an
 - Course music and crickets no longer follow the player into the menus. Sound.ambience() takes everything a scene should sound like and fades out the rest. The other courses with spectators now have crowd noise.
 - Menu hints and the signature move label follow the device in use and any remapped key. Hiding the tab after finishing no longer opens the pause menu. Estimated finish times use each bird's own pace.
 - Ran npm test, the build, all 16 course audits and every browser flow, including the new labels flow. Road time trials gave the same times in 256 seeded runs, so saved ghosts stay fair.
+
+## Fair starts, lost gamepads and Platinum effects
+
+- Touch and auto-run players no longer fluster at every start. The start is timed by what is pressed (`push`), not by a bird that runs by itself, and those players press hop for a flying start or a quick hatch. This also applies in time trials, so they can now set faster times. Keyboard and gamepad starts are unchanged.
+- A gamepad keeps its place when another is unplugged, so nobody drives somebody else's bird. Losing one that is in use pauses the race and names it. A racing key or gamepad button turns touch running off until the next touch.
+- A course that can't be fetched, such as after an update while a tab was open, now offers another try, a refresh or a way back instead of an empty screen.
+- Big Crow and Dragon Breath reach a lapped bird alongside on Platinum courses (`Race.gapZ`). Finishers there recover from a tumble, and gold and helmets wear off.
+- Platinum courses now have the item, move and helmet effects of the road courses: their own sounds, flames, shock rings, breaking shells, gold sparkles, dazzle stars and bird sizes. A soft bubble replaces the thin ring that the ground used to cut through.
+- The loading poster has rays, an egg and a panel for the tip. Time trials show the time to beat, and their results name the quickest lap and the old best. The finish word uses the place colours and gives the time. Course captions sit on dark strips, and split screen warnings no longer touch the place number.
+- 192 seeded races of eight computer birds, four per class on all 16 courses, finished in the same order and times as before. The 256 seeded road time trials matched too. The new mishaps browser flow covers loading failures, unplugged gamepads and switching from touch to keys.
