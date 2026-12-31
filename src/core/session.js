@@ -18,6 +18,9 @@ export function layout(n, wide) {
   return [[0, 0, 0.5, 0.5], [0.5, 0, 0.5, 0.5], [0, 0.5, 0.5, 0.5], [0.5, 0.5, 0.5, 0.5]].slice(0, n);
 }
 
+/** Slide the picture right and up by a share of the screen. The camera stays where it is, so it can't end up inside anything. */
+const slide = (cam, right, up = 0) => { if (Math.abs(right) + Math.abs(up) > 0.001 || cam.view) cam.setViewOffset(1, 1, -right, up, 1, 1); };
+
 /** One race on one track: rules, pictures and cameras together. */
 export class RaceSession {
   static async create(game, cfg) {
@@ -71,6 +74,7 @@ export class RaceSession {
       if (r.done) { c.doneT = (c.doneT ?? 0) + dt; c.orbit = smooth(0.2, 2.6, c.doneT) * 2.75 + Math.max(0, c.doneT - 2.6) * 0.12; }
       c.feel = this.game.settings?.camera ?? 'calm';
       c.update(dt * this.rate, r.view.p, { back: k?.back && !r.done && !r.trail, ground: (x, z) => this.groundAt(x, z) });
+      const to = this.game.beside?.() ?? [0, 0]; c.room = (c.room ?? [0, 0]).map((v, j) => v + (to[j] - v) * (1 - Math.exp(-dt * 3.5))); slide(c.cam, ...c.room);
       void i;
     });
   }
@@ -103,6 +107,9 @@ export class RaceSession {
     return this.t >= D * shots.length;
   }
 
+  /** The last shot is of the grid. Lift it above the course's name. */
+  clearName(cam) { const on = !this.race.platinum && this.shots && this.t >= 2.7 * (this.shots.length - 1); slide(cam, on ? 0.1 * clamp(innerWidth / innerHeight - 1, 0, 1) : 0, on ? 0.13 : 0); }
+
   pickShots() {
     const T = this.world.track.main, L = this.race.sectors?.at(-1) ?? T.len;
     return [{ s: L * 0.3, ds: [-16, 22], d: 0, h: [11, 7], ahead: 34 }, { s: L * 0.62, ds: [-20, 26], d: 3, h: [5, 13], ahead: 34 }, { s: T.len - 46, ds: [70, 26], d: 5, h: [3.2, 3.6], ahead: -26, ly: 1.2 }];
@@ -113,7 +120,7 @@ export class RaceSession {
   views(dt) {
     const { world, view } = this, sun = world.sunDir;
     if (this.free) return [{ scene: world.scene, camera: this.free, sun, fx: this.freeFx ?? {}, before: (v) => { world.focus(v.camera, this.freeAt ?? v.camera.position); view.lod(v.camera, 1); } }];
-    if (this.stage === 'intro') { const c = (this.icam ??= new THREE.PerspectiveCamera(52, 1, 0.2, 1500)); this.introDone = this.introCam(c); return [{ scene: world.scene, camera: c, sun, fx: { bars: 0.085 }, before: (v) => { world.focus(c, c.position); view.lod(c, 1); void v; } }]; }
+    if (this.stage === 'intro') { const c = (this.icam ??= new THREE.PerspectiveCamera(52, 1, 0.2, 1500)); this.introDone = this.introCam(c); this.clearName(c); return [{ scene: world.scene, camera: c, sun, fx: { bars: 0.085 }, before: (v) => { world.focus(c, c.position); view.lod(c, 1); void v; } }]; }
     const n = view.cams.length, rects = layout(n, this.game.settings?.split === 'side');
     return view.cams.map((c, i) => {
       const r = c.r;

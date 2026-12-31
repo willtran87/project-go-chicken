@@ -287,7 +287,10 @@ export class Platinum {
   rest(r, dt) {
     r.save();
     this.wearOff(r, dt);
-    if (this.id === 'fall') return;
+    if (this.id === 'fall') {
+      if (r.estimated && r.down === undefined) this.descend(r, dt);
+      return;
+    }
     const place = r.place_ - 1, orbit = this.id === 'orbit';
     r.v = pull(r.v, r.busy ? 9 : 25, 1.5, dt);
     r.z += r.v * dt;
@@ -304,6 +307,46 @@ export class Platinum {
     r.vy = 0;
     r.flap = flying;
     r.grounded = this.pin || (orbit && !flying && r.y < 0.2);
+  }
+
+  /** Still in the air when the results came up, so carry on down and land when the table says. */
+  descend(r, dt) {
+    const R = this.race, left = FLIGHT - r.z;
+    if (r.recovery > 0) this.recover(r, 0, dt);
+    else {
+      r.z += Math.min(left, (left * dt) / Math.max(dt, r.time - R.time));
+      r.s = r.z - (R.laps - 1) * r.track.len;
+      if (!r.chute && left < 70) {
+        r.chute = true;
+        r.opened = left;
+      }
+      r.flap = false;
+      r.y = pull(r.y, 0, 2, dt);
+      r.dx = pull(r.dx, left < CHUTE ? clamp((nest(r.time) - r.d) * 1.6, -9, 9) : 0, 5, dt);
+      r.d += r.dx * dt;
+      r.x = -r.d;
+      r.dir = -r.dx * 0.027;
+    }
+    if (r.recovery > 0 || FLIGHT - r.z > 0.2) return;
+    r.z = FLIGHT;
+    r.down = R.time;
+  }
+
+  /** Missed the nest: walk there, or be fished out of the sea first. */
+  recover(r, steer, dt) {
+    const target = nest(this.race.time);
+    r.recovery -= dt;
+    const u = 1 - r.recovery / r.landingTime;
+    const progress = r.rescue ? clamp((u - 0.16) * 1.25, 0, 1) : u;
+    r.d = target + r.miss * (1 - progress);
+    r.v = r.rescue ? 0 : 6;
+    if (!r.rescue && Math.sign(steer) === -Math.sign(r.miss)) r.recovery -= dt * 0.63;
+    r.dir = r.rescue ? Math.PI : (Math.sign(r.miss) * Math.PI) / 2;
+    r.x = -r.d;
+    if (r.recovery > 0) return;
+    r.recovery = 0;
+    r.s = this.race.track.len;
+    r.x = -(r.d = target);
   }
 
   /** Shift a lane just far enough to miss whatever stands in the next stretch. */
@@ -354,20 +397,7 @@ export class Platinum {
     } else if (sky) {
       limit = 14;
       if (r.recovery > 0) {
-        r.recovery -= dt;
-        const u = 1 - r.recovery / r.landingTime;
-        const target = nest(R.time);
-        const progress = r.rescue ? clamp((u - 0.16) * 1.25, 0, 1) : u;
-        r.d = target + r.miss * (1 - progress);
-        r.v = r.rescue ? 0 : 6;
-        if (!r.rescue && Math.sign(c.steer) === -Math.sign(r.miss)) r.recovery -= dt * 0.63;
-        r.dir = r.rescue ? Math.PI : (Math.sign(r.miss) * Math.PI) / 2;
-        r.x = -r.d;
-        if (r.recovery <= 0) {
-          r.recovery = 0;
-          r.s = R.track.len;
-          r.x = -(r.d = target);
-        }
+        this.recover(r, c.steer, dt);
         return;
       }
       if (!r.chute && left <= CHUTE && c.hopP) {

@@ -297,7 +297,8 @@ export class Game {
     const open = (start = 0) => this.menu(`<div class="layer dim"><div class="sheet paper"><h1>Taking a breather</h1>${why ? `<p class="why">${why}</p>` : ''}<div class="menu">${[['go', 'Back to the race'], ...(this.mode === 'cup' ? [] : [['again', 'Start again']]), ['settings', 'Settings'], ['quit', this.mode === 'cup' ? 'Leave the cup' : 'Leave the race']].map(([k, a]) => `<button class="ticket" data-k="${k}">${a}</button>`).join('')}</div></div></div>`, { go, again: () => { this.audio.muffle(false); this.startRace(this.track); }, settings: () => this.options(() => open(this.mode === 'cup' ? 1 : 2)), quit: () => { this.audio.muffle(false); this.leave(); } }, { cancel: go, start }); open();
   }
 
-  leave() { this.cover('', '', async () => { this.endRace(); this.toTitle(); }); }
+  /** Stay paused until the title is up: a paused race takes no more steps, so it can't miss what has been cleared away. */
+  leave() { this.cover('', '', async () => { this.endRace(); this.toTitle(); this.paused = false; }); }
   endRace() { this.huds?.forEach((h) => h.remove()); this.huds = null; this.bigMap = null; this.hudLayer.replaceChildren(); this.hudLayer.classList.remove('wait'); this.ghost?.dispose(); this.ghost = null; this.jingled = false; this.session?.dispose(); this.session = null; }
 
   // ------------------------------------------------------------ ghosts
@@ -310,10 +311,23 @@ export class Game {
     const row = (r, i, extra, more = '') => `<div class="r ${r.human !== null ? 'me' : ''}" style="--pc:var(--p${r.human ?? 0});animation-delay:${i * 0.06}s"><b class="m${i + 1}">${i + 1}</b><img src="${this.icons.face[r.spec.id]}" alt=""><span>${r.spec.name}${r.human !== null && this.players.length > 1 ? ` (P${r.human + 1})` : ''}</span><span>${extra}</span><u>${more}</u></div>`;
     if (trial) { const r = order[0], T = (this.records.trial ??= {}), key = recordKey(this.track), old = T[key]; if (!old || r.time < old) { T[key] = +r.time.toFixed(3); save('records', this.records); save('ghost.' + key, { id: r.spec.id, d: s.recording }); head = old ? `${(old - r.time).toFixed(2)} seconds faster!` : 'A time to beat'; } else head = `${(r.time - old).toFixed(2)} seconds off your best`; const quick = Math.min(...r.laps); rows = [...r.laps.map((l, i) => `<div class="r"><b>${i + 1}</b><span></span><span>${this.track.sectors ? 'Sector' : 'Lap'} ${i + 1}${l === quick && !this.track.sectors ? ' <small>quickest</small>' : ''}</span><span>${clock(l)}</span><u></u></div>`), `<div class="r me" style="--pc:var(--p0)"><b></b><img src="${this.icons.face[r.spec.id]}" alt=""><span>Total</span><span>${clock(r.time)}</span><u></u></div>`, ...(old ? [`<div class="r was"><b></b><span></span><span>${r.time < old ? 'Old best' : 'Your best'}</span><span>${clock(old)}</span><u></u></div>`] : [])].join(''); }
     else rows = order.map((r, i) => row(r, i, (r.estimated ? '≈ ' : '') + clock(r.time), this.mode === 'cup' ? `+${POINTS[i]}` : '')).join('');
-    if (this.mode === 'cup') { order.forEach((r, i) => { const p = (this.cup.pts[r.spec.id] ??= { id: r.spec.id, human: r.human, pts: 0, wins: 0 }); p.pts += POINTS[i]; if (!i) p.wins++; }); if (this.cup.tour.tracks[this.cup.n + 1]) save('cuprun', packCup(this.cup, this.cls, this.players)); }
+    if (this.mode === 'cup') { order.forEach((r, i) => { const p = (this.cup.pts[r.spec.id] ??= { id: r.spec.id, human: r.human, pts: 0, wins: 0 }); p.pts += POINTS[i]; if (!i) p.wins++; }); if (this.cup.tour.tracks[this.cup.n + 1]) save('cuprun', packCup(this.cup, this.cls, this.players)); else this.settle(); }
     const hoopScore = R.hoops.length ? `<div class="haul">${s.view.humans.map((r) => `<span>${r.spec.name} &nbsp; ${r.hoopCount === R.hoops.length ? 'Gold badge!' : r.hoopCount + '/3 hoops'}</span>`).join('')}</div>` : '';
     const btns = this.mode === 'cup' ? [['next', 'Standings']] : [['again', 'Race again'], ['pick', 'Other course'], ['home', 'Finish']];
     this.menu(`<div class="layer"><div class="side"><h1 class="sign">${head}</h1><div class="table paper">${rows}</div>${hoopScore}<div class="menu">${btns.map(([k, a]) => `<button class="ticket" data-k="${k}">${a}</button>`).join('')}</div></div></div>`, { next: () => this.standings(), again: () => this.startRace(this.track), pick: () => this.cover('', '', async () => { this.endRace(); this.film.now = null; this.toTracks(); }), home: () => this.leave() }, { hint: false }); this.fresh = 0.6;
+  }
+
+  /** The last race decides the cup there and then, so closing the page before the podium neither loses it nor buys another try. */
+  settle() {
+    const C = this.cup.tour === CUPS[0] ? (this.records.cup ??= {}) : ((this.records.tours ??= {})[this.cup.tour.id] ??= {}), at = standings(this.cup.pts).findIndex((p) => p.human !== null) + 1;
+    save('cuprun', null); if (!C[this.cls] || at < C[this.cls]) { C[this.cls] = at; save('records', this.records); }
+  }
+
+  /** How far to slide the picture, right and up, so that the birds run beside the results or, on a tall screen, below them. */
+  beside() {
+    const n = this.session?.view.cams.length, r = this.state === 'results' && (n === 1 || (n === 2 && this.settings.split !== 'side')) && this.screen.querySelector('.side')?.getBoundingClientRect();
+    if (!r) return [0, 0]; const edge = r.right / innerWidth, foot = r.bottom / innerHeight;
+    return edge < 0.75 ? [edge / 2, 0] : n === 1 && foot < 0.85 ? [0, -(foot - 0.5) - 0.04] : [0, 0];
   }
 
   standings() {
@@ -344,8 +358,8 @@ export class Game {
 
   podium() {
     this.cover('', '', async () => {
-      const list = this.cup.list; this.endRace(); save('cuprun', null); this.podT = 0; const Y = this.film.yard; Y.stage = 'film'; Y.applyLook(); this.audio.music('title', { fade: 0.4 }); this.audio.ambience({ crowd: 0.35 }); this.audio.jingle?.('win');
-      const h = list.filter((p) => p.human !== null).sort((a, b) => list.indexOf(a) - list.indexOf(b))[0], at = list.indexOf(h) + 1, C = this.cup.tour === CUPS[0] ? (this.records.cup ??= {}) : ((this.records.tours ??= {})[this.cup.tour.id] ??= {}); if (!C[this.cls] || at < C[this.cls]) { C[this.cls] = at; save('records', this.records); }
+      const list = this.cup.list; this.endRace(); this.podT = 0; const Y = this.film.yard; Y.stage = 'film'; Y.applyLook(); this.audio.music('title', { fade: 0.4 }); this.audio.ambience({ crowd: 0.35 }); this.audio.jingle?.('win');
+      const h = list.find((p) => p.human !== null), at = list.indexOf(h) + 1;
       this.trophies ??= {};
       this.trophy = this.trophies[this.cup.tour.id] ??= trophyFor(this.cup.tour.id);
       if (!this.trophy.parent) Y.world.scene.add(this.trophy);

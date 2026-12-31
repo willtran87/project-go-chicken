@@ -131,12 +131,18 @@ export function grassMaterial(root, tip) {
   return m;
 }
 
-/** Fire, used for jets, burners and braziers. */
+/** Fire, used for jets, burners and braziers. It fades towards its edges, so it has no hard rim, and close to the camera, so it is never a wall of light across the picture. */
 export const flameMaterial = () => new THREE.ShaderMaterial({
-  transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uTime: shared.time, k: { value: 1 } },
-  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: `varying vec2 vUv; uniform float uTime, k; ${NOISE} void main(){ vec2 p = vUv; float n = fbm(vec2(p.x * 9.0, p.y * 3.2 - uTime * 3.4)); float h = p.y / max(k, 0.01);
-    float a = smoothstep(0.25, 0.75, n + 0.55 - h * 0.95) * smoothstep(1.05, 0.7, h) * step(0.01, k); vec3 c = mix(vec3(3.2, 0.5, 0.06), vec3(5.0, 2.6, 0.6), smoothstep(0.5, 1.1, n + 0.4 - h * 0.6)); gl_FragColor = vec4(c * a, a); }`,
+  transparent: true, depthWrite: false, side: THREE.DoubleSide, premultipliedAlpha: true, uniforms: { uTime: shared.time, k: { value: 1 } },
+  vertexShader: 'varying vec2 vUv; varying vec3 vN, vV; void main(){ vUv = uv; vec4 v = modelViewMatrix * vec4(position, 1.0); vN = normalMatrix * normal; vV = v.xyz; gl_Position = projectionMatrix * v; }',
+  fragmentShader: `varying vec2 vUv; varying vec3 vN, vV; uniform float uTime, k; ${NOISE} void main(){
+    float h = vUv.y / max(k, 0.01), round = abs(vUv.x - 0.5) * 16.0; // mirrored, so there is no seam up the back
+    float n = fbm(vec2(round, vUv.y * 4.0 - uTime * 3.6)), lick = fbm(vec2(round * 0.45 + 9.0, vUv.y * 1.5 - uTime * 2.1));
+    float heat = n * 0.75 + lick * 0.75 + 0.42 - h * 1.05;
+    float a = smoothstep(0.42, 0.78, heat) * smoothstep(1.05, 0.6, h) * smoothstep(0.0, 0.07, vUv.y) * step(0.01, k);
+    a *= smoothstep(0.05, 0.6, abs(dot(normalize(vN), normalize(vV)))) * smoothstep(2.0, 7.5, length(vV));
+    vec3 c = mix(vec3(1.5, 0.16, 0.03), vec3(1.7, 0.62, 0.05), smoothstep(0.5, 0.85, heat)); c = mix(c, vec3(1.9, 1.25, 0.35), smoothstep(0.85, 1.2, heat));
+    gl_FragColor = vec4(c * a, a * 0.8); }`,
 });
 
 /** A slow sea of cloud, far below. */
