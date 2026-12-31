@@ -50,7 +50,7 @@ On Platinum courses the item eggs give peppers, shells, crows or golden eggs. Ri
 
 ## Ways to play
 
-- **Championships** — Pick a cup, then a speed class. Earn points across four races. Each cup keeps a separate best finish for each class.
+- **Championships:** pick a cup, then a speed class. Earn points across four races. Each cup keeps a separate best finish for each class. A cup in progress is saved after every race, so you can leave or close the page and carry on later.
 - **Single race:** pick a course and run.
 - **Time trial:** just you and your ghost.
 
@@ -85,7 +85,7 @@ These are the usual controls. To change them, choose Settings, then Controls, fr
 - **Slide:** hop while turning and keep holding. Sparks go blue, orange, then pink. Let go for a boost, bigger for each colour. Steer against the slide to hold a wider line.
 - **Flap:** hold hop in the air to glide.
 - **Trick:** tap hop as you leave a ramp or go over a bump. Bumps are only there in races.
-- **Hurdles.** Tap hop just before a standing bar in the Cluckosseum for a higher jump.
+- **Hurdles:** tap hop just before a standing bar in the Cluckosseum for a higher jump.
 - **Slide chains:** in races, start another slide soon after a boost. Each one in a chain gives a longer boost, up to four.
 - **Slipstream:** tuck in behind another bird. The wind builds up until it throws you past.
 - **Flying start:** press run just before GO. Too early and you will fluster. With touch or auto-run, press hop instead.
@@ -185,7 +185,7 @@ npm run audio      # rebuild all sound (needs uv and ffmpeg)
 ## Tests
 
 ```
-npm test                         # signature moves, race feel, the camera, items, course rewards, bird fairness and full AI races on every course in every class
+npm test                         # signature moves, race feel, the camera, items, course rewards, saved cups, bird fairness and full AI races on every course in every class
 node tools/balance-road.mjs      # compare racing lines, items and slides in the first three cups, optionally pass course IDs
 node tools/test-fair.mjs 24        # how often each bird wins on the Platinum courses, over 24 races per course and class
 node tools/balance-platinum.mjs   # compare three scripted driving strategies in each class, optionally pass course IDs

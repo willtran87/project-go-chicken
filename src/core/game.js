@@ -16,6 +16,7 @@ import { Hud, clock, mapSvg, ORD } from '../ui/hud.js';
 import { Sound } from './audio.js';
 import { ACTIONS, Controls, SETS, isPad, kbd, plain, refused } from './controls.js';
 import { Input } from './input.js';
+import { dropQuality, openCup, openQuality, packCup, standings } from './saves.js';
 import { GHOST_HZ, layout, RaceSession } from './session.js';
 
 // What you can hear around each course, louder where more birds are watching.
@@ -41,7 +42,7 @@ export class Game {
     addEventListener('pointermove', (e) => { this.mouse = e.clientX + ',' + e.clientY; }); // where it was: a page that opens under a resting pointer isn't being pointed at
     this.settings = { music: 7, sfx: 8, quality: 'auto', blur: 1, camera: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'calm' : 'punchy', autorun: false, split: 'stack', rumble: true, ...load('settings', {}) };
     this.records = load('records', {}); this.pipe = new Pipeline(canvas); this.controls = new Controls(load('controls', {})); this.input = new Input(this.settings, this.controls); this.audio = new Sound(this.settings);
-    this.auto = { q: load('autoq', 'high'), slow: 0, n: 0 }; this.pipe.setQuality(this.settings.quality === 'auto' ? this.auto.q : this.settings.quality);
+    this.setAuto(openQuality(load('autoq', null))); this.pipe.setQuality(this.settings.quality === 'auto' ? this.auto.q : this.settings.quality);
     this.wipe = el('<div class="layer wipe"><div><svg class="egg" viewBox="0 0 100 130" aria-hidden="true"><path d="M50 4C74 4 94 48 94 80a44 44 0 0 1-88 0C6 48 26 4 50 4Z" fill="var(--cream)" stroke="var(--ink)" stroke-width="6"/><path d="M7 72l14-9 12 12 13-14 13 13 13-13 12 12 9-6M12 98l11-7 12 10 14-11 14 11 13-10 11 7" fill="none" stroke="var(--yolk)" stroke-width="7" stroke-linejoin="round"/></svg><h2></h2><p></p></div></div>'); this.screen = el('<div class="layer"></div>'); this.hudLayer = el('<div class="layer"></div>'); ui.append(this.hudLayer, this.screen, this.wipe, this.touchPads());
     this.state = 'boot'; this.focus = 0; this.players = [{ dev: 'solo', bird: 0 }]; this.cls = load('cls', 'hen'); this.time = 0; this.busy = false;
     addEventListener('resize', () => this.pipe.resize()); addEventListener('pointerdown', (e) => { this.audio.unlock(); if (e.pointerType === 'touch') this.input.touch.on = true; ui.classList.toggle('touching', this.input.touch.on); }); addEventListener('keydown', () => this.audio.unlock());
@@ -65,9 +66,9 @@ export class Game {
   begin(skip = false) { this.state = 'film'; this.shown = 0; this.film.play(); this.audio.unlock(); this.audio.ambience(); if (skip) { this.film.skip(); this.toTitle(); } else { this.audio.music('opening', { fade: 0.05 }); this.show('<div class="layer"><div class="skip"><kbd data-does="ok"></kbd>Skip</div></div>'); } }
 
   toTitle() {
-    this.state = 'title'; if (!this.film.done) this.film.skip(); this.film.now = null; this.audio.music('title', { fade: 1.2 }); this.audio.ambience();
-    this.menu(`<div class="layer title"><div class="menu">${[['cup', 'Championships', 'Four cups, sixteen courses'], ['race', 'Single race', 'Pick a course and run'], ['trial', 'Time trial', 'Just you and your ghost'], ['help', 'How to run', 'Controls and tricks'], ['settings', 'Settings', 'Sound, picture, controls'], ['film', 'Opening film', 'Watch it again']].map(([k, a, b]) => `<button class="ticket" data-k="${k}">${a}<small>${b}</small></button>`).join('')}</div></div>`, {
-      cup: () => this.toPlayers('cup'), race: () => this.toPlayers('race'), trial: () => { this.mode = 'trial'; this.players = [{ dev: 'solo', bird: this.players[0].bird }]; this.toRoster(); }, help: () => this.help(), settings: () => this.options(), film: () => this.cover('', '', async () => { this.audio.music(null); this.begin(); }),
+    const on = openCup(load('cuprun', null)); this.state = 'title'; if (!this.film.done) this.film.skip(); this.film.now = null; this.audio.music('title', { fade: 1.2 }); this.audio.ambience();
+    this.menu(`<div class="layer title"><div class="menu">${[['cup', 'Championships', on ? `${on.tour.name} Cup: race ${on.n + 1} is next` : 'Four cups, sixteen courses'], ['race', 'Single race', 'Pick a course and run'], ['trial', 'Time trial', 'Just you and your ghost'], ['help', 'How to run', 'Controls and tricks'], ['settings', 'Settings', 'Sound, picture, controls'], ['film', 'Opening film', 'Watch it again']].map(([k, a, b]) => `<button class="ticket" data-k="${k}">${a}<small>${b}</small></button>`).join('')}</div></div>`, {
+      cup: () => (on ? this.toCup(on) : this.toPlayers('cup')), race: () => this.toPlayers('race'), trial: () => { this.mode = 'trial'; this.players = [{ dev: 'solo', bird: this.players[0].bird }]; this.toRoster(); }, help: () => this.help(), settings: () => this.options(), film: () => this.cover('', '', async () => { this.audio.music(null); this.begin(); }),
     });
   }
 
@@ -113,6 +114,18 @@ export class Game {
     const line = (n) => { const a = this.input.assign(n); return n === 1 ? 'Everything you have plugged in' : a ? a.map((d, i) => `P${i + 1}: ${this.input.label(d).replace('Keyboard: ', '')}`).join('<br>') : 'Plug in another gamepad'; }, html = () => `<div class="layer page dim"><header><h1 class="sign">How many birds?</h1></header><div class="mid"><div class="cards count">${[1, 2, 3, 4].map((n) => `<button class="card paper ${this.input.assign(n) ? '' : 'off'}" data-k="${n}"><b>${n}</b><span>${line(n)}</span></button>`).join('')}</div></div></div>`;
     const pick = (k) => { const a = this.input.assign(+k); if (!a) { this.audio.play('back'); return; } const used = new Set(); this.players = a.map((dev, i) => { let b = this.players[i]?.bird ?? i; while (used.has(b)) b = (b + 1) % CAST.length; used.add(b); return { dev, bird: b }; }); this.toRoster(); };
     const open = (start) => this.menu(html(), Object.fromEntries([1, 2, 3, 4].map((n) => [n, pick])), { cancel: () => this.toTitle(), start }); open(this.players.length - 1); this.padsSeen = this.input.plugged; this.refresh = () => open(this.focus);
+  }
+
+  /** A cup that was cut short, by leaving or by closing the page. Everyone needs something to play with again. */
+  toCup(c) {
+    this.mode = 'cup'; this.state = 'players'; this.audio.ambience(); const list = standings(c.pts), { tracks } = c.tour;
+    const who = c.birds.map((b, i) => `<span>${c.birds.length > 1 ? `P${i + 1} ` : ''}${CAST[b].name}: ${ORD[list.findIndex((p) => p.id === CAST[b].id)]}</span>`).join(' &nbsp; ');
+    const go = () => {
+      const a = this.input.assign(c.birds.length); if (!a) { this.audio.play('back'); return; }
+      Object.assign(this, { players: a.map((dev, i) => ({ dev, bird: c.birds[i] })), cls: c.cls, tour: c.tour, cup: { tour: c.tour, n: c.n, pts: c.pts, list } }); this.lineup(); this.regrid(); this.startRace(tracks[c.n]);
+    };
+    const open = (start) => this.menu(`<div class="layer dim"><div class="sheet paper"><h1>${c.tour.name} Cup</h1><p class="why">${CLASSES[c.cls].name} class, race ${c.n + 1} of ${tracks.length}<br>${who}</p><div class="menu">${[['go', 'Carry on', this.input.assign(c.birds.length) ? tracks[c.n].name : 'Press a button on each gamepad'], ['fresh', 'New cup', ''], ['quit', 'Back', '']].map(([k, a, b]) => `<button class="ticket" data-k="${k}">${a}${b && `<small>${b}</small>`}</button>`).join('')}</div></div></div>`, { go, fresh: () => this.toPlayers('cup'), quit: () => this.toTitle() }, { cancel: () => this.toTitle(), start });
+    open(0); this.padsSeen = this.input.plugged; this.refresh = () => open(this.focus);
   }
 
   toRoster() {
@@ -161,7 +174,7 @@ export class Game {
     const ranks = selected === CUPS[0] ? this.records.cup : this.records.tours?.[selected.id];
     const kinds = trial ? '' : `<div class="classes">${Object.entries(CLASSES).map(([k, c]) => `<button class="ticket ${k === this.cls ? 'sel' : ''}" data-k="${k}">${c.name}<small>${cup && ranks?.[k] ? 'Best finish ' + ORD[ranks[k] - 1] : c.note}</small></button>`).join('')}</div>`;
     const go = (i) => {
-      if (cup) { this.cup = { tour: selected, n: 0, pts: {} }; this.lineup(); }
+      if (cup) { this.cup = { tour: selected, n: 0, pts: {} }; save('cuprun', null); this.lineup(); }
       this.startRace(tracks[i]);
     };
     const act = Object.fromEntries(tracks.map((_, i) => ['t' + i, () => go(i)]));
@@ -192,7 +205,7 @@ export class Game {
   /** A course that can't be fetched: the connection dropped, or the game was updated while this tab was open. */
   noCourse(track) {
     this.endRace(); this.state = 'tracks'; this.film.now = null; this.paused = false; this.audio.music('title', { fade: 0.4 }); this.audio.ambience();
-    this.menu(`<div class="layer dim"><div class="sheet paper"><h1>${track.name} would not open</h1><p class="why">Check your connection, then try again. If that doesn't help, refresh the page.</p><div class="menu">${[['again', 'Try again'], ['fresh', 'Refresh the page'], ['quit', this.mode === 'cup' ? 'Leave the cup' : 'Other course']].map(([k, a]) => `<button class="ticket" data-k="${k}">${a}</button>`).join('')}</div></div></div>`, { again: () => this.startRace(track), fresh: () => location.reload(), quit: () => (this.mode === 'cup' ? this.toTitle() : this.toTracks()) });
+    this.menu(`<div class="layer dim"><div class="sheet paper"><h1>${track.name} would not open</h1><p class="why">Check your connection, then try again. If that doesn't help, refresh the page.${this.mode === 'cup' && this.cup.n ? ' Your cup is saved.' : ''}</p><div class="menu">${[['again', 'Try again'], ['fresh', 'Refresh the page'], ['quit', this.mode === 'cup' ? 'Leave the cup' : 'Other course']].map(([k, a]) => `<button class="ticket" data-k="${k}">${a}</button>`).join('')}</div></div></div>`, { again: () => this.startRace(track), fresh: () => location.reload(), quit: () => (this.mode === 'cup' ? this.toTitle() : this.toTracks()) });
   }
 
   async openCourse(track) {
@@ -297,23 +310,25 @@ export class Game {
     const row = (r, i, extra, more = '') => `<div class="r ${r.human !== null ? 'me' : ''}" style="--pc:var(--p${r.human ?? 0});animation-delay:${i * 0.06}s"><b class="m${i + 1}">${i + 1}</b><img src="${this.icons.face[r.spec.id]}" alt=""><span>${r.spec.name}${r.human !== null && this.players.length > 1 ? ` (P${r.human + 1})` : ''}</span><span>${extra}</span><u>${more}</u></div>`;
     if (trial) { const r = order[0], T = (this.records.trial ??= {}), key = recordKey(this.track), old = T[key]; if (!old || r.time < old) { T[key] = +r.time.toFixed(3); save('records', this.records); save('ghost.' + key, { id: r.spec.id, d: s.recording }); head = old ? `${(old - r.time).toFixed(2)} seconds faster!` : 'A time to beat'; } else head = `${(r.time - old).toFixed(2)} seconds off your best`; const quick = Math.min(...r.laps); rows = [...r.laps.map((l, i) => `<div class="r"><b>${i + 1}</b><span></span><span>${this.track.sectors ? 'Sector' : 'Lap'} ${i + 1}${l === quick && !this.track.sectors ? ' <small>quickest</small>' : ''}</span><span>${clock(l)}</span><u></u></div>`), `<div class="r me" style="--pc:var(--p0)"><b></b><img src="${this.icons.face[r.spec.id]}" alt=""><span>Total</span><span>${clock(r.time)}</span><u></u></div>`, ...(old ? [`<div class="r was"><b></b><span></span><span>${r.time < old ? 'Old best' : 'Your best'}</span><span>${clock(old)}</span><u></u></div>`] : [])].join(''); }
     else rows = order.map((r, i) => row(r, i, (r.estimated ? '≈ ' : '') + clock(r.time), this.mode === 'cup' ? `+${POINTS[i]}` : '')).join('');
-    if (this.mode === 'cup') { order.forEach((r, i) => { const p = (this.cup.pts[r.spec.id] ??= { id: r.spec.id, human: r.human, pts: 0, wins: 0 }); p.pts += POINTS[i]; if (!i) p.wins++; }); }
+    if (this.mode === 'cup') { order.forEach((r, i) => { const p = (this.cup.pts[r.spec.id] ??= { id: r.spec.id, human: r.human, pts: 0, wins: 0 }); p.pts += POINTS[i]; if (!i) p.wins++; }); if (this.cup.tour.tracks[this.cup.n + 1]) save('cuprun', packCup(this.cup, this.cls, this.players)); }
     const hoopScore = R.hoops.length ? `<div class="haul">${s.view.humans.map((r) => `<span>${r.spec.name} &nbsp; ${r.hoopCount === R.hoops.length ? 'Gold badge!' : r.hoopCount + '/3 hoops'}</span>`).join('')}</div>` : '';
     const btns = this.mode === 'cup' ? [['next', 'Standings']] : [['again', 'Race again'], ['pick', 'Other course'], ['home', 'Finish']];
     this.menu(`<div class="layer"><div class="side"><h1 class="sign">${head}</h1><div class="table paper">${rows}</div>${hoopScore}<div class="menu">${btns.map(([k, a]) => `<button class="ticket" data-k="${k}">${a}</button>`).join('')}</div></div></div>`, { next: () => this.standings(), again: () => this.startRace(this.track), pick: () => this.cover('', '', async () => { this.endRace(); this.film.now = null; this.toTracks(); }), home: () => this.leave() }, { hint: false }); this.fresh = 0.6;
   }
 
   standings() {
-    const list = Object.values(this.cup.pts).sort((a, b) => b.pts - a.pts || b.wins - a.wins), tracks = this.cup.tour.tracks, last = this.cup.n >= tracks.length - 1; this.cup.list = list;
+    const list = standings(this.cup.pts), tracks = this.cup.tour.tracks, last = this.cup.n >= tracks.length - 1; this.cup.list = list;
     const rows = list.map((p, i) => `<div class="r ${p.human !== null ? 'me' : ''}" style="--pc:var(--p${p.human ?? 0});animation-delay:${i * 0.05}s"><b class="m${i + 1}">${i + 1}</b><img src="${this.icons.face[p.id]}" alt=""><span>${CAST.find((c) => c.id === p.id).name}${p.human !== null && this.players.length > 1 ? ` (P${p.human + 1})` : ''}</span><span>${p.wins ? `${p.wins} ${p.wins > 1 ? 'wins' : 'win'}` : ''}</span><u>${p.pts}</u></div>`).join('');
     this.menu(`<div class="layer"><div class="side"><h1 class="sign">${last ? 'Final standings' : `After race ${this.cup.n + 1} of ${tracks.length}`}</h1><div class="table paper">${rows}</div><div class="menu"><button class="ticket" data-k="go">${last ? 'To the podium' : `On to ${tracks[this.cup.n + 1].name}`}</button></div></div></div>`, { go: () => this.nextCourse(last) }, { hint: false }); this.fresh = 0.5;
   }
 
+  /** The next race starts with the leader at the back, and people behind everyone else. */
+  regrid() { const id = (e) => this.cup.list.findIndex((p) => p.id === e.id); this.entries.sort((a, b) => (a.human !== null) - (b.human !== null) || id(b) - id(a)); }
+
   nextCourse(last) {
     const advance = () => {
       if (last) return this.podium();
-      const id = (entry) => this.cup.list.findIndex((p) => p.id === entry.id);
-      this.entries.sort((a, b) => (a.human !== null) - (b.human !== null) || id(b) - id(a));
+      this.regrid();
       this.startRace(this.cup.tour.tracks[++this.cup.n]);
     };
     if (!this.track.platinum) return advance();
@@ -329,7 +344,7 @@ export class Game {
 
   podium() {
     this.cover('', '', async () => {
-      const list = this.cup.list; this.endRace(); this.podT = 0; const Y = this.film.yard; Y.stage = 'film'; Y.applyLook(); this.audio.music('title', { fade: 0.4 }); this.audio.ambience({ crowd: 0.35 }); this.audio.jingle?.('win');
+      const list = this.cup.list; this.endRace(); save('cuprun', null); this.podT = 0; const Y = this.film.yard; Y.stage = 'film'; Y.applyLook(); this.audio.music('title', { fade: 0.4 }); this.audio.ambience({ crowd: 0.35 }); this.audio.jingle?.('win');
       const h = list.filter((p) => p.human !== null).sort((a, b) => list.indexOf(a) - list.indexOf(b))[0], at = list.indexOf(h) + 1, C = this.cup.tour === CUPS[0] ? (this.records.cup ??= {}) : ((this.records.tours ??= {})[this.cup.tour.id] ??= {}); if (!C[this.cls] || at < C[this.cls]) { C[this.cls] = at; save('records', this.records); }
       this.trophies ??= {};
       this.trophy = this.trophies[this.cup.tour.id] ??= trophyFor(this.cup.tour.id);
@@ -355,6 +370,7 @@ export class Game {
         const rects = layout(2, S.split === 'side');
         this.huds.forEach((hud, i) => hud.setRect(rects[i]));
       }
+      if (k === 'quality' && S.quality === 'auto') this.setAuto(openQuality(null)); // asked for again, so start from the top
       if (k === 'quality') this.pipe.setQuality(S.quality === 'auto' ? this.auto.q : S.quality);
       draw(k);
     };
@@ -417,7 +433,9 @@ export class Game {
     const v = this.state === 'roster' || this.state === 'podium' ? this.film.yard.views(dt) : this.session && (this.state === 'race' || this.state === 'results' || this.state === 'handoff') ? this.session.views(dt) : this.film?.now ? this.film.views() : null; if (v) this.pipe.render(v, dt);
   }
 
+  setAuto(a) { this.auto = { ...a, slow: 0, n: 0 }; save('autoq', a); }
+
   /** Drop picture quality if this machine can't keep up. */
-  watch(ms) { if (this.settings.quality !== 'auto' || this.busy || document.hidden || this.state !== 'race' || this.paused) return; const A = this.auto; A.n++; if (ms > 24) A.slow++; if (A.n >= 240) { if (A.slow > 130 && A.q !== 'low') { A.q = A.q === 'high' ? 'medium' : 'low'; save('autoq', A.q); this.pipe.setQuality(A.q); } A.n = A.slow = 0; } }
+  watch(ms) { if (this.settings.quality !== 'auto' || this.busy || document.hidden || this.state !== 'race' || this.paused) return; const A = this.auto; A.n++; if (ms > 24) A.slow++; if (A.n >= 240) { if (A.slow > 130 && A.q !== 'low') { this.setAuto(dropQuality(A)); this.pipe.setQuality(this.auto.q); } else A.n = A.slow = 0; } }
 }
 void esc;

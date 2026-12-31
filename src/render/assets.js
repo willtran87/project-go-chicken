@@ -8,7 +8,7 @@ export const url = (p) => base + p;
 const gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const cache = new Map();
 /** Shared clock and wind for everything that sways. */
-export const shared = { time: { value: 0 }, wind: { value: 1 } };
+export const shared = { time: { value: 0 }, wind: { value: 1 }, samples: { value: 4 } }; // samples: how many each pixel is drawn with
 
 /** A dropped connection should cost a moment, not the whole game. */
 export const retry = (fn, n = 4) => fn().catch((e) => { if (n <= 1) throw e; return new Promise((ok) => setTimeout(ok, 350 * (5 - n))).then(() => retry(fn, n - 1)); });

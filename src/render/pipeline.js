@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { shared } from './assets.js';
 
 const VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 const pass = (fragmentShader, uniforms, extra = {}) => new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader, uniforms, depthTest: false, depthWrite: false, toneMapped: false, ...extra });
@@ -103,7 +104,7 @@ export class Pipeline {
   }
 
   setQuality(q) {
-    this.quality = q;
+    this.quality = q; shared.samples.value = q === 'low' ? 0 : 4;
     for (const s of this.sets.values()) this.dispose(s);
     this.sets.clear(); this.resize();
   }
@@ -124,7 +125,7 @@ export class Pipeline {
     for (const [k, o] of this.sets) if (this.time - o.used > 2) { this.dispose(o); this.sets.delete(k); }
     const o = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false };
     const depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
-    s = { w, h, used: this.time, scene: new THREE.WebGLRenderTarget(w, h, { ...o, depthBuffer: true, depthTexture, samples: this.quality === 'low' ? 0 : 4 }), down: [], up: [] };
+    s = { w, h, used: this.time, scene: new THREE.WebGLRenderTarget(w, h, { ...o, depthBuffer: true, depthTexture, samples: shared.samples.value }), down: [], up: [] };
     let a = w, b = h;
     for (let i = 0; i < 6; i++) { a = Math.max(2, a >> 1); b = Math.max(2, b >> 1); s.down.push(new THREE.WebGLRenderTarget(a, b, o)); s.up.push(new THREE.WebGLRenderTarget(a, b, o)); }
     s.rays = new THREE.WebGLRenderTarget(Math.max(2, w >> 2), Math.max(2, h >> 2), o);

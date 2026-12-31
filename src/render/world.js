@@ -205,8 +205,9 @@ export class World {
   strip(p, rows, flat) {
     if (rows[0][1].bare) return; // a prop is the floor here
     const pos = [], nor = [], col = [], edge = [], road = [], idx = [], cut = [], lift = p.id ? 0.035 : 0, q = {}, M = this.track.main, f = {}, rag = (this.theme.surfaces[0].rag ?? 0) * 0.55;
-    const cols = 13;
+    const cols = 13, gapAt = (s) => p.metaAt(p.closed ? p.wrap(s) : clamp(s, 0, p.len - 0.01)).gap;
     for (const [s, m] of rows) {
+      const worn = this.theme.terrain && flat === undefined && !m.bridge && (gapAt(s - 2) || gapAt(s + 0.01)); // at a jump the dirt wears away into the grass
       const w = p.val(p.w, s), W = w + p.val(p.sh, s), bank = flat === undefined ? p.val(p.b, s) : 0, slope = flat === undefined ? p.val(p.ty, s) : 0, F = this.track.def.floor;
       p.pos(s, 0, q); if (flat !== undefined) q.y = flat + 0.02;
       const rx = -q.tz, rz = q.tx, n = V(-rx * bank - q.tx * slope, 1, -rz * bank - q.tz * slope).normalize();
@@ -214,6 +215,7 @@ export class World {
         const x = q.x + rx * d, z = q.z + rz * d;
         let y = q.y + bank * d + dy + lift;
         if (e > 900) { e = 9; y = Math.min(this.height(x, z) - 0.05, y + 0.6); } else if (e > 400) { e = W - w; y = (F ?? flat ?? q.y) - 0.2; }
+        if (worn) e = Math.max(e, 1.5);
         if (this.lanes.length) e = Math.min(e, this.lane(x, z));
         pos.push(x, y, z); nor.push(n.x + rx * nx, n.y * (Math.abs(nx) > 1 ? 0.2 : 1), n.z + rz * nx); col.push(shade, shade, shade); edge.push(e); road.push(d, s);
         if (p.id) { M.find(x, z, f); cut.push(Math.abs(M.val(M.y, f.s) - y) < 3 ? M.val(M.w, f.s) - Math.abs(f.d) - rag : -9); }

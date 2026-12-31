@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { shared } from './assets.js';
 import { PALETTE } from '../ui/palette.js';
 
 export const TAU = Math.PI * 2,
@@ -32,19 +33,23 @@ export function paint(width, height, draw, { unlit = false } = {}) {
 // materials in spatial batches. Animated assemblies have their own pivot.
 // When a runner is flattened the chase camera can pass through the obstacle.
 // Fade only the geometry between the lens and the runner. Using view depth
-// keeps this independent for each player's camera in split screen.
+// keeps this independent for each player's camera in split screen. It goes in
+// fine dots: see-through parts would cut holes in the ones behind them.
 export function softenCloseup(material, source = material) {
   // Three's clone omits shader hooks. Keep the prop's original emissive
   // colours and wind effect when adding the camera fade to a moving copy.
   const compile = source.onBeforeCompile, key = source.customProgramCacheKey();
-  material.transparent = true;
+  material.alphaToCoverage = true; // lets a pixel be part covered, so the dots are finer than the picture
   material.customProgramCacheKey = () => 'closeup:' + key;
   material.onBeforeCompile = (shader, renderer) => {
     compile.call(material, shader, renderer);
-    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+    shader.uniforms.samples = shared.samples;
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform float samples;').replace('#include <opaque_fragment>', `
       float visibility = smoothstep(2.6, 7.3, 1.0 / gl_FragCoord.w);
-      if (visibility < 0.01) discard;
-      diffuseColor.a *= visibility;
+      float dots = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+      float covered = samples > 0.5 ? floor(visibility * samples + dots) / samples : step(dots, visibility - 0.001);
+      if (covered < 0.01) discard;
+      diffuseColor.a = covered;
       #include <opaque_fragment>
     `);
   };
