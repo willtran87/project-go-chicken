@@ -1,4 +1,5 @@
 import { BUMP, bumpAt, CHAIN, DRAFT, sparkRate } from './feel.js';
+import { MAGNET, RAIN, spend } from './items.js';
 import { clamp, lerp, wrapPi } from './path.js';
 
 /** The cast. Stats run 1 to 5. */
@@ -19,7 +20,7 @@ const DRIFT_BOOST = [0.55, 1.05, 1.75];
 const RUNUP = 40; // how far before a gap you hatch: from its very edge nobody could jump it
 const BANK = 2.6; // how far below the road the ground beside it can still be run on
 
-const statTop = (v) => 25.4 + v * 0.42;
+export const statTop = (v) => 25.4 + v * 0.42;
 const statAcc = (v) => 15 + v * 2.6;
 const statTurn = (v) => 1.22 + v * 0.07;
 const statDrift = (v) => (1.18 + v * 0.06) * 0.8;
@@ -40,7 +41,8 @@ export class Racer {
     this.boostT = 0; this.boostP = 0; this.flap = false; this.wind = 1.15; this.trick = 0; this.trickT = 0;
     // Road time trials retain their original boost rules for saved ghosts.
     this.bursts = race.mode !== 'trial' || race.track.def.platinum ? [] : null;
-    this.kernels = 0; this.item = null; this.itemN = 0; this.roll = 0; this.nextItem = null;
+    this.kernels = 0; this.item = null; this.itemN = 0; this.roll = 0; this.nextItem = null; this.spare = null; this.spareN = 0; this.trail = false; // held out behind (see items.js)
+    this.wet = 0; this.magnet = 0; this.tug = null;
     this.golden = 0; this.shell = 0; this.safe = 0; this.squash = 0; this.roast = 0; this.draft = 0; this.drafting = false; this.scare = 0; this.moveT = 0; this.keen = 1;
     this.hoops = 0; this.hoopCount = 0;
     this.total = 0; this.lap = 0; this.rank = i; this.done = false; this.time = 0; this.lapT = 0; this.laps = []; this.wrong = 0;
@@ -104,6 +106,7 @@ export class Racer {
     if (this.shell > 0) { this.shell = 0; this.safe = 0.9; this.emit('shellbreak'); return false; }
     this.endDrift(false);
     this.boostT = 0; this.trick = 0; this.moveT = 0;
+    if (this.trail) spend(this); // dropped
     const glance = kind === 'bump' && !this.race.platinum;
     if (kind === 'squash') { this.squash = 2.4; this.v *= 0.3; this.safe = 2.9; }
     else {
@@ -134,7 +137,7 @@ export class Racer {
   respawn() {
     if (this.state === 'respawn') return;
     this.endDrift(false);
-    this.lowGravity = false; this.wrong = 0; this.state = 'respawn'; this.stateT = 0; this.stateLen = 1.7; this.v = 0; this.vy = 0; this.kx = this.kz = 0; this.boostT = 0; this.flap = false; this.trick = 0; this.moveT = 0; this.hatchBoost = false;
+    this.lowGravity = false; this.trail = false; this.wrong = 0; this.state = 'respawn'; this.stateT = 0; this.stateLen = 1.7; this.v = 0; this.vy = 0; this.kx = this.kz = 0; this.boostT = 0; this.flap = false; this.trick = 0; this.moveT = 0; this.hatchBoost = false;
     this.kernels = Math.max(0, this.kernels - 2);
     const M = this.track.main; let s = this.lastSafe;
     for (let k = 0; k < RUNUP; k++) if (M.metaAt(s + k).gap) { s += k - RUNUP; break; }
@@ -163,7 +166,7 @@ export class Racer {
   step(dt, inp) {
     this.save();
     const R = this.race, T = this.track;
-    for (const k of ['safe', 'golden', 'squash', 'roast', 'wallT', 'scare', 'hopBuf', 'moveT']) if (this[k] > 0) this[k] = Math.max(0, this[k] - dt);
+    for (const k of ['safe', 'golden', 'squash', 'roast', 'wallT', 'scare', 'wet', 'magnet', 'hopBuf', 'moveT']) if (this[k] > 0) this[k] = Math.max(0, this[k] - dt);
     if (this.shell > 0) { this.shell -= dt; if (this.shell <= 0) { this.shell = 0; this.emit('shellend'); } }
     this.stateT += dt;
     this.tickBoost(dt);
@@ -210,6 +213,8 @@ export class Racer {
     if (this.fluffy && !this.grounded) top *= 1.3; // caught by the wind
     if (this.squash > 0) top *= 0.62;
     if (this.scare > 0) top *= 0.7;
+    if (this.wet > 0) top *= RAIN.top;
+    if (this.tug) top *= MAGNET.top;
     if (this.drift) top *= 0.975;
     if (R.lively && this.drafting) top *= DRAFT.pull;
     if (!free) top = 0;

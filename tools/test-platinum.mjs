@@ -58,15 +58,19 @@ for (const { id } of courses) {
   r.s = r.total = box.s;
   r.d = box.d;
   r.y = box.h;
-  r.item = 'pepper';
+  r.item = r.spare = 'pepper'; // both pockets full
   race.platinum.collect(r);
-  r.item = null;
+  r.item = r.spare = null;
   r.roll = 0.5;
   race.platinum.collect(r);
   assert.equal(box.ready[r.i], undefined, id + ' leaves a blocked pickup available');
   r.roll = 0;
   race.platinum.collect(r);
   assert.ok(r.roll > 0 && box.ready[r.i] > race.time);
+  // One item still leaves room for a second.
+  r.roll = 0; r.item = 'pepper'; r.itemN = 1; box.ready[r.i] = 0;
+  race.platinum.collect(r);
+  assert.ok(r.roll > 0 && r.item === 'pepper', id + ' has room for a second item');
 }
 for (const def of courses) {
   const { race, r } = start(def.id);

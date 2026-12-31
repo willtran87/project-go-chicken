@@ -14,7 +14,7 @@ const GONE = { p: { buttons: [], axes: [] }, b: [], e: [], a: [], was: [], x: 0,
 
 export class Input {
   constructor(settings, controls) {
-    this.settings = settings; this.controls = controls; this.rest = null; this.down = new Set(); this.hit = new Set(); this.pads = []; this.rep = {}; this.touch = { on: false, steer: 0, hop: false, hopP: false, itemP: false, moveP: false, brake: false, tapOk: false }; this.used = 'keys'; this.anyP = false;
+    this.settings = settings; this.controls = controls; this.rest = null; this.down = new Set(); this.hit = new Set(); this.pads = []; this.rep = {}; this.touch = { on: false, steer: 0, hop: false, hopP: false, item: false, itemP: false, flip: false, moveP: false, brake: false, tapOk: false }; this.used = 'keys'; this.anyP = false;
     addEventListener('keydown', (e) => {
       if (e.target?.tagName === 'INPUT') return;
       const plain = !e.ctrlKey && !e.metaKey && !e.altKey && !refused(e.code); // leave the browser its own shortcuts
@@ -79,15 +79,15 @@ export class Input {
 
   /** Racing controls for one device, with the choices of player `who`. */
   drive(dev, who = 0) {
-    const C = this.controls, k = C.sets[dev], o = { steer: 0, go: 0, goP: false, brake: 0, hop: false, hopP: false, itemP: false, moveP: false, back: false, pauseP: this.hit.has('Escape') || (this.hit.has('KeyP') && !C.bound(dev === 'solo' ? 'solo' : 'wasd', 'KeyP')) };
-    if (k) { o.steer = (this.any(k.r) ? 1 : 0) - (this.any(k.l) ? 1 : 0); o.go = this.any(k.u) ? 1 : 0; o.goP = this.any(k.u, true); o.brake = this.any(k.d) ? 1 : 0; o.hop = this.any(k.hop); o.hopP = this.any(k.hop, true); o.itemP = this.any(k.item, true); o.moveP = this.any(k.move, true); o.back = this.any(k.back); }
+    const C = this.controls, k = C.sets[dev], o = { steer: 0, go: 0, goP: false, brake: 0, hop: false, hopP: false, itemP: false, itemHold: false, moveP: false, back: false, flip: false, pauseP: this.hit.has('Escape') || (this.hit.has('KeyP') && !C.bound(dev === 'solo' ? 'solo' : 'wasd', 'KeyP')) };
+    if (k) { o.steer = (this.any(k.r) ? 1 : 0) - (this.any(k.l) ? 1 : 0); o.go = this.any(k.u) ? 1 : 0; o.goP = this.any(k.u, true); o.brake = this.any(k.d) ? 1 : 0; o.hop = this.any(k.hop); o.hopP = this.any(k.hop, true); o.itemP = this.any(k.item, true); o.itemHold = this.any(k.item); o.moveP = this.any(k.move, true); o.back = this.any(k.back); }
     const pads = dev === 'solo' ? this.pads : dev.startsWith('pad') ? [this.pads[+dev[3]]].filter(Boolean) : [], P = C.sets['p' + who];
     for (const g of pads) {
       const x = most(g, P.r) - most(g, P.l); if (x) o.steer = Math.sign(x) * Math.abs(x) ** 1.35;
-      o.go = Math.max(o.go, most(g, P.u)); o.brake = Math.max(o.brake, most(g, P.d)); o.goP ||= fresh(g, P.u); o.hop ||= on(g, P.hop); o.hopP ||= fresh(g, P.hop); o.itemP ||= fresh(g, P.item); o.moveP ||= fresh(g, P.move); o.back ||= on(g, P.back); o.pauseP ||= g.e[9];
+      o.go = Math.max(o.go, most(g, P.u)); o.brake = Math.max(o.brake, most(g, P.d)); o.goP ||= fresh(g, P.u); o.hop ||= on(g, P.hop); o.hopP ||= fresh(g, P.hop); o.itemP ||= fresh(g, P.item); o.itemHold ||= on(g, P.item); o.moveP ||= fresh(g, P.move); o.back ||= on(g, P.back); o.pauseP ||= g.e[9];
     }
     o.push = o.go; // what was really pressed: this times the flying start
-    if (dev === 'solo' && this.touch.on) { const t = this.touch; o.steer = o.steer || t.steer; o.go = Math.max(o.go, t.brake ? 0 : 1); o.brake ||= t.brake ? 1 : 0; o.hop ||= t.hop; o.hopP ||= t.hopP; o.itemP ||= t.itemP; o.moveP ||= t.moveP; o.pauseP ||= t.pauseP; }
+    if (dev === 'solo' && this.touch.on) { const t = this.touch; o.steer = o.steer || t.steer; o.go = Math.max(o.go, t.brake ? 0 : 1); o.brake ||= t.brake ? 1 : 0; o.hop ||= t.hop; o.hopP ||= t.hopP; o.itemP ||= t.itemP; o.itemHold ||= t.item; o.flip = t.flip; o.moveP ||= t.moveP; o.pauseP ||= t.pauseP; }
     if (this.settings.autorun && !o.brake) o.go = 1;
     if (this.settings.autorun || (dev === 'solo' && this.touch.on)) { o.push = Math.max(o.push, o.hop ? 1 : 0); o.goP ||= o.hopP; }
     return o;
