@@ -2,7 +2,7 @@ import { Platinum } from './platinum.js';
 import { AI } from './ai.js';
 import { bumpAt, DRAFT, layBumps, pickRivals, rivalPace } from './feel.js';
 import { chase, draw, empty, full, lob, MAGNET, magnets, pocket, press, rain, spend, spook, throwItem, trails, turnTo } from './items.js';
-import { breathe, useMove } from './moves.js';
+import { blow, breathe, kick, useMove } from './moves.js';
 import { clamp, lerp, rng, wrapPi } from './path.js';
 import { CAST, Racer } from './racer.js';
 
@@ -11,14 +11,14 @@ export const CLASSES = {
   hen: { name: 'Hen', pace: 1, skill: 0.62, note: 'Proper racing' },
   rooster: { name: 'Rooster', pace: 1.14, skill: 1, note: 'Fast and unforgiving' },
 };
-export const POINTS = [15, 12, 10, 8, 6, 4, 2, 1];
+export const POINTS = [15, 12, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
 /** One race: no graphics, no sound, just rules. Views listen for events. */
 export class Race {
   /** `below(x, y, z)` finds the scenery under a bird that has left the road: { y, water }, or null for thin air. */
   constructor(track, { entries, cls = 'hen', laps, seed = 1, items = true, mode = 'race', moves = mode !== 'trial', below = null, rivals = [] }) {
     this.track = track; this.laps = laps ?? track.def.laps ?? 3; this.cls = CLASSES[cls]; this.pace = this.cls.pace; this.rnd = rng(seed);
     this.mode = mode; this.useItems = items; this.pockets = items && mode !== 'trial' ? 2 : 1; this.useMoves = moves; this.below = below; this.listeners = []; this._p = {}; this._g = {};
-    this.time = 0; this.phase = 'count'; this.countT = 4.2; this.lastBeep = 4; this.order = []; this.things = []; this.uid = 0;
+    this.time = 0; this.phase = 'count'; this.countT = 4.2; this.lastBeep = 4; this.order = []; this.things = []; this.winds = []; this.uid = 0;
     this.racers = entries.map((e, i) => {
       const r = new Racer(this, i, CAST.find((c) => c.id === e.id));
       r.human = e.human ?? null;
@@ -117,7 +117,7 @@ export class Race {
     if (this.platinum) return this.platinum.step(dt, inputs);
     this.time += dt;
     for (const h of this.hazards) this.placeHazard(h, this.time);
-    this.rubber();
+    this.rubber(); blow(this, dt);
     for (const r of this.racers) {
       const human = r.human !== null && !r.done && inputs[r.human];
       const inp = human ? inputs[r.human] : r.ai.drive(dt);
@@ -128,6 +128,7 @@ export class Race {
       if (this.phase === 'race') press(this, r, inp);
       if (inp.move) useMove(this, r);
       if (r.moveT > 0 && r.spec.id === 'scorch') breathe(this, r);
+      if (r.moveT > 0 && r.spec.id === 'clomp') kick(this, r);
       if (r.roll > 0 && (r.roll -= dt) <= 0) pocket(r);
       this.pickups(r);
       for (const h of this.hoops) {
@@ -210,7 +211,7 @@ export class Race {
         b.off = 4; r.nextItem = draw(this, r); r.roll = 1.5;
         this.emit('box', { r, b });
       } else {
-        b.off = 14; r.kernels = Math.min(10, r.kernels + 1);
+        b.off = 14 * Math.min(1, 8 / this.racers.length); r.kernels = Math.min(10, r.kernels + 1);
         const cap = r.top * this.pace * 1.35;
         if (r.v < cap) r.v = Math.min(r.v + 0.8, cap);
         this.emit('corn', { r, b });
@@ -308,7 +309,7 @@ export class Race {
     const R = this.racers;
     for (let i = 0; i < R.length; i++) for (let j = i + 1; j < R.length; j++) {
       const a = R[i], b = R[j];
-      if (a.done || b.done || a.state === 'respawn' || b.state === 'respawn' || a.tiny || b.tiny) continue;
+      if (a.done || b.done || a.state === 'respawn' || b.state === 'respawn' || a.tiny || b.tiny || a.over === b || b.over === a) continue;
       let dx = b.x - a.x, dz = b.z - a.z;
       const rr = a.rad + b.rad, q = dx * dx + dz * dz;
       if (q > rr * rr || Math.abs(a.y - b.y) > 1.5) continue;

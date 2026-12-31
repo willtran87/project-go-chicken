@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { group, kit, sides, PI, TAU, ink } from './tour-kit.js';
 
-// Body radius, head radius, trim, insignia and pack fittings for each rig.
+// Body radius, head radius, trim, insignia and pack fittings for each rig, then how far to squeeze it sideways.
 const fits = {
   ace: [0.35, 0.222, '#ffb625', 'wings', 2],
   marigold: [0.37, 0.222, '#ffe784', 'flower', 1],
@@ -11,6 +11,10 @@ const fits = {
   bertha: [0.45, 0.21, '#aec9ef', 'bars', 3],
   cotton: [0.39, 0.215, '#fff7ff', 'cloud', 2],
   squeaks: [0.24, 0.15, '#fa4040', 'ring', 1],
+  stilts: [0.21, 0.175, '#9fe8ff', 'ring', 1],
+  clomp: [0.38, 0.2, '#ff9423', 'bars', 3],
+  duchess: [0.31, 0.215, '#ffc53a', 'star', 2],
+  vane: [0.31, 0.2, '#d8a24a', 'wings', 2, 0.5],
 };
 
 export function glass(parent, x, y, z, radius, color) {
@@ -37,7 +41,7 @@ export function glass(parent, x, y, z, radius, color) {
 
 export function outfit(bird, id) {
   const { id: name, color } = bird.spec,
-    [w, head, trim, mark, cans] = fits[name];
+    [w, head, trim, mark, cans, thin = 1] = fits[name];
   const { batch, ball, box, tire, ring, pole, tube, cone } = kit();
   const white = '#f3f7ff',
     sea = id === 'reef',
@@ -48,8 +52,18 @@ export function outfit(bird, id) {
     g.quaternion.copy(bird.rest[bone][1]);
     return g;
   };
+  const mountFoot = (side) => {
+    const bone = side > 0 ? 'footR' : 'footL', g = mount(bone);
+    if (name === 'clomp') {
+      // Big feet need big boots, lifted so the soles still meet the ground.
+      g.scale.setScalar(1.7);
+      g.position.set(0, 0.045, 0.03).applyQuaternion(bird.rest[bone][1]);
+    }
+    return g;
+  };
   const body = mount('hips'),
     face = mount('head');
+  body.scale.x = thin;
   const badge = (g, y, z, size) => {
     const o = group(g, 0, y, z);
     o.scale.setScalar(size);
@@ -74,6 +88,7 @@ export function outfit(bird, id) {
     // Keep every sphere the same size. Only the tyres roll around the runner.
     bird.root.scale.setScalar(1);
     bird.tilt.scale.setScalar(Math.min(1, bird.spec.scale));
+    bird.tuck = { duchess: 0.58, vane: 0.8 }[name]; // long tails stay inside the glass
     const shell = group(bird.root, 0, 1, 0);
     glass(shell, 0, 0, 0, 1.13, '#adf5ff');
     const rim = group(shell);
@@ -84,7 +99,7 @@ export function outfit(bird, id) {
         const a = (j * TAU) / 6;
         ball(rim, j % 2 ? white : trim, k * 0.8, 0.81 * Math.cos(a), 0.81 * Math.sin(a), 0.058, 0.054, 0.115, a);
       }
-      const shoe = mount(k > 0 ? 'footR' : 'footL');
+      const shoe = mountFoot(k);
       ball(shoe, color, 0, 0.024, 0.056, 0.13, 0.095, 0.19);
       ball(shoe, white, 0, -0.034, 0.075, 0.135, 0.05, 0.208);
       box(shoe, trim, 0, 0.038, -0.12, 0.16, 0.074, 0.045);
@@ -113,7 +128,7 @@ export function outfit(bird, id) {
   tube(body, color, 0, -0.087, 0.061, w * 1.24, 0.088, depth);
   tube(body, ink, 0, -0.127, 0.061, w * 1.23, 0.026, depth - 0.004);
   for (const side of sides) {
-    const foot = mount('foot' + (side > 0 ? 'R' : 'L'));
+    const foot = mountFoot(side);
     ball(foot, sea ? trim : color, 0, 0.025, 0.084, 0.146, 0.092, 0.204);
     tube(foot, eva ? white : ink, 0, 0.094, -0.01, 0.1, 0.129);
     if (!sea) ball(foot, ink, 0, -0.018, 0.081, 0.147, 0.048, 0.209);
@@ -182,7 +197,8 @@ export function outfit(bird, id) {
   batch(body, 'flight suit');
   body.add(belly);
   if (!sky) return {};
-  const canopy = group(bird.root, 0, 1.1, 0);
+  const tall = name === 'stilts' ? 0.5 : 0; // fly from the body, not the knees
+  const canopy = group(bird.root, 0, 1.1 + tall, 0);
   for (let i = -4; i <= 4; i++) {
     const y = 2.56 - 0.044 * i * i;
     ball(
@@ -203,7 +219,7 @@ export function outfit(bird, id) {
   batch(canopy, 'parachute');
   canopy.visible = false;
   // Tapered, slightly cambered fabric joining the outstretched wings to the boots.
-  const sail = group(bird.root, 0, 0.79, -0.06);
+  const sail = group(bird.root, 0, 0.79 + tall, -0.06);
   const points = [],
     colors = [];
   for (const k of sides) {

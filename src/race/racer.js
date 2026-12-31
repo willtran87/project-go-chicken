@@ -7,11 +7,15 @@ export const CAST = [
   { id: 'ace', name: 'Ace', line: 'Up before the sun. Faster than it, too.', top: 3, acc: 3, turn: 3, drift: 3, mass: 3, scale: 1, voice: 1.0, color: '#12a5a0' },
   { id: 'marigold', name: 'Marigold', line: 'Never lost a corner. Never forgave one either.', top: 2.5, acc: 3, turn: 4.5, drift: 4, mass: 2.5, scale: 1, voice: 1.12, color: '#c51f3a' },
   { id: 'scorch', name: 'Scorch', line: 'Technically a chicken. Nobody wants to check.', top: 5, raceTop: 4.5, acc: 1.5, turn: 2, drift: 2.5, mass: 4.5, scale: 1.08, voice: 0.68, color: '#1f8a4c' },
-  { id: 'pip', name: 'Pip', line: 'Four days old. No fear. No plan.', top: 1.5, acc: 5, turn: 4.5, drift: 3, mass: 1, scale: 0.92, voice: 1.9, color: '#ffc93c' },
-  { id: 'disco', name: 'Disco', line: 'Cannot see a thing. Has never let it show.', top: 3.5, acc: 2.5, turn: 2.5, drift: 5, mass: 2.5, scale: 1, voice: 1.05, color: '#8a56e8' },
+  { id: 'pip', name: 'Pip', line: 'Four days old. No fear. No plan.', top: 1.5, raceTop: 1, acc: 5, turn: 4.5, drift: 3, mass: 1, scale: 0.92, voice: 1.9, color: '#ffc93c' },
+  { id: 'disco', name: 'Disco', line: 'Cannot see a thing. Has never let it show.', top: 3.5, raceTop: 4, acc: 2.5, turn: 2.5, drift: 5, mass: 2.5, scale: 1, voice: 1.05, color: '#8a56e8' },
   { id: 'bertha', name: 'Big Bertha', line: 'Right of way is a state of mind.', top: 4.5, acc: 1.5, turn: 1.5, drift: 2, mass: 5, scale: 1.1, voice: 0.6, color: '#e8543a' },
   { id: 'cotton', name: 'Cotton', line: 'Ninety percent fluff. Ten percent grudge.', top: 2, acc: 4, turn: 3.5, drift: 4, mass: 1.5, scale: 1, voice: 1.35, color: '#ff6fa3' },
   { id: 'squeaks', name: 'Mr. Squeaks', line: 'Not a real chicken. Please do not tell him.', top: 3, acc: 4, turn: 3, drift: 2, mass: 2, scale: 1, voice: 1.5, color: '#ff8a1c' },
+  { id: 'stilts', name: 'Stilts', line: 'All leg. The chicken is mostly a rumour.', top: 4, acc: 2, turn: 3, drift: 3.5, mass: 1.5, scale: 1, voice: 1.2, color: '#c3cbd6' },
+  { id: 'clomp', name: 'Clomp', line: 'Never skipped leg day. Never skipped lunch.', top: 3, acc: 4.5, turn: 2.5, drift: 2, mass: 4.5, scale: 1.05, voice: 0.75, color: '#9b5a34' },
+  { id: 'duchess', name: 'Duchess', line: 'Does not race. Simply arrives first.', top: 3.5, acc: 3, turn: 4.5, drift: 1.5, mass: 3, scale: 1, voice: 0.9, color: '#2f55d4' },
+  { id: 'vane', name: 'Vane', line: 'Flat out. Also, just flat.', top: 4, acc: 3, turn: 2, drift: 4.5, mass: 4, scale: 1, voice: 0.8, color: '#4a505c' },
 ];
 
 export const GRAVITY = 34;
@@ -19,6 +23,9 @@ export const DRIFT_LEVELS = [0.75, 1.45, 2.3];
 const DRIFT_BOOST = [0.55, 1.05, 1.75];
 const RUNUP = 40; // how far before a gap you hatch: from its very edge nobody could jump it
 const BANK = 2.6; // how far below the road the ground beside it can still be run on
+
+/** Vane's Tailwind: where the lane starts ahead of her, how long and wide it is, how long it blows, and how much faster it is. */
+export const GALE = { start: 4, length: 90, half: 2.4, time: 6, push: 1.2 };
 
 export const statTop = (v) => 25.4 + v * 0.42;
 const statAcc = (v) => 15 + v * 2.6;
@@ -28,7 +35,7 @@ const statDrift = (v) => (1.18 + v * 0.06) * 0.8;
 export class Racer {
   constructor(race, i, spec) {
     this.race = race; this.track = race.track; this.i = i; this.spec = spec;
-    this.top = statTop((race.useMoves && spec.raceTop) || spec.top); // a bird can be slower in races, and time trials stay as they were
+    this.top = statTop((race.useMoves && spec.raceTop) || spec.top); // a bird can be slower or faster in races, and time trials stay as they were
     this.acc = statAcc(spec.acc); this.turn = statTurn(spec.turn); this.driftRate = statDrift(spec.drift);
     this.mass = 0.7 + spec.mass * 0.2;
     this.rad = 0.72 * spec.scale;
@@ -44,6 +51,7 @@ export class Racer {
     this.kernels = 0; this.item = null; this.itemN = 0; this.roll = 0; this.nextItem = null; this.spare = null; this.spareN = 0; this.trail = false; // held out behind (see items.js)
     this.wet = 0; this.magnet = 0; this.tug = null;
     this.golden = 0; this.shell = 0; this.safe = 0; this.squash = 0; this.roast = 0; this.draft = 0; this.drafting = false; this.scare = 0; this.moveT = 0; this.keen = 1;
+    this.over = null; this.tail = false; // who Stilts is vaulting, and whether a Tailwind is blowing here
     this.hoops = 0; this.hoopCount = 0;
     this.total = 0; this.lap = 0; this.rank = i; this.done = false; this.time = 0; this.lapT = 0; this.laps = []; this.wrong = 0;
     this.speedMul = 1; this.g = {}; this.prev = { x: 0, y: 0, z: 0, yaw: 0 };
@@ -105,7 +113,7 @@ export class Racer {
     if (this.bouncy) { this.spring(); return false; }
     if (this.shell > 0) { this.shell = 0; this.safe = 0.9; this.emit('shellbreak'); return false; }
     this.endDrift(false);
-    this.boostT = 0; this.trick = 0; this.moveT = 0;
+    this.boostT = 0; this.trick = 0; this.moveT = 0; this.over = null;
     if (this.trail) spend(this); // dropped
     const glance = kind === 'bump' && !this.race.platinum;
     if (kind === 'squash') { this.squash = 2.4; this.v *= 0.3; this.safe = 2.9; }
@@ -137,7 +145,7 @@ export class Racer {
   respawn() {
     if (this.state === 'respawn') return;
     this.endDrift(false);
-    this.lowGravity = false; this.trail = false; this.wrong = 0; this.state = 'respawn'; this.stateT = 0; this.stateLen = 1.7; this.v = 0; this.vy = 0; this.kx = this.kz = 0; this.boostT = 0; this.flap = false; this.trick = 0; this.moveT = 0; this.hatchBoost = false;
+    this.over = null; this.lowGravity = false; this.trail = false; this.wrong = 0; this.state = 'respawn'; this.stateT = 0; this.stateLen = 1.7; this.v = 0; this.vy = 0; this.kx = this.kz = 0; this.boostT = 0; this.flap = false; this.trick = 0; this.moveT = 0; this.hatchBoost = false;
     this.kernels = Math.max(0, this.kernels - 2);
     const M = this.track.main; let s = this.lastSafe;
     for (let k = 0; k < RUNUP; k++) if (M.metaAt(s + k).gap) { s += k - RUNUP; break; }
@@ -210,6 +218,7 @@ export class Racer {
     if (zone?.t === 'mud' && this.boostT <= 0 && this.golden <= 0) top *= 0.55;
     if (this.boostT > 0) { top *= 1 + this.boostP; acc = 75; }
     if (this.golden > 0) { top *= 1.14; acc *= 1.8; }
+    if (this.tail && this.boostT <= 0) { top *= GALE.push; acc *= 1.8; } // a boost already outruns the wind
     if (this.fluffy && !this.grounded) top *= 1.3; // caught by the wind
     if (this.squash > 0) top *= 0.62;
     if (this.scare > 0) top *= 0.7;
@@ -304,7 +313,7 @@ export class Racer {
   }
 
   land(g, inp, want) {
-    this.lowGravity = false;
+    this.lowGravity = false; this.over = null;
     const impact = -this.vy;
     this.y = g.y; this.vy = 0; this.vgy = 0; this.grounded = true; this.flap = false;
     this.emit('land', { impact, air: this.airT });

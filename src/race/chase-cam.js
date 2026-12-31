@@ -41,6 +41,7 @@ export class ChaseCam {
   constructor() {
     this.cam = new THREE.PerspectiveCamera(60, 1, 0.12, 1500); this.yaw = 0; this.y = 0; this.shake = 0; this.fov = 60; this.dist = 6; this.first = true; this.look = new THREE.Vector3(); this.t = 0; this.orbit = 0;
     this.feel = 'calm'; this.kick = new Knock(9, 0.55); this.drop = new Knock(11, 0.5); this.slide = this.lead = this.air = 0;
+    this.aside = this.out = 0; // stepping back for a moment, so a kick that landed behind is seen
   }
 
   snap(p) { this.yaw = p.dir; this.y = p.y; this.first = true; this.kick.clear(); this.drop.clear(); this.slide = this.lead = this.air = 0; }
@@ -81,8 +82,9 @@ export class ChaseCam {
       look = back ? 0 : (this.lead + this.slide * 0.035 * F.swing) * Math.min(1, this.cam.aspect / 1.5);
       power = 5 + 4 * clamp((r.boostP ?? 0.34) / 0.4, 0.5, 1.3); // a small boost no longer looks like a big one
     }
+    this.aside = Math.max(0, this.aside - dt * 1.4); this.out += (smooth(0, 0.4, this.aside) - this.out) * ease(14);
     const fov = (wide ? 46 : this.cam.aspect < 1.1 ? 72 : 60) + sp * 7 + boost * power + this.air * 2.5; this.fov += (fov - this.fov) * ease(boost ? 9 : 3.5);
-    const d = (this.dist + kick * 0.95) * (r.spec.scale ?? 1) * (wide ? 0.95 : 1), h = 2.55 + sp * (F ? 0.05 : 0.25) - kick * 0.22 - this.air * 0.08, a = this.yaw + back + this.orbit;
+    const d = (this.dist + kick * 0.95) * (r.spec.scale ?? 1) * (wide ? 0.95 : 1) + this.out * 2.8, h = 2.55 + this.out * 0.8 + sp * (F ? 0.05 : 0.25) - kick * 0.22 - this.air * 0.08, a = this.yaw + back + this.orbit;
     const x = p.x - Math.sin(a) * d - Math.cos(a) * side, z = p.z - Math.cos(a) * d + Math.sin(a) * side;
     this.shake = Math.max(0, this.shake - dt * 1.9);
     const s = this.shake * this.shake * (o.shake ?? 1), n = (f, q) => Math.sin(this.t * f + q) * Math.sin(this.t * f * 0.73 + q * 2.1);

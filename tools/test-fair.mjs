@@ -1,6 +1,6 @@
 // Does every bird have a fair chance on the Platinum courses?
 //   node tools/test-fair.mjs [races per course and class] [first race]
-// Eight computer birds race from shuffled starting places, one course per thread.
+// Twelve computer birds race from shuffled starting places, one course per thread.
 // Average time says more than wins in a small sample, so that is what the check uses.
 import assert from 'node:assert/strict';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
@@ -16,7 +16,7 @@ function grid(k) {
   let s = 911 + k * 7919;
   const random = () => (s = (s * 1103515245 + 12345) % 2147483648) / 2147483648;
   for (let i = 0; i < 9; i++) random();
-  for (let j = 7; j > 0; j--) {
+  for (let j = order.length - 1; j > 0; j--) {
     const i = Math.floor(random() * (j + 1));
     [order[i], order[j]] = [order[j], order[i]];
   }
@@ -27,8 +27,8 @@ function run({ id, first, n }) {
   const track = new Track(TRACKS.find((t) => t.id === id)), out = [];
   for (const cls of classes) for (let k = first; k < first + n; k++) {
     const race = new Race(track, { entries: grid(k), cls, seed: 5000 + k * 131 });
-    for (let i = 0; i < 48000 && race.order.length < 8; i++) race.step(1 / 120, []);
-    assert.equal(race.order.length, 8, `everyone finishes ${id}`);
+    for (let i = 0; i < 48000 && race.order.length < CAST.length; i++) race.step(1 / 120, []);
+    assert.equal(race.order.length, CAST.length, `everyone finishes ${id}`);
     out.push({ id, cls, order: race.order.map((r) => r.spec.id), time: race.order.map((r) => r.time) });
   }
   return out;
@@ -54,7 +54,7 @@ else {
     bird: name,
     wins: Math.round(100 * mean((r) => +(r.order[0] === id))) + '%',
     place: +mean((r) => r.order.indexOf(id) + 1).toFixed(1),
-    'seconds from average': +mean((r) => r.time[r.order.indexOf(id)] - r.time.reduce((a, t) => a + t) / 8).toFixed(2),
+    'seconds from average': +mean((r) => r.time[r.order.indexOf(id)] - r.time.reduce((a, t) => a + t) / CAST.length).toFixed(2),
   }));
   console.log(`${races.length} races on ${courses.length} Platinum courses`);
   console.table(rows);

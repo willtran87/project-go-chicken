@@ -1,6 +1,6 @@
 # Go Chicken!
 
-Eight birds, sixteen courses, four cups. A 3D arcade racer for one to four players on one screen. It runs in any browser with WebGL 2 and needs no server.
+Twelve birds, sixteen courses, four cups. A 3D arcade racer for one to four players on one screen. It runs in any browser with WebGL 2 and needs no server.
 
 **[Play it in your browser](https://willtran87.github.io/project-go-chicken/)**
 
@@ -110,7 +110,7 @@ You can carry two. The second waits beside the first and moves over once that is
 
 ## Signature moves
 
-Every bird has a move of its own, paid for in corn. The corn counter glows when you have enough. Corn also makes you faster while you hold it, so spending it is a choice. Rivals use their moves too. Time trials have none, to keep the times fair. Scorch's top speed is also a touch lower in races than against the clock.
+Every bird has a move of its own, paid for in corn. The corn counter glows when you have enough. Corn also makes you faster while you hold it, so spending it is a choice. Rivals use their moves too. Time trials have none, to keep the times fair. Scorch and Pip are also a touch slower in races than against the clock, and Disco a touch faster.
 
 | Bird | Move | What it does | Corn |
 |---|---|---|---|
@@ -122,6 +122,12 @@ Every bird has a move of its own, paid for in corn. The corn counter glows when 
 | Big Bertha | Right of Way | For 2.5 seconds she shoves birds aside and cannot be knocked over | 4 |
 | Cotton | Fluff Up | A high leap and a long, fast glide over whatever is in the way | 2 |
 | Mr. Squeaks | Boing | For 3 seconds, the next hit springs him forward instead of knocking him over | 4 |
+| Stilts | Leapfrog | Vaults the bird just ahead, who has to duck and slows down | 3 |
+| Clomp | Donkey Kick | Boots birds close behind, sends eggs and chicks back to their owner, and gets a push when it lands | 3 |
+| Duchess | Royal Tax | Takes the next item from the bird just ahead, even one held as a shield. With both pockets full, it is a swap | 3 |
+| Vane | Tailwind | Lays a fast lane down the road for 6 seconds, for anyone who runs in it | 3 |
+
+Leapfrog and Royal Tax need a bird within reach, and cost nothing if there is none.
 
 ## Run it yourself
 

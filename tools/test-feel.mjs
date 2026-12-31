@@ -91,7 +91,7 @@ const overBump = (press) => {
   // A driver no better than the class should be raced to the end, not left alone in front.
   let near = 0, n = 0, last = 0; const races = 8;
   for (let k = 0; k < races; k++) {
-    const race = new Race(tracks[['farm', 'forest', 'golf', 'pirate'][k % 4]], { entries: CAST.map((_, i) => ({ id: CAST[(i * 3 + k) % 8].id, ...(i === 7 ? { human: 0 } : {}) })), cls: 'hen', seed: 60 + k * 23 });
+    const race = new Race(tracks[['farm', 'forest', 'golf', 'pirate'][k % 4]], { entries: CAST.map((_, i) => ({ id: CAST[(i * 5 + k) % CAST.length].id, ...(i === 7 ? { human: 0 } : {}) })), cls: 'hen', seed: 60 + k * 23 });
     const me = race.racers[7]; let took = 0; me.ai.skill = 0.62;
     race.on((t, e) => { if (t === 'rank' && e.r === me && !me.done) took = race.time; });
     for (let i = 0; i < 40000 && !me.done; i++) {

@@ -166,3 +166,24 @@ Original prompt: can you do both cups, and make sure to make them interesting an
 - On 288 new races that were not used for tuning, every bird won between 9 and 16%. Winning times moved by 0.3 s on average.
 - Time trials keep every bird's own speed, so saved times and ghosts still count. The road courses are untouched.
 - `tools/test-fair.mjs` is part of `npm test`. It fails on the old speeds. Give it a number for a larger sample.
+
+## Twelve birds
+
+- Stilts, Clomp, Duchess and Vane join races, cups and time trials, so every race now has twelve birds. Points run 15, 12, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1.
+- Their moves are in `src/race/moves.js`: Leapfrog, Donkey Kick, Royal Tax and Tailwind. Royal Tax works with two pockets and can take an item held as a shield. Donkey Kick only sends back eggs and chicks that are coming at Clomp.
+- An even share of wins is now 8.3%. On 192 new Platinum races every bird won 5 to 11%, after a last nudge for Vane, who had 2%. On two sets of 144 new road races most won 3 to 15%. Pip had 10% in one set and 2% in the other with the same speed, so read single sets loosely. Clomp is the weakest on the road, at 4 to 5%.
+- Duchess first won 35% of Platinum races, because she kept her corn. Saving corn beat spending it for nearly every bird there, by 1 to 3 s a race, so in Platinum races each piece now adds 0.3% speed instead of 0.6%. Vane's move is stronger there too.
+- `raceTop` in `src/race/racer.js` sets a bird's top speed in road races only: Scorch and Pip are slower, Disco is quicker. Time trials keep every bird's own speed and the old corn bonus. 256 results for the original eight on all sixteen courses match the published version exactly.
+- For a scripted player, wins and places stay close to the eight-bird game, with someone nearby more often and more places changing on the last lap.
+- Twelve birds take 8 to 15% more draw calls. With the computer busy, the quicker frames went from 11.5 to 13.1 ms on Farm, 23.9 to 29.6 ms for four players there, and 6.5 to 8.3 ms on the moon.
+- The count on a Pepper Trio was hidden behind a full second pocket. It now moves to the other side.
+- When a time limit such as `timeout` stops a browser script, it kills Chrome too, and Playwright reports "Target crashed". Rule that out before looking for a bug in the game.
+
+## Polish for twelve birds
+
+- Last place on the race display is pale again. The colour was tied to 8th place, so with twelve birds 8th looked like last and 12th did not.
+- Your own row in the race list has a panel in your player colour, as on the results page. 10th, 11th and 12th have tidier spacing.
+- For Stilts and Duchess the move label dims while nobody is in reach. The first bumper hit says "Ricochet!" instead of "Ricochet ×1".
+- Item and bird pictures are fetched when the game starts. The item circle could be empty for a moment the first time a picture was needed.
+- All twelve birds are in the opening film, behind the title and at the podium. Fourth place and down cheer from hay bales beside the winners. On an upright phone the podium camera steps back to show all three winners.
+- On Platinum courses everyone lines up behind the start line (`gridSpot` in `src/tracks/platinum.js`), and Multibawk paints a slot for every bird. The front row used to stand on the line. Time trials still start on it, so saved times count.

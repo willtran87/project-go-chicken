@@ -4,6 +4,7 @@ import { loadTexture } from './assets.js';
 import { spectators } from './crowd.js';
 import { Character } from './character.js';
 import { Particles } from './particles.js';
+import { windLane } from './wind.js';
 export { PlatinumWorld } from './platinum-world.js';
 import { frameAt, orbitEye } from './platinum-world.js';
 import { outfit } from './platinum-suits.js';
@@ -22,7 +23,7 @@ const rand = (a, b) => a + Math.random() * (b - a),
 // The same sounds as on the road courses. A pepper is heard through its boost.
 const USED = { crow: 'crow', golden: 'golden', shell: 'helmet' },
   BOOSTS = { pepper: 'pepper', pad: 'pad', jet: 'jet' },
-  MOVED = { scorch: 'roar', bertha: 'stomp', squeaks: 'boing', pip: 'pop', cotton: 'whoosh', disco: 'trick' };
+  MOVED = { scorch: 'roar', bertha: 'stomp', squeaks: 'boing', pip: 'pop', cotton: 'whoosh', disco: 'trick', stilts: 'boing', clomp: 'stomp', duchess: 'golden', vane: 'whoosh' };
 const DAZZLE = [[1.5, 0.6, 1.4], [0.6, 1.2, 1.7], [1.6, 1.3, 0.5]];
 const offset = (x, y, z) => vec.set(x, y, z).applyQuaternion(basis).add(anchor);
 
@@ -85,7 +86,7 @@ class Camera {
     this.cam = new T.PerspectiveCamera(65, 1, 0.12, far);
     this.r = r;
     this.view = view;
-    this.boost = this.shake = 0;
+    this.boost = this.shake = this.aside = this.out = 0;
     this.feel = 'calm';
     this.kick = new Knock(9, 0.55);
     this.drop = new Knock(11, 0.5);
@@ -116,6 +117,10 @@ class Camera {
     const target = r.boostT > 0 ? 0.85 : 0;
     this.boost += (target - this.boost) * Math.min(1, dt * 8);
     this.shake *= Math.exp(-dt * 9);
+    // Ease back for a moment when a kick lands, to get it all in shot.
+    this.aside = Math.max(0, this.aside - dt * 1.4);
+    this.out += (smooth(0, 0.4, this.aside) - this.out) * (1 - Math.exp(-dt * 14));
+    const eye = (x, y, z) => [x, y + 0.9 * this.out, z * (1 + 0.34 * this.out)];
     const shake = this.shake * Math.sin(view.t * 140);
     frameAt(id, r.z, r.d, r.y, anchor, basis);
     const settle = r.done ? smooth(0, 1.2, view.race.time - r.time) : 0;
@@ -132,7 +137,7 @@ class Camera {
       const dive = smooth(diveStart - 30, FLIGHT - CHUTE, r.total);
       setCamera(
         cam,
-        [shake - r.x * 0.17, 2.25 - 5.85 * dive - lift, -rear * (8 + lift)],
+        eye(shake - r.x * 0.17, 2.25 - 5.85 * dive - lift, -rear * (8 + lift)),
         [(1.65 - r.dx * 0.13) * (1 - dive), 1.2 * (1 - dive), (12 - 11 * dive) * rear],
         68 + this.boost * 6 + final * 3,
       );
@@ -142,14 +147,14 @@ class Camera {
       const a = this.orbit ?? 0, x = Math.sin(a), z = Math.cos(a), dist = 7.4 - 1.2 * settle;
       setCamera(cam, [x * -dist + shake, 3.2 - 0.8 * settle, z * -dist], [x * 3.4, 1.05, z * 3.4], 66 - 4 * settle);
     } else if (id === 'multibawk') {
-      setCamera(cam, [r.d * 0.22 + shake, 3.65 - r.y * 0.28, -rear * 7], [r.d * 0.12, 1.75 - r.y * 0.6, 10 * rear], 64 + this.boost * 9);
+      setCamera(cam, eye(r.d * 0.22 + shake, 3.65 - r.y * 0.28, -rear * 7), [r.d * 0.12, 1.75 - r.y * 0.6, 10 * rear], 64 + this.boost * 9);
     } else if (id === 'reef') {
       // Look slightly back toward midwater so the next current stays in view.
-      setCamera(cam, [r.d * 0.27 + shake, 2 + r.y * 0.11, -8 * rear], [0, 1.8 - r.y * 0.25, 9 * rear], 68 + this.boost * 7);
+      setCamera(cam, eye(r.d * 0.27 + shake, 2 + r.y * 0.11, -8 * rear), [0, 1.8 - r.y * 0.25, 9 * rear], 68 + this.boost * 7);
     } else {
       // Look into the bend, and lean with it.
       this.bend = (this.bend ?? 0) + (weave(r.s + 9 * rear).k - (this.bend ?? 0)) * (1 - Math.exp(-dt * 4));
-      setCamera(cam, [r.d * 0.14 + shake, orbitEye.height, -orbitEye.back * rear], [-this.bend * 75 * rear, -0.5, 10.5 * rear], 62 + this.boost * 8);
+      setCamera(cam, eye(r.d * 0.14 + shake, orbitEye.height, -orbitEye.back * rear), [-this.bend * 75 * rear, -0.5, 10.5 * rear], 62 + this.boost * 8);
       cam.rotateZ(-this.bend * 2.6 * rear);
     }
   }
@@ -167,6 +172,7 @@ export class PlatinumView {
     this.hoops = [];
     this.hz = [];
     this.waves = [];
+    this.lanes = [];
   }
   async init() {
     const { scene, race, world, id } = this;
@@ -292,6 +298,8 @@ export class PlatinumView {
       lamp: 'bumper',
       hit: e.kind === 'roast' ? 'roast' : 'hit',
       shellbreak: 'crack',
+      ducked: 'squash',
+      taxed: 'corn',
       nomove: r.human !== null && 'clack',
       wall: 'clack',
       corn: 'corn',
@@ -304,9 +312,12 @@ export class PlatinumView {
     if (sounds[type])
       this.sound(sounds[type], r, { v: r.human !== null ? 0.78 : 0.19, rate: type === 'lamp' ? 0.92 + Math.min(5, r.lamps) * 0.1 : type === 'ring' ? 0.9 + Math.min(6, e.streak) * 0.09 : type === 'corn' ? 1 + r.kernels * 0.045 : 1 });
     const loud = r.human !== null ? 0.8 : 0.2;
-    if (type === 'hit' || type === 'flustered' || type === 'dazzled') this.voice(r, 'bawk', loud);
+    if (type === 'hit' || type === 'flustered' || type === 'dazzled' || type === 'taxed') this.voice(r, 'bawk', loud);
     else if ((type === 'hop' && Math.random() < 0.3) || type === 'move') this.voice(r, 'cluck', loud);
     if (type === 'hit') {
+      const by = e.kind === 'kick' && this.cams.find((c) => c.r === e.from);
+      if (by) by.aside = 1;
+      b.booter = e.kind === 'kick' ? e.from : null;
       this.plume(r, 18);
       if (e.drop) this.scatter(r, e.drop, () => ({ cell: 'drop', size: 0.45, life: 1, color: [1, 0.75, 0.12], grav: 18 }));
     }
@@ -324,6 +335,13 @@ export class PlatinumView {
         this.wave(r, e.item === 'shell' ? PALETTE.cream : PALETTE.gold, loud ? 11 : 4.5, i * 0.13);
     }
     if (type === 'move' && e.id === 'scorch') b.gawp = 0.9;
+    if (type === 'move' && e.id === 'clomp') b.buck = 1;
+    if (type === 'ducked') b.impulse(-7);
+    if (type === 'taxed') this.wave(e.by, PALETTE.gold, 4.5);
+    if (type === 'gale') {
+      const { w } = e, h = r.y + 0.12, spin = new T.Quaternion();
+      this.lanes.push(windLane(this.scene, w, (a, d, out) => frameAt(this.id, w.s + a, d, h, out, spin)));
+    }
     if (type === 'dazzled') b.dazzle = 1.5;
     if (type === 'shellbreak') {
       const cam = this.cams.find((c) => c.r === r);
@@ -356,6 +374,7 @@ export class PlatinumView {
 
   update(dt) {
     this.t += dt;
+    this.lanes = this.lanes.filter((lane) => lane.step(dt));
     const { id, race } = this;
     if (this.updateFans) {
       const { cheer } = this.world;
@@ -555,7 +574,9 @@ export class PlatinumView {
       const dist = b.root.getWorldPosition(vec).distanceTo(cam.position);
       b.setLod(dist < (n > 1 ? 14 : 22));
       b.root.visible = dist < 195 && dist > 2.4;
-      if (active && b.r !== active.r) {
+      // Birds behind are hidden so they never fill the lens, except one you have just sent flying.
+      const flying = active && active.aside > 0 && b.r.busy && b.booter === active.r;
+      if (active && b.r !== active.r && !flying) {
         if (dist < 6.3 || (!active.r.done && this.race.platinum.delta(b.r.z, active.r.z) < -1.3 && !active.rear)) b.root.visible = false;
       }
       b.glow.visible = !!active && b.root.visible && !b.r.done && !!(b.r.golden || b.r.shell || b.r.moveT);

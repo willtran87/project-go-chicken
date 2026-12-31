@@ -18,7 +18,7 @@ export async function shootIcons(renderer) {
   renderer.shadowMap.enabled = false;
   for (const spec of CAST) {
     const ch = await Character.create(spec, { rich: false, rimPower: 0.5 }); ch.root.scale.setScalar(1); scene.add(ch.root); ch.play('idle'); for (let i = 0; i < 4; i++) ch.update(0.02, { state: 'run', grounded: true, look: 0.1 }); ch.root.updateMatrixWorld(true);
-    const h = ch.bones.head.getWorldPosition(new THREE.Vector3()), t = { disco: 0.10, squeaks: -0.02, scorch: 0.12, pip: 0.03 }[spec.id] ?? 0.05, d = { disco: 3.1, pip: 2.5, scorch: 3.0, squeaks: 2.3 }[spec.id] ?? 2.45;
+    const h = ch.bones.head.getWorldPosition(new THREE.Vector3()), t = { disco: 0.10, squeaks: -0.02, scorch: 0.12, pip: 0.03, duchess: 0.12, vane: 0.08 }[spec.id] ?? 0.05, d = { disco: 3.1, pip: 2.5, scorch: 3.0, squeaks: 2.3, stilts: 2.3, duchess: 2.9, vane: 2.7 }[spec.id] ?? 2.45;
     cam.position.set(h.x + d * 0.62, h.y + 0.24, h.z + d); cam.lookAt(h.x, h.y + t, h.z + 0.06); cam.updateMatrixWorld(); out.face[spec.id] = snap(); scene.remove(ch.root); ch.dispose();
   }
   const shot = (name, objs, { yaw = 0.6, pitch = 0.3, pad = 1.12 } = {}) => {

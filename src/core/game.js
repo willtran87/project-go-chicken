@@ -51,7 +51,7 @@ export class Game {
     await Promise.all(['34px "Bowlby One"', '600 20px "Barlow Condensed"', '800 20px "Barlow Condensed"'].map((f) => document.fonts.load(f)));
     progress(0.1); const { loadProps } = await import('../render/assets.js');
     await Promise.all([loadProps('items'), this.audio.load().catch((e) => console.warn('No sound:', e.message))]); progress(0.35);
-    const art = (dir, ids) => Object.fromEntries(ids.map((id) => [id, url(`icons/${dir}-${id}.webp`)])); this.icons = { face: art('face', CAST.map((c) => c.id)), item: art('item', [...Object.keys(ITEMS), 'kernel']) };
+    const art = (dir, ids) => Object.fromEntries(ids.map((id) => [id, url(`icons/${dir}-${id}.webp`)])); this.icons = { face: art('face', CAST.map((c) => c.id)), item: art('item', [...Object.keys(ITEMS), 'kernel']) }; this.art = Object.values(this.icons).flatMap(Object.values).map((src) => Object.assign(new Image(), { src })); // fetched now, so a picture is never late to a race
     this.film = await Opening.create(this); progress(0.6); await wait(0);
     await Promise.all([this.film.yard, this.film.arena].map((s) => this.pipe.warm(s.world.scene, s.free))); progress(0.9); await wait(0);
     const tune = this.audio.get('opening').catch(() => {}); this.audio.get('title').catch(() => {});
@@ -109,7 +109,7 @@ export class Game {
   toPlayers(mode) {
     this.mode = mode; this.state = 'players'; this.audio.ambience();
     const line = (n) => { const a = this.input.assign(n); return n === 1 ? 'Everything you have plugged in' : a ? a.map((d, i) => `P${i + 1}: ${this.input.label(d).replace('Keyboard: ', '')}`).join('<br>') : 'Plug in another gamepad'; }, html = () => `<div class="layer page dim"><header><h1 class="sign">How many birds?</h1></header><div class="mid"><div class="cards count">${[1, 2, 3, 4].map((n) => `<button class="card paper ${this.input.assign(n) ? '' : 'off'}" data-k="${n}"><b>${n}</b><span>${line(n)}</span></button>`).join('')}</div></div></div>`;
-    const pick = (k) => { const a = this.input.assign(+k); if (!a) { this.audio.play('back'); return; } const used = new Set(); this.players = a.map((dev, i) => { let b = this.players[i]?.bird ?? i; while (used.has(b)) b = (b + 1) % 8; used.add(b); return { dev, bird: b }; }); this.toRoster(); };
+    const pick = (k) => { const a = this.input.assign(+k); if (!a) { this.audio.play('back'); return; } const used = new Set(); this.players = a.map((dev, i) => { let b = this.players[i]?.bird ?? i; while (used.has(b)) b = (b + 1) % CAST.length; used.add(b); return { dev, bird: b }; }); this.toRoster(); };
     const open = (start) => this.menu(html(), Object.fromEntries([1, 2, 3, 4].map((n) => [n, pick])), { cancel: () => this.toTitle(), start }); open(this.players.length - 1); this.padsSeen = this.input.plugged; this.refresh = () => open(this.focus);
   }
 
@@ -125,7 +125,7 @@ export class Game {
 
   /** On to the next bird nobody else has. */
   turn(i, d) {
-    const p = this.players[i]; if (this.busy || p.locked) return; let b = p.bird; do b = (b + d + 8) % 8; while (this.players.some((q, k) => k !== i && q.bird === b));
+    const p = this.players[i]; if (this.busy || p.locked) return; let b = p.bird; do b = (b + d + CAST.length) % CAST.length; while (this.players.some((q, k) => k !== i && q.bird === b));
     p.bird = b; this.card(i); this.audio.play('move', { v: 0.6 }); this.film.yard.race.racers.find((r) => r.spec.id === CAST[b].id).view.impulse(3.4);
   }
 
@@ -137,10 +137,10 @@ export class Game {
     this.rosterT += dt; const Y = this.film.yard, P = Y.world.perch, gap = this.players.length === 1 ? P.gap : 1.95;
     if (!this.busy && (this.fresh -= dt) < 0) this.players.forEach((p, i) => { const n = this.input.nav(p.dev, dt); if (n.cancel) { if (p.locked) { p.locked = false; this.card(i); } else if (i === 0) this.leaveRoster(); else return; this.audio.play('back', { v: 0.7 }); return; } if (p.locked) return; if (n.x) this.turn(i, n.x); if (n.ok) this.lock(i); });
     if (this.state !== 'roster') return;
-    const cam = Y.free, one = this.players.length === 1, asp = innerWidth / innerHeight, tx = one ? (3.5 - this.players[0].bird) * gap : 0; this.camX = lerp(this.camX ?? tx, tx, 1 - Math.exp(-dt * 6)); const wide = one ? 6.4 : Math.max(9.5, 16.4 / (0.573 * asp));
-    CAST.forEach((c, i) => { const r = Y.race.racers.find((q) => q.spec.id === c.id), p = this.players.find((q) => q.bird === i), x = (3.5 - i) * gap, v = r.view; stand(r, x, P.y, P.z, Math.PI + clamp((cam.position.x - x) * -0.08, -0.5, 0.5), { floor: 0.02 }); v.play(p?.locked ? 'win' : p ? 'ready' : 'idle'); v.lookAt = p ? 0 : clamp(-(this.camX - x) * 0.12, -0.8, 0.8); });
-    cam.fov = 32; cam.position.set(this.camX - (one ? 1.7 : 0), P.y + (one ? 1.35 : 2.3) + Math.sin(this.rosterT * 0.5) * 0.05, P.z - wide); cam.lookAt(this.camX + (one ? 0.1 : 0), P.y + (one ? 0.2 : -0.9), P.z); Y.freeAt = new THREE.Vector3(this.camX, P.y, P.z); Y.freeFx = { dof: 0.8, focus: wide, range: 13 }; Y.view.cams[0].r.x = this.camX; Y.view.cams[0].r.z = P.z; Y.update(dt, []);
-    cam.aspect = asp; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); this.players.forEach((p, i) => { const v = new THREE.Vector3((3.5 - p.bird) * gap, P.y + (CAST[p.bird].id === 'disco' ? 2.0 : 1.72) * CAST[p.bird].scale, P.z).project(cam); this.tagEls[i].style.left = `${(v.x * 0.5 + 0.5) * 100}%`; this.tagEls[i].style.top = `${(0.5 - v.y * 0.5) * 100}%`; });
+    const cam = Y.free, one = this.players.length === 1, asp = innerWidth / innerHeight, mid = (CAST.length - 1) / 2, tx = one ? (mid - this.players[0].bird) * gap : 0; this.camX = lerp(this.camX ?? tx, tx, 1 - Math.exp(-dt * 6)); const wide = one ? 6.4 : Math.max(9.5, 16.4 / (0.573 * asp)), row = (CAST.length * gap + 0.8) / 16.4;
+    CAST.forEach((c, i) => { const r = Y.race.racers.find((q) => q.spec.id === c.id), p = this.players.find((q) => q.bird === i), x = (mid - i) * gap, v = r.view; stand(r, x, P.y, P.z, Math.PI + clamp((cam.position.x - x) * -0.08, -0.5, 0.5), { floor: 0.02 }); v.play(p?.locked ? 'win' : p ? 'ready' : 'idle'); v.lookAt = p ? 0 : clamp(-(this.camX - x) * 0.12, -0.8, 0.8); });
+    cam.fov = one ? 32 : (Math.atan(0.2867 * row) * 360) / Math.PI; cam.position.set(this.camX - (one ? 1.7 : 0), P.y + (one ? 1.35 : 2.3) + Math.sin(this.rosterT * 0.5) * 0.05, P.z - wide); cam.lookAt(this.camX + (one ? 0.1 : 0), P.y + (one ? 0.2 : -0.9), P.z); Y.freeAt = new THREE.Vector3(this.camX, P.y, P.z); Y.freeFx = { dof: 0.8, focus: wide, range: 13 }; Y.view.cams[0].r.x = this.camX; Y.view.cams[0].r.z = P.z; Y.update(dt, []);
+    cam.aspect = asp; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); this.players.forEach((p, i) => { const v = new THREE.Vector3((mid - p.bird) * gap, P.y + ({ disco: 2.0, stilts: 2.15, duchess: 1.95, vane: 1.85 }[CAST[p.bird].id] ?? 1.72) * CAST[p.bird].scale, P.z).project(cam); this.tagEls[i].style.left = `${(v.x * 0.5 + 0.5) * 100}%`; this.tagEls[i].style.top = `${(0.5 - v.y * 0.5) * 100}%`; });
   }
 
   toTracks() {
@@ -174,7 +174,7 @@ export class Game {
       { cancel: () => this.toRoster(), start: CUPS.length + (cup ? Object.keys(CLASSES).indexOf(this.cls) : 0) });
   }
 
-  /** Eight on the grid: people start at the back, everyone else is shuffled. */
+  /** Everyone is on the grid: people start at the back, everyone else is shuffled. */
   lineup() {
     const h = this.players.map((p, i) => ({ id: CAST[p.bird].id, human: i })); if (this.mode === 'trial') { this.entries = h; return; }
     const rest = CAST.filter((c) => !h.some((x) => x.id === c.id)).map((c) => ({ id: c.id, human: null })); for (let i = rest.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [rest[i], rest[j]] = [rest[j], rest[i]]; }
@@ -320,9 +320,9 @@ export class Game {
 
   podiumStep(dt) {
     const Y = this.film.yard, w = Y.world, L = this.cup.list, t = (this.podT += dt), P = w.podium; if (!L) return;
-    L.forEach((p, i) => { const r = Y.race.racers.find((q) => q.spec.id === p.id); r.view.lookAt = null; if (i < 3) { stand(r, P[i][0], P[i][1] - 0.04, P[i][2], Math.PI, { floor: P[i][1] - 0.04 }); r.view.play(i === 0 ? 'win' : i === 1 ? 'idle' : 'lose'); } else { const x = P[0][0] + (i - 5) * 2.4, z = P[0][2] - 3.6; stand(r, x, w.height(x, z), z, i % 2 ? 0.2 : -0.2); r.view.play('win'); } });
+    L.forEach((p, i) => { const r = Y.race.racers.find((q) => q.spec.id === p.id); r.view.lookAt = null; const [x, y, z, side = 0] = P[i]; stand(r, x, y - 0.04, z, Math.PI + side * 0.4, { floor: y - 0.04 }); r.view.play(i === 1 ? 'idle' : i === 2 ? 'lose' : 'win'); });
     this.trophy.position.set(P[0][0] + 1.0, P[0][1] - 0.03, P[0][2] - 0.35); this.trophy.rotation.y = this.cup.tour.id === 'egg' ? t * 0.8 : Math.PI + Math.sin(t * 1.4) * 0.48; this.trophy.scale.setScalar(0.3); this.trophy.userData.animate?.(t);
-    if (Math.random() < dt * 34) Y.view.confetti({ x: P[0][0], y: P[0][1], z: P[0][2] - 1 }, 4); const c = Y.free, a = Math.sin(t * 0.22) * 0.35, d = lerp(16, 11.5, smooth(0, 4, t)); c.fov = 38; c.position.set(P[0][0] + Math.sin(a) * d, P[0][1] + 1.1, P[0][2] - Math.cos(a) * d); c.lookAt(P[0][0], P[0][1] - 0.55, P[0][2]); Y.freeAt = new THREE.Vector3(...P[0]); Y.freeFx = { dof: 0.6, focus: d, range: 14 }; const f = Y.view.cams[0].r; f.x = P[0][0]; f.z = P[0][2]; Y.update(dt, []);
+    if (Math.random() < dt * 34) Y.view.confetti({ x: P[0][0], y: P[0][1], z: P[0][2] - 1 }, 4); const c = Y.free, a = Math.sin(t * 0.22) * 0.35, d = lerp(16, 11.5, smooth(0, 4, t)); c.fov = Math.max(38, (Math.atan(3.5 / 11.5 / (innerWidth / innerHeight)) * 360) / Math.PI); /* a tall phone fits all three steps */ c.position.set(P[0][0] + Math.sin(a) * d, P[0][1] + 1.1, P[0][2] - Math.cos(a) * d); c.lookAt(P[0][0], P[0][1] - 0.55, P[0][2]); Y.freeAt = new THREE.Vector3(...P[0]); Y.freeFx = { dof: 0.6, focus: d, range: 14 }; const f = Y.view.cams[0].r; f.x = P[0][0]; f.z = P[0][2]; Y.update(dt, []);
   }
 
   // ------------------------------------------------------------ settings and help

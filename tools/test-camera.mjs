@@ -35,7 +35,8 @@ function follow(id, feel, aspect = 16 / 9) {
     Object.assign(p, { x: me.x, y: me.y, z: me.z, dir: me.dir, yaw: me.yaw }); if (!i) c.snap(p); c.update(1 / 60, p);
     const k = c.cam; k.updateProjectionMatrix(); k.updateMatrixWorld(true); bird.set(p.x, p.y + 0.7, p.z).project(k);
     if (![k.position.x, k.position.y, k.position.z, k.fov].every(Number.isFinite)) { out.off = 1e9; break; }
-    const now = { run: race.phase === 'race' && me.state === 'run', x: k.position.x, y: k.position.y, z: k.position.z, yaw: c.yaw, fov: k.fov };
+    const lost = me.y < me.path.val(me.path.y, me.s) - 3; // already off the course and on the way down
+    const now = { run: race.phase === 'race' && me.state === 'run' && !lost, x: k.position.x, y: k.position.y, z: k.position.z, yaw: c.yaw, fov: k.fov };
     if (now.run && was?.run) {
       out.frames++; out.side = Math.max(out.side, Math.abs(bird.x)); out.high = Math.max(out.high, bird.y); out.low = Math.min(out.low, bird.y); out.fov = Math.max(out.fov, k.fov);
       if (Math.abs(bird.x) > 0.6 || Math.abs(bird.y) > 0.85) out.off++;

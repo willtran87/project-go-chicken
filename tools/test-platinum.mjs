@@ -102,6 +102,8 @@ for (const def of courses) {
     false,
   );
   assert.equal(trial.race.useMoves, false);
+  assert.equal(trial.race.racers[0].total, 0, 'a time trial starts on the line, as saved times did');
+  assert.equal(trial.race.platinum.corn, 0.006, 'saved times keep the old corn bonus');
 }
 // On each convex runway, the chase camera must be above the tangent
 // plane 40 m ahead for the road there to be visible over the horizon.
@@ -375,11 +377,46 @@ for (const side of [-1, 1]) {
   assert.ok(a.x === -a.d && b.x === -b.d);
 }
 for (const seed of [12, 71, 302]) {
-  const entries = CAST.map((_, i) => ({ id: CAST[(i + seed) % 8].id }));
+  const entries = CAST.map((_, i) => ({ id: CAST[(i + seed) % CAST.length].id }));
   const race = new Race(new Track(courses.at(-1)), { entries, seed, cls: 'rooster' });
-  for (let i = 0; i < 120 * 145 && race.order.length < 8; i++) race.step(dt, []);
-  assert.equal(race.order.length, 8, 'pinball finish seed ' + seed);
+  for (let i = 0; i < 120 * 145 && race.order.length < CAST.length; i++) race.step(dt, []);
+  assert.equal(race.order.length, CAST.length, 'pinball finish seed ' + seed);
   assert.ok(race.order.every((r) => r.total >= race.track.len * 3 && r.laps.length === 3 && !r.estimated));
+}
+// The four newcomers' moves on all four Platinum courses.
+for (const { id } of courses) {
+  const duel = (bird, gap, ready = () => {}) => {
+    const race = new Race(new Track(courses.find((c) => c.id === id)), { entries: [{ id: bird, human: 0 }, { id: 'ace', human: 1 }], seed: 5, cls: 'hen' }), seen = [];
+    race.phase = 'race';
+    race.on((t, e) => seen.push([t, e]));
+    const [r, q] = race.racers;
+    for (const [b, s] of [[r, 60], [q, 60 + gap]]) Object.assign(b, { s, z: s, total: s, d: 0, x: 0, y: 0, v: 20, safe: 0, kernels: 10 });
+    ready(r, q);
+    race.step(dt, [{ go: 1, steer: 0, move: true }, { go: 1, steer: 0 }]);
+    return { race, r, q, saw: (t) => seen.filter(([k]) => k === t).map(([, e]) => e) };
+  };
+  const leap = duel('stilts', 5);
+  assert.equal(leap.race.platinum.corn, 0.003, 'in races, spending corn beats saving it');
+  assert.ok(leap.r.boostT > 0 && leap.saw('ducked')[0]?.r === leap.q && leap.q.scare > 0, id + ': Leapfrog');
+  // A duck is a nuisance, not a disaster: speed comes back slowly here, so it must not cost what a tumble does.
+  const after = (use) => {
+    const d = duel('stilts', 5, (r, q) => { if (!use) r.kernels = 0; q.boost(1.5, 0.4, 'pad'); });
+    d.q.safe = 9; // nothing else may knock it about
+    for (let i = 0; i < 200; i++) d.race.step(dt, [{ go: 1, steer: 0 }, { go: 1, steer: 0 }]); // before the first jump
+    return d.q.total;
+  };
+  const lost = after(false) - after(true);
+  assert.ok(lost > 1 && lost < 18, `${id}: ducking costs ${lost.toFixed(1)}m`);
+  const boot = duel('clomp', -4);
+  assert.ok(boot.saw('hit')[0]?.kind === 'kick' && boot.q.busy && boot.r.boostT > 0, id + ': Donkey Kick');
+  assert.ok(leap.r.top < duel('disco', 5).r.top, id + ': Stilts gives up some speed here');
+  const levy = duel('duchess', 8, (r, q) => { q.item = 'golden'; q.itemN = 1; });
+  assert.ok(levy.r.item === 'golden' && !levy.q.item, id + ': Royal Tax');
+  const reach = duel('duchess', 30, (r, q) => { q.item = 'golden'; q.itemN = 1; });
+  assert.ok(reach.r.item === 'golden', id + ': Royal Tax reaches further than on the road');
+  const blow = duel('vane', 20);
+  for (let i = 0; i < 12; i++) blow.race.step(dt, [{ go: 1, steer: 0 }, { go: 1, steer: 0 }]);
+  assert.ok(blow.race.winds.length === 1 && blow.q.tail, id + ': Tailwind');
 }
 // A lapped bird can be right alongside: distance runs on from lap to lap, but the course does not.
 for (const id of ['orbit', 'reef', 'multibawk']) for (const [bird, act] of [['ace', { item: true }], ['scorch', { move: true }]]) {
@@ -422,10 +459,11 @@ for (const id of ['orbit', 'reef', 'multibawk']) for (const [bird, act] of [['ac
   const track = new Track(courses.find((c) => c.id === 'orbit'));
   for (const cls of ['chick', 'rooster']) {
     const race = new Race(track, { entries: CAST.map(({ id }) => ({ id })), seed: 11, cls });
+    assert.ok(race.racers.every((r) => r.total < -1.5), 'everyone lines up behind the start line');
     let rocks = 0;
     race.on((type, e) => { if (type === 'hit' && e.kind === 'swat') rocks++; });
     for (let i = 0; i < 120 * 240 && race.order.length < CAST.length; i++) race.step(dt, []);
-    assert.ok(race.order.length === CAST.length && rocks < 10, `${rocks} rocks hit by eight birds in ${cls}`);
+    assert.ok(race.order.length === CAST.length && rocks < 10, `${rocks} rocks hit by the field in ${cls}`);
   }
 }
 // On a lap that joins up, finishers carry on round it, off the clock.

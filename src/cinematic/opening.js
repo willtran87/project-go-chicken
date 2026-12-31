@@ -3,9 +3,10 @@ import { clamp, lerp, smooth } from '../race/path.js';
 import { foxRig } from '../race/view.js';
 import { makeProp, propParts } from '../render/assets.js';
 import { RaceSession } from '../core/session.js';
+import { CAST } from '../race/racer.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), rand = (a, b) => a + Math.random() * (b - a), ease = (u) => u * u * (3 - 2 * u), out = (u) => 1 - (1 - u) ** 3;
-const NAMES = ['ace', 'marigold', 'scorch', 'pip', 'disco', 'bertha', 'cotton', 'squeaks'];
+const NAMES = ['ace', 'marigold', 'scorch', 'pip', 'disco', 'bertha', 'cotton', 'squeaks'], REST = CAST.map((c) => c.id).filter((id) => !NAMES.includes(id)); // the film's own cast, and the birds who fill the back row
 const BASE = { v: 0, vy: 0, grounded: true, state: 'run', stateT: 0, drift: 0, steer: 0, slip: 0, boostT: 0, boostP: 0, flap: false, trick: 0, golden: 0, roast: 0, safe: 0, squash: 0, shell: 0, drafting: false };
 
 /** Put a bird at a spot in the world. */
@@ -13,11 +14,14 @@ export function stand(r, x, y, z, yaw, o = {}) { Object.assign(r, BASE, { x, y, 
 /** Put a bird on the circuit, `h` above the road. */
 export function run(r, s, d, o = {}) { const p = r.track.main, S = p.wrap(s), q = p.pos(S, d); Object.assign(r, BASE, { x: q.x, y: q.y + (o.h ?? 0), z: q.z, dir: q.yaw, v: 30 }, o); r.path = p; r.s = S; r.d = d; r.g.y = q.y; r.g.ramp = 0; r.g.zone = null; r.g.off = false; r.save(); return q; }
 
+/** The four behind, in the gaps between the birds in front. */
+const backRow = (rest) => rest.forEach((r, k) => { run(r, -5.2 - (k % 2) * 0.5, -6 + k * 4, { v: 0 }); r.view.pose = null; r.view.lids = 0; });
+
 /** The opening film. Cut to the music, played by the same birds on the same track you race on, and it ends on the title. */
 export class Opening {
   static async create(game) {
-    const o = new Opening(game), entries = NAMES.map((id) => ({ id, human: null })), mk = (track) => RaceSession.create(game, { track, entries, cls: 'hen', moves: false, intro: false });
-    o.yard = await mk('yard'); o.arena = await mk('stadium');
+    const o = new Opening(game), mk = (track, ids) => RaceSession.create(game, { track, entries: ids.map((id) => ({ id, human: null })), cls: 'hen', moves: false, intro: false });
+    o.yard = await mk('yard', [...NAMES, ...REST]); o.arena = await mk('stadium', [...NAMES, ...REST]); // the yard is also where you pick a bird, so everyone lives there
     for (const s of [o.yard, o.arena]) { s.stage = 'film'; s.free = new THREE.PerspectiveCamera(40, 1, 0.08, 1500); s.view.cams = [{ r: { x: 0, y: 0, z: 0, dir: 0 } }]; s.birds = Object.fromEntries(s.race.racers.map((r) => [r.spec.id, r])); }
     o.setup(); return o;
   }
@@ -72,8 +76,9 @@ export class Opening {
     const A = this.arena, Y = this.yard, b = i < 2 ? Y.birds : A.birds, now = i < 2 ? Y : A;
     if (this.now !== now) { this.now = now; now.applyLook(); } this.rate = 1; now.birdsHidden = false;
     const race = A.race; race.phase = 'count'; race.countT = t < 12 ? 12 - t : -1; if (t >= 12 && t < 14) { race.phase = 'race'; race.time = t - 12; } else if (t >= 14) { race.phase = 'race'; race.time = 20 + t; }
-    const char = (id) => b[id].view, all = NAMES.map((n) => b[n]);
-    if (i < 2) all.forEach((r, k) => { if (k) stand(r, -60 + k * 3, 0, 60, 0); });
+    const char = (id) => b[id].view, all = NAMES.map((n) => b[n]), rest = REST.map((n) => b[n]);
+    if (i < 2) Y.race.racers.forEach((r, k) => { if (k) stand(r, -60 + (k % 8) * 3, 0, 60 + Math.floor(k / 8) * 3, 0); });
+    else if (i < 15) rest.forEach((r, k) => stand(r, 0, -300, k * 3, 0)); // out of sight unless a shot asks for them
 
     if (i === 0) { // dawn: one rooster, one roof, the whole valley to wake up
       const [x, y, z] = this.roof, r = b.ace; stand(r, x, y - 0.12, z, 0.5); if (t < 1.1) char('ace').play('idle'); else char('ace').play('crow');
@@ -83,7 +88,7 @@ export class Opening {
       const [x, y, z] = this.roof, r = b.ace; stand(r, x, y - 0.12, z, -2.4); char('ace').play('idle'); const h = char('ace').bones.head.getWorldPosition(V(0, 0, 0)), k = lerp(1.45, 1.12, ease(u)), a = -2.4 + 0.42; this.cam(V(h.x + Math.sin(a) * k, h.y + 0.12, h.z + Math.cos(a) * k), V(h.x, h.y + 0.06, h.z), 26, 0.02, { dof: 1, focus: k - 0.1, range: 1.6, bars: 0.11 });
       char('ace').lids = 1 - smooth(0.25, 0.42, u) * 0.75;
     } else if (i <= 4) { // on the line
-      all.forEach((r, k) => { run(r, -2.1 - (k % 2) * 0.5, -7 + k * 2, { v: 0 }); r.view.pose = null; r.view.lids = 0; });
+      all.forEach((r, k) => { run(r, -2.1 - (k % 2) * 0.5, -7 + k * 2, { v: 0 }); r.view.pose = null; r.view.lids = 0; }); backRow(rest);
       this.cue(1, 6.6, () => S('whoosh', { v: 0.5, rate: 0.7 }));
       if (i === 2) { const e = ease(u); this.cam(V(lerp(-15, -3.4, e), lerp(23, 1.5, e), lerp(26, 6.8, e)), V(lerp(0, 0.4, e), lerp(5, 1.3, e), -3), lerp(52, 40, e), 0, { bars: 0.11, dof: 0.5 * u, focus: 11, range: 20 }); }
       else {
@@ -92,12 +97,13 @@ export class Opening {
         else { run(b.bertha, -2.2, r.d + 1.55, { v: 0 }); run(b.scorch, -2.2, r.d - 1.6, { v: 0 }); for (const n of ['bertha', 'scorch']) char(n).lookAt = (n === 'bertha' ? 1 : -1) * 1.0; char('pip').lookAt = Math.sin(t * 9) * 0.5; this.cam(V(r.x + 0.1, 0.62, r.z + lerp(4.1, 3.6, u)), V(r.x, 1.02, r.z), 34, 0, { dof: 0.8, focus: 3.7, range: 5, bars: 0.11 }); }
       }
     } else if (i === 5) { // claws in the clay
-      for (const n of NAMES) char(n).lookAt = null; all.forEach((r, k) => run(r, -2.1 - (k % 2) * 0.5, -7 + k * 2, { v: 0 })); this.cue(5, 11, () => S('count', { v: 0.5 }));
+      for (const n of NAMES) char(n).lookAt = null; all.forEach((r, k) => run(r, -2.1 - (k % 2) * 0.5, -7 + k * 2, { v: 0 })); backRow(rest); this.cue(5, 11, () => S('count', { v: 0.5 }));
       const r = b.ace; this.cam(V(r.x + 1.5, 0.34, r.z + lerp(1.9, 1.5, u)), V(r.x + 0.5, 0.42, r.z - 0.4), 40, 0.06, { dof: 1, focus: 2.2, range: 3, bars: 0.11 }); if (Math.random() < dt * 22) A.view.puff(r.x + rand(-0.3, 0.3), 0.1, r.z - 0.3, [0.86, 0.5, 0.32], 0.4, 0.5, 1.4);
     } else if (i <= 9) { // go!
       this.cue(6, 12, () => { S('go', { v: 0.8 }); S('bawk', { v: 0.6 }); this.shake = 0.5; A.world.cheer.value = 1; });
       const T = t - 12, D = (q) => (q < 1.15 ? 13 * q * q : 17.2 + 30 * (q - 1.15)); const lead = { ace: 1, marigold: 0.6, scorch: 0.2, pip: 1.4, disco: 0, bertha: -0.8, cotton: 0.5, squeaks: -0.4 };
       all.forEach((r, k) => { const id = r.spec.id, w = Math.sin(t * 1.4 + k * 2) * 0.7, sq = smooth(0.3, 3, T); run(r, -2 + D(T) + lead[id] * clamp(T, 0, 3) * 1.15 + w * sq, lerp(-7 + k * 2, (k % 2 ? 1 : -1) * (1.2 + (k % 4) * 1.5) + w * 0.6, sq), { v: clamp(T * 26, 0, 32), boostT: T < 1.6 && k % 3 === 0 ? 0.3 : 0, steer: Math.cos(t * 1.4 + k * 2) * 0.35 }); });
+      rest.forEach((r, k) => { const w = Math.sin(t * 1.3 + k * 2.3) * 0.5; run(r, -5.2 + D(T) - clamp(T, 0, 3) * (0.5 + k * 0.4), -6 + k * 4 + w, { v: clamp(T * 26, 0, 32), steer: Math.cos(t * 1.3 + k * 2.3) * 0.3 }); });
       if (i === 6) this.cam(V(0.9, 0.42, 15.5), V(0, 1.0, 4), 46, 0, { bars: 0.11, boost: 0.25 });
       else if (i === 7) { const s = -2 + D(T); this.cam(this.at(s + lerp(5.5, 1.5, u), 7.6, 1.1), this.at(s + lerp(0, 1.5, u), 0, 1.0), 44, -0.03, { bars: 0.11, boost: 0.4, dof: 0.4, focus: 7, range: 22 }); }
       else if (i === 8) { const r = b.ace, y = r.dir, L = V(-Math.cos(y), 0, Math.sin(y)), F = V(Math.sin(y), 0, Math.cos(y)); this.cam(V(r.x, r.y + 0.42, r.z).addScaledVector(L, 1.7).addScaledVector(F, lerp(0.9, 0.1, u)), V(r.x, r.y + 0.42, r.z), 42, 0.04, { bars: 0.11, boost: 0.5, dof: 0.8, focus: 1.8, range: 4 }); }
@@ -130,10 +136,11 @@ export class Opening {
     } else if (i === 14) { // photo finish
       this.egg.visible = false; const M = this.arena.world.track.main, s = -44 + lt * 15.4, g = lerp(-9, 2.2, ease(u));
       all.forEach((r, k) => { const id = r.spec.id, d = [0, -3.6, 3.4, -1.8, 1.9, 5.4, -5.4, 4.2][k], o = [0, 0.6, 0.2, 1.6, -0.6, -1.4, 1.0, -2][k]; const ko = id === 'marigold' || id === 'disco' ? smooth(0.42, 0.5, u) : 0; if (ko && !this.fired.has(id)) { this.fired.add(id); S('hit', { v: 0.7 }); r.hitSpin = 3; A.view.plume(r, 24, 1.3); this.shake = 0.5; this.hitT = t; } if (ko) { const q = t - this.hitT; run(r, s + o - q * 9, d * (1 + q * 0.5), { state: 'tumble', stateT: q, stateLen: 1.6, h: Math.max(0, 7 * q - 8 * q * q), grounded: false, v: 14 }); } else run(r, s + o, d, { v: 32 }); });
+      rest.forEach((r, k) => run(r, s - 4.4 - (k % 2) * 1.5, [-2.7, 2.6, -4.8, 4.8][k], { v: 32 }));
       run(b.ace, s + g, 0.1, { v: 40, golden: 5, boostT: 0.4, boostP: 0.5 });
       this.cam(V(lerp(3.4, 1.8, u), lerp(1.3, 0.8, u), 7.5), V(0, 1.4, lerp(-16, -6, ease(u))), lerp(30, 40, u), 0.03, { bars: 0.11, boost: 0.2 + u * 0.3 }); this.cue(13, 31.42, () => { S('finish', { v: 0.7 }); this.white = 1.25; });
       void M;
-    } else this.title(t, dt, b, all, first);
+    } else this.title(t, dt, b, [...all, ...rest], first);
 
     if (this.shake > 0) { this.shake = Math.max(0, this.shake - dt * 1.6); const k = this.shake ** 2 * 0.16, c = now.free; c.position.x += rand(-k, k); c.position.y += rand(-k, k); c.rotateZ(rand(-k, k) * 0.15); }
     this.white = Math.max(0, this.white - dt * 1.5);
@@ -142,10 +149,10 @@ export class Opening {
   }
 
   title(t, dt, b, all, first) { // the pack jogs on for ever behind the letters
-    const M = this.arena.world.track.main, q = t - 31.5, S = this.sfx; if (first) { this.hideHazards(true); this.egg.visible = this.fox.visible = false; for (const n of NAMES) b[n].view.lookAt = null; this.logo.visible = true; this.s = M.sAt(11); }
+    const M = this.arena.world.track.main, q = t - 31.5, S = this.sfx; if (first) { this.hideHazards(true); this.egg.visible = this.fox.visible = false; for (const r of all) r.view.lookAt = null; this.logo.visible = true; this.s = M.sAt(11); }
     this.s = M.wrap((this.s ?? 0) + dt * 21); const s = this.s;
-    all.forEach((r, k) => { const w = Math.sin(t * 0.7 + k * 1.9), S1 = s + [3.6, 1.6, -1.2, 2.4, -3.2, -2.6, 0.2, -5][k] + w, air = !!M.metaAt(M.wrap(S1)).gap, h = this.ride(S1) - M.val(M.y, M.wrap(S1));
-      run(r, S1, [0.2, -2.3, 2.6, -4.2, -1.2, 4.6, 4.4, 1.0][k] + Math.sin(t * 0.5 + k) * 0.5, { v: 24, h, steer: Math.cos(t * 0.7 + k * 1.9) * 0.3, grounded: !air, flap: air }); r.g.y = air ? M.metaAt(M.wrap(S1)).floor ?? 0 : r.y; r.g.ramp = air ? 0 : h;
+    all.forEach((r, k) => { const w = Math.sin(t * 0.7 + k * 1.9), S1 = s + [3.6, 1.6, -1.2, 2.4, -3.2, -2.6, 0.2, -5, -1, 3.2, 0.8, -6][k] + w, air = !!M.metaAt(M.wrap(S1)).gap, h = this.ride(S1) - M.val(M.y, M.wrap(S1));
+      run(r, S1, [0.2, -2.3, 2.6, -4.2, -1.2, 4.6, 4.4, 1.0, -3.9, 2.4, -6, 3.2][k] + Math.sin(t * 0.5 + k) * 0.5, { v: 24, h, steer: Math.cos(t * 0.7 + k * 1.9) * 0.3, grounded: !air, flap: air }); r.g.y = air ? M.metaAt(M.wrap(S1)).floor ?? 0 : r.y; r.g.ramp = air ? 0 : h;
       if (!first && r.air !== air) { r.view.impulse(air ? 3 : -6); if (!air) for (let j = 0; j < 7; j++) this.arena.view.puff(r.x + rand(-0.6, 0.6), r.y + 0.15, r.z + rand(-0.6, 0.6), [0.86, 0.5, 0.32], 0.6, 0.5, 2); } r.air = air; });
     // smooth the camera so banks and crests feel like a camera car, and keep it above the pack over the jump: any lower and all it sees is the back of the ramp
     const want = this.at(s + 13.5, 0.6, 2.7), look = this.at(s, 0, 3.6), { lip, land } = this.leap, over = smooth(lip - 40, lip - 16, s) * (1 - smooth(land - 2, land + 10, s)); want.y = lerp(want.y, Math.max(this.ride(s), this.ride(s + 13.5)) + 2.9, over); look.y = lerp(look.y, this.ride(s) + 3.6, over); if (first || !this.cp) { this.cp = want.clone(); this.cl = look.clone(); } const k = 1 - Math.exp(-dt * 7); this.cp.addScaledVector(want.clone().sub(this.cp), k); this.cl.addScaledVector(look.clone().sub(this.cl), k); if (this.cp.distanceTo(want) > 8) { this.cp.copy(want); this.cl.copy(look); }

@@ -1,7 +1,7 @@
 import { clamp, lerp } from './path.js';
 import { full, pocket } from './items.js';
-import { useMove, breathe, MOVES } from './moves.js';
-import { statTop } from './racer.js';
+import { useMove, blow, breathe, kick, kickable, taxable, vaultable, MOVES } from './moves.js';
+import { GALE, statTop } from './racer.js';
 import {
   gust,
   ARC,
@@ -9,6 +9,7 @@ import {
   CHUTE,
   FLIGHT,
   BUMPERS,
+  gridSpot,
   KICKERS,
   ARM_ZONE,
   paddleLine,
@@ -25,11 +26,17 @@ import {
 
 const pull = (x, target, rate, dt) => lerp(x, target, 1 - Math.exp(-rate * dt));
 const items = ['shell', 'pepper', 'crow', 'pepper3', 'golden'];
+// Some moves need somebody in the right place. The rest are always worth it.
+const ripe = {
+  stilts: vaultable,
+  clomp: kickable,
+  duchess: (R, r) => !full(r) && taxable(R, r),
+};
 // Top speeds for races here. On the road slower birds win time back in corners
 // and slides, but these courses have none, so the speeds sit closer together.
-// Cotton is slowest because her long glide is worth the most. Time trials keep
-// every bird's own speed. Check changes with tools/test-fair.mjs.
-const RACE_TOP = { ace: 3.3, marigold: 2.9, scorch: 3.6, pip: 2.6, disco: 3.5, bertha: 3.4, cotton: 2, squeaks: 3.4 };
+// Cotton is slowest because her long glide is worth the most, and Duchess is next
+// because she seldom has to spend her corn. Time trials keep every bird's own speed. Check changes with tools/test-fair.mjs.
+const RACE_TOP = { ace: 3.6, marigold: 3.3, scorch: 3.8, pip: 2.6, disco: 3.6, bertha: 3.4, cotton: 1.8, squeaks: 3.3, stilts: 3, clomp: 2.8, duchess: 2.2, vane: 3.8 };
 // Decide once per approach, independent of frame rate and item RNG. Less
 // experienced rivals take the safe line more often and still race for rings.
 // How hard a bend on the moons throws a bird to the outside, in metres a second.
@@ -49,6 +56,9 @@ export class Platinum {
     this.race = race;
     this.id = race.track.def.id;
     this.pin = this.id === 'multibawk';
+    // How much each piece of corn speeds you up. Corn is everywhere here, so in
+    // races it is worth half as much: saving it used to beat every bird's move.
+    this.corn = race.useMoves ? 0.003 : 0.006;
     Object.assign(this, layoutFor(this.id));
     if (!race.useItems) this.loot = this.loot.filter((o) => o.kind !== 'box');
     this.loot.forEach((o) => {
@@ -58,8 +68,10 @@ export class Platinum {
       r.path = race.track.main;
       if (race.useMoves) r.top = statTop(RACE_TOP[r.spec.id]);
       r.lap = 1;
-      r.s = r.total = r.z = -Math.floor(i / 4) * 4;
-      r.d = race.racers.length === 1 ? 0 : ((i % 4) - 1.5) * 3.8;
+      // Everyone lines up behind the line. A time trial starts on it, as saved times did.
+      const at = race.racers.length === 1 ? { s: 0, d: 0 } : gridSpot(i);
+      r.s = r.total = r.z = at.s;
+      r.d = at.d;
       r.x = -r.d;
       r.y = r.dx = r.lit = r.lamps = r.streak = r.recovery = r.skillT = 0;
       if (this.pin) {
@@ -176,7 +188,8 @@ export class Platinum {
       hop: false,
       hopP: false,
       item: t > 3.25 && r.item && (r.item !== 'pepper3' || r.boostT < 0.12),
-      move: t > 3.3 + r.i * 0.12 && R.useMoves && r.kernels >= MOVES[r.spec.id].corn && r.moveT <= 0,
+      move: t > 3.3 + r.i * 0.12 && R.useMoves && r.kernels >= MOVES[r.spec.id].corn && r.moveT <= 0 &&
+        (!ripe[r.spec.id] || !!ripe[r.spec.id](R, r)),
     };
     if (this.pin) {
       const i = BUMPERS.findIndex(([, s0]) => s0 > s + 3);
@@ -222,6 +235,7 @@ export class Platinum {
     const R = this.race;
     R.time += dt;
     R.rubber();
+    blow(R, dt);
     for (const r of R.racers) {
       if (r.done) {
         this.rest(r, dt);
@@ -236,6 +250,7 @@ export class Platinum {
       if (c.item) R.useItem(r, c.back);
       if (c.move && R.useMoves) useMove(R, r);
       if (r.moveT > 0 && r.spec.id === 'scorch') breathe(R, r);
+      if (r.moveT > 0 && r.spec.id === 'clomp') kick(R, r);
       r.steer = r.busy ? 0 : c.steer || 0;
       this.fly(r, c, dt);
       // Only s wraps. The flight, race order and ghost use continuous distance.
@@ -312,7 +327,7 @@ export class Platinum {
       offset = sky ? (r.lap - 1) * R.track.len : 0,
       left = FLIGHT - (offset + r.s);
     const steering = 0.85 + r.spec.turn * 0.055;
-    let speed = r.top * R.pace * r.speedMul * (1 + r.kernels * 0.006);
+    let speed = r.top * R.pace * r.speedMul * (1 + r.kernels * this.corn);
     let lateral = 14,
       limit = 10;
     if (this.pin) {
@@ -440,7 +455,7 @@ export class Platinum {
     }
     if (c.brake) speed *= 0.6;
     if (r.busy || r.scare > 0) speed *= 0.43;
-    else speed *= 1 + Math.max(r.golden > 0 ? 0.47 : 0, r.boostT > 0 ? r.boostP : 0);
+    else speed *= 1 + Math.max(r.golden > 0 ? 0.47 : 0, r.boostT > 0 ? r.boostP : 0, r.tail ? GALE.push - 1 : 0);
     r.v = pull(r.v, speed, sky && r.chute ? 4.6 : 2.4 + r.spec.acc * 0.25, dt);
     // Even a last-second pepper must not turn a safe pull into a crash.
     if (sky && r.chute) r.v = Math.min(r.v, 20 + left);
@@ -560,7 +575,7 @@ export class Platinum {
       r.boost(1.14, 0.5, 'pad');
       r.v = Math.max(r.v, r.top * this.race.pace * 1.98);
       r.emit('lamp', { index: i });
-      note(r, 'Ricochet ×' + r.lamps);
+      note(r, r.lamps > 1 ? 'Ricochet ×' + r.lamps : 'Ricochet!');
     }
   }
 

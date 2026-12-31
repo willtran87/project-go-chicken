@@ -99,13 +99,13 @@ const foxAt = (s, back) => { const o = s.others[0]; s.race.spawn(o, 'fox', { yaw
 // ---- whole races: everybody finishes, everything gets used, and it all repeats exactly
 const race = (id, seed, items = true) => {
   const T = id === 'farm' ? farm : new Track(TRACKS.find((t) => t.id === id)), R = new Race(T, { entries: CAST.map((c) => ({ id: c.id })), cls: 'rooster', seed, items }), used = {}; let most = 0;
-  R.on((t, e) => { if (t === 'use' || t === 'trail') used[t === 'trail' ? 'trail' : e.item] = 1; }); for (let i = 0; i < 40000 && R.order.length < 8; i++) { R.step(DT, []); most = Math.max(most, R.things.length); }
+  R.on((t, e) => { if (t === 'use' || t === 'trail') used[t === 'trail' ? 'trail' : e.item] = 1; }); for (let i = 0; i < 40000 && R.order.length < CAST.length; i++) { R.step(DT, []); most = Math.max(most, R.things.length); }
   return { R, used, most, sum: R.order.map((r) => r.spec.id + r.time.toFixed(4)).join() };
 };
 const all = {}; let most = 0;
-for (const [id, seed] of [['farm', 3], ['farm', 4], ['pirate', 5]]) { const a = race(id, seed); ok(a.R.order.length === 8, `everybody finishes on ${id}`); ok(a.R.order.every((r) => !r.item && !r.spare && !r.trail), 'with empty pockets'); Object.assign(all, a.used); most = Math.max(most, a.most); }
+for (const [id, seed] of [['farm', 3], ['farm', 4], ['pirate', 5]]) { const a = race(id, seed); ok(a.R.order.length === CAST.length, `everybody finishes on ${id}`); ok(a.R.order.every((r) => !r.item && !r.spare && !r.trail), 'with empty pockets'); Object.assign(all, a.used); most = Math.max(most, a.most); }
 ok(race('farm', 3).sum === race('farm', 3).sum, 'the same race comes out the same'); ok(all.trail && all.magnet && all.scarecrow, `computer birds use the new items (${Object.keys(all).join(' ')})`); ok(most < 26, `the road never fills up (${most} at most)`);
-{ const a = race('farm', 3, false); ok(!Object.keys(a.used).length && a.R.order.length === 8, 'and there are none when items are off'); }
+{ const a = race('farm', 3, false); ok(!Object.keys(a.used).length && a.R.order.length === CAST.length, 'and there are none when items are off'); }
 ok(SCARECROW.reach < 6.5, 'there is room to go round a scarecrow');
 
 console.log(bad ? `${bad} item check${bad > 1 ? 's' : ''} failed.` : 'Pockets, holding, throwing both ways and the new items passed.');

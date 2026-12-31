@@ -1,9 +1,9 @@
-import { MOVES } from '../race/moves.js';
+import { MOVES, taxable, vaultable } from '../race/moves.js';
 import { clamp } from '../race/path.js';
 import { goesAhead, ITEMS } from '../race/items.js';
 import { ARC, LEG, planAt } from '../tracks/platinum.js';
 
-export const ORD = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th'];
+export const ORD = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th', '10th', '11th', '12th'];
 export const clock = (t) => { if (t === null || t === undefined) return '--:--.--'; const c = Math.floor(t * 100 + 1e-6), two = (n) => String(n).padStart(2, '0'); return `${Math.floor(c / 6000)}:${two(Math.floor(c / 100) % 60)}.${two(c % 100)}`; }; // the tiny extra stops 31.22 showing as 31.21
 const el = (h) => { const t = document.createElement('template'); t.innerHTML = h.trim(); return t.content.firstChild; };
 
@@ -101,6 +101,7 @@ export class Hud {
     }
     if (race.racers.length < 2) { this.e.place.style.display = 'none'; this.e.order.style.display = 'none'; }
     for (const r of race.racers) { const d = el(`<div class="${r === this.r ? 'me' : ''}"><i class="sh"></i><img src="${icons.face[r.spec.id]}" alt=""></div>`); this.e.order.append(d); (this.rows ??= new Map()).set(r, d); }
+    this.e.order.classList.toggle('many', race.racers.length > 8);
     ui.append(this.root); this.last = {};
   }
 
@@ -145,6 +146,7 @@ export class Hud {
       list.append(row);
       return {r, row};
     });
+    this.board.style.setProperty('--rows', race.racers.length);
     ui.append(this.board);
   }
 
@@ -172,7 +174,9 @@ export class Hud {
     if (this.done) return;
     if (t === 'count') this.say(e.n, 'count', 950);
     else if (t === 'go') this.say('GO!', 'count go', 900);
+    else if (t === 'hit' && e.kind === 'kick' && e.from === this.r) this.say(`Booted ${e.r.spec.name}!`, 'note', 1000); // it happens behind you, so say so
     else if (!me) return;
+    else if (t === 'booted') this.say('Return to sender!', 'note', 1000);
     else if (t === 'skill') {
       if (!this.splitUntil || race.time >= this.splitUntil) this.say(e.text, 'note', 820);
     }
@@ -208,7 +212,10 @@ export class Hud {
     else if (t === 'itemready' && race.useItems) { const s = this.e.slot; s.classList.remove('pop'); void s.offsetWidth; s.classList.add('pop'); if (!this.seen) this.seen = new Set(); if (!race.platinum && !this.seen.has(e.item)) { this.seen.add(e.item); this.say(`${ITEMS[e.item].name}<small>${ITEMS[e.item].tip}</small>`, 'note', 1500); } }
     else if (t === 'nomove' && race.phase === 'race' && !this.r.done && this.sig) {
       const p = this.e.purse; p.classList.remove('no'); void p.offsetWidth; p.classList.add('no');
-      if (this.r.kernels < this.sig.corn) this.say(`${this.sig.name}<small>Needs ${this.sig.corn} corn</small>`, 'note', 900); else if (this.r.spec.id === 'marigold' && !this.r.drift) this.say(`${this.sig.name}<small>Use it in a slide</small>`, 'note', 900);
+      if (this.r.kernels < this.sig.corn) this.say(`${this.sig.name}<small>Needs ${this.sig.corn} corn</small>`, 'note', 900); else {
+        const id = this.r.spec.id, why = id === 'marigold' && !this.r.drift ? 'Use it in a slide' : id === 'stilts' && !vaultable(race, this.r) ? 'Nobody close enough to jump' : id === 'duchess' && !taxable(race, this.r) ? 'Nobody just ahead has an item' : '';
+        if (why) this.say(`${this.sig.name}<small>${why}</small>`, 'note', 900);
+      }
     }
     else if (t === 'boost' && e.kind === 'start') this.say('Flying start!', 'note', 1100);
     else if (t === 'boost' && e.kind === 'draft') this.say('Slipstream!', 'note', 1000);
@@ -218,6 +225,8 @@ export class Hud {
     else if (t === 'land' && this.bumped >= 2 && !knowsBumps.has(this.i)) { knowsBumps.add(this.i); this.say('Bumps are for tricks<small>Tap hop at the top</small>', 'note', 1900); }
     else if (t === 'flustered') this.say('Too eager!', 'note', 1200);
     else if (t === 'dazzled') this.say('Dazzled!', 'note', 1200);
+    else if (t === 'ducked') this.say('Duck!', 'note', 900);
+    else if (t === 'taxed') this.say(`Taxed!<small>${e.by.spec.name} has your ${ITEMS[e.item].name}</small>`, 'note', 1300);
     else if (t === 'finish') {
       this.done = true;
       const { best } = this.s, time = this.r.time, gap = best ? time - best : 0;
@@ -271,17 +280,18 @@ export class Hud {
     if (this.sig) {
       this.set('sig', r.kernels >= this.sig.corn && !r.done, (v) => { this.e.purse.classList.toggle('ready', v); if (v && race.phase === 'race') this.s.game.audio.play('ready', { v: 0.32 }); if (v && !this.told && race.phase === 'race' && !race.platinum) { this.told = true; this.say(`${this.sig.name}<small>${this.sig.tip}</small>`, 'note', 1700); } });
       this.set('key', this.moveKey(), (key) => (this.e.sig.innerHTML = key + this.sig.name)); // it can change mid-race, by picking up a gamepad or from Settings
+      const id = r.spec.id; if (id === 'stilts' || id === 'duchess') this.set('alone', !(id === 'stilts' ? vaultable(race, r) : taxable(race, r)), (v) => this.e.purse.classList.toggle('alone', v)); // these two need somebody in reach
       this.set('live', r.moveT > 0, (v) => this.e.purse.classList.toggle('live', v));
       if (this.sig.time) this.set('left', Math.ceil((r.moveT / this.sig.time) * 40) / 40, (v) => this.e.purse.style.setProperty('--left', v)); // how much of the move is left
     }
-    this.set('rank', r.rank, (v) => { this.e.pn.textContent = v + 1; this.e.ps.textContent = ORD[v].slice(1); this.e.place.dataset.p = v + 1; this.e.place.classList.remove('pop'); void this.e.place.offsetWidth; this.e.place.classList.add('pop'); });
+    this.set('rank', r.rank, (v) => { this.e.pn.textContent = v + 1; this.e.ps.textContent = ORD[v].slice(-2); this.e.place.dataset.p = v + 1; this.e.place.classList.toggle('last', v === race.racers.length - 1); this.e.place.classList.remove('pop'); void this.e.place.offsetWidth; this.e.place.classList.add('pop'); });
     const list = Object.keys(ITEMS), turn = r.roll > 0 ? list[Math.floor(this.t * 14) % list.length] : null, show = r.item ?? turn, next = r.item ? r.spare ?? turn : null;
     if (r.roll > 0) this.set('tick', Math.floor(this.t * 14), () => this.s.game.audio.play('tick', { v: 0.24, rate: 1.4 - r.roll * 0.4 }));
     this.set('item', show ?? '', (v) => { this.e.img.hidden = !v; if (v) this.e.img.src = this.icons.item[v]; });
     this.set('spare', next ?? '', (v) => { this.e.spare.hidden = !v; if (v) this.e.spare.firstChild.src = this.icons.item[v]; });
     this.set('way', r.trail ? goesAhead(r.item, this.s.inputs[r.human]?.back) ? 'ahead' : 'behind' : '', (v) => { this.e.way.hidden = !v; this.e.way.className = 'way ' + v; this.e.slot.classList.toggle('held', !!v); });
     this.set('spin', r.roll > 0 && !r.item, (v) => this.e.slot.classList.toggle('spin', v)); this.set('has', !!r.item, (v) => this.e.slot.classList.toggle('has', v)); this.set('num', r.itemN > 1 && r.item ? `x${r.itemN}` : '', (v) => (this.e.num.textContent = v));
-    if (this.n === 1) for (const [q, d] of this.rows) if (d.rank !== q.rank) { d.rank = q.rank; d.style.transform = `translateY(${(q.rank - 4) * 2.45}em)`; d.firstChild.textContent = q.rank + 1; }
+    if (this.n === 1) for (const [q, d] of this.rows) if (d.rank !== q.rank) { d.rank = q.rank; d.style.transform = `translateY(${(q.rank - this.rows.size / 2) * Math.min(2.45, 21 / this.rows.size)}em)`; d.firstChild.textContent = q.rank + 1; }
     const fox = race.things.find((x) => x.t === 'fox' && x.target === r && x.near < 70), ch = !fox && race.things.find((x) => (x.t === 'chick' && x.target === r && Math.hypot(x.x - r.x, x.z - r.z) < 34)), w = r.done ? '' : r.wrong > 1.2 ? 'wrong' : fox ? 'fox' : ch ? 'chick' : '';
     this.set('warn', w, (v) => { if (v === 'wrong') this.s.game.audio.play('wrong', { v: 0.45 }); this.e.warn.classList.toggle('on', !!v); this.e.warn.innerHTML = v === 'wrong' ? 'Wrong way!' : v ? `<img src="${this.icons.item[v]}" alt="">${v === 'fox' ? 'Fox behind you!' : 'Angry chick!'}` : ''; });
     if (this.map) Hud.moveDots(this.map); if (this.sharedMap) Hud.moveDots(this.sharedMap); void L;

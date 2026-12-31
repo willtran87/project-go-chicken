@@ -1,5 +1,5 @@
 import { full, HELD } from './items.js';
-import { canMove, inBreath } from './moves.js';
+import { canMove, inBreath, kickable } from './moves.js';
 import { clamp, lerp, smooth, wrapPi } from './path.js';
 
 /** When to slide: total turn still to come (radians), how far ahead to judge it, how sharp it must be there, and how gently to steer in. */
@@ -67,6 +67,10 @@ export class AI {
     for (const z of T.zones) if (z.t === 'boost' && z.path === p) {
       const e = p.delta(z.s0, r.s);
       if (e > 3 && e < 30 && Math.abs(z.d - r.d) < e * 0.4) d = z.d;
+    }
+    for (const w of race.winds) if (w.path === p) { // somebody's Tailwind: there is room in it for everyone
+      const e = p.delta(w.s, r.s);
+      if (e < 25 && e > 8 - w.len) d = w.d;
     }
     for (const h of race.dangers(r, 30)) {
       if (h.hop) { if (h.ahead < v * 0.30 + 0.6 && h.ahead > 0 && r.grounded && Math.abs(h.d - r.d) < h.r + 1) o.hopP = this.rnd() < 0.5 + this.skill * 0.5; continue; }
@@ -201,6 +205,10 @@ export class AI {
       case 'bertha': return birds(-1.5, 5, 2.2) >= 1 || race.threat(r);
       case 'cotton': return r.grounded && !p.id && !p.metaAt(r.s + 30).gap && (r.g.off || (straight && (r.kernels > 5 || trouble() || birds(1, 9, 2) >= 1)));
       case 'squeaks': return trouble();
+      case 'stilts': return !p.metaAt(r.s + 25).gap;
+      case 'clomp': return kickable(race, r);
+      case 'duchess': return !full(r);
+      case 'vane': return r.grounded && r.boostT <= 0 && straight && !r.g.off && (r.kernels > 6 || birds(0, 70, 20) <= 2); // best when few rivals are ahead to share it
       default: return false; // Marigold decides as she comes out of a slide
     }
   }

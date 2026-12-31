@@ -23,7 +23,8 @@ BASE = dict(
     col=dict(body='#f4efe6', belly='#ffffff', head='#fbf7ef', hackle='#fff8ea', wing='#e9e4dc', tip='#cfd6dc',
              tail='#12555c', tail2='#0b2f3b', comb='#d9252b', beak='#f7b32b', leg='#f2a22c', scarf='#12a5a0'),
     comb='single', comb_s=1.0, wattle=1.0, tail='sickle', wing_len=.36, wing='feather', scarf='scarf',
-    lid=-6, brow=11, boots=0, gait=dict(S=.33, lift=.27, bounce=.05, waddle=8, pump=14), rubber=False)
+    lid=-6, brow=11, boots=0, gait=dict(S=.33, lift=.27, bounce=.05, waddle=8, pump=14), rubber=False,
+    bare=1.0, socks=None, headband=None, iron=False, tail_dir=(0, -.8, .62), tail_seg=.17, trail=0)
 
 CAST = dict(
     ace=dict(),
@@ -71,6 +72,31 @@ CAST = dict(
         gait=dict(S=.36, lift=.36, bounce=.09, waddle=20, pump=26),
         col=dict(body='#ffd21f', belly='#ffe25c', head='#ffd62e', hackle='#ffd21f', wing='#ffc814', tip='#f4a90f',
                  tail='#ffc814', tail2='#f4a90f', comb='#ef2f2f', beak='#ff8a1c', leg='#ff8a1c', scarf='#ef2f2f')),
+    stilts=dict(
+        hip=1.18, body=(.20, .245, .205), chest=(.185, .16, .195), rump=(.125, .16, .12), neck=.17, neck_r=(.135, .118), head_r=.175,
+        hip_w=.105, thigh_r=.078, shin_r=.03, bare=.27, socks=('#fff4dc', '#e2453c'), eye_r=.08, comb='plumes', comb_s=.62, wattle=.55,
+        tail='stub', wing_len=.25, pointed=True, feather=.7, lid=2, brow=6, scarf=None,
+        gait=dict(S=.46, lift=.4, bounce=.06, waddle=6, pump=10),
+        col=dict(body='#7e95b3', belly='#cfdbe8', head='#a9bcd2', hackle='#93a9c6', wing='#566a88', tip='#28334a', tail='#4a5670',
+                 tail2='#262f42', comb='#d9252b', beak='#f0b23c', leg='#ff8a5c', scarf='#e2453c')),
+    clomp=dict(
+        hip=.60, body=(.36, .37, .35), chest=(.35, .27, .33), rump=(.2, .2, .18), neck=.09, neck_r=(.225, .19), head_r=.2, hip_w=.27,
+        thigh_r=.215, shin_r=.098, comb='small', comb_s=.62, wattle=.75, tail='stub', wing_len=.27, lid=10, brow=14, scarf=None,
+        headband=('#e8432f', '#fff4dc'), gait=dict(S=.3, lift=.24, bounce=.08, waddle=13, pump=8),
+        col=dict(body='#9b5a34', belly='#d9a06a', head='#a5623a', hackle='#c07a48', wing='#6e3c22', tip='#3b2015', tail='#3b2015',
+                 tail2='#241410', comb='#d23a30', beak='#efb84e', leg='#f07a48', scarf='#e8432f')),
+    duchess=dict(
+        hip=.62, body=(.30, .40, .31), chest=(.275, .25, .29), rump=(.2, .24, .18), neck=.27, neck_r=(.18, .145), head_r=.19, hip_w=.14,
+        shin_r=.03, comb='crest', wattle=0, tail='train', tail_dir=(0, -1, -.42), tail_seg=.34, trail=1.15, pointed=False, feather=.92, lid=20, brow=0,
+        iris='#e0a53a', blush='#ff9ab8', scarf='pearls', gait=dict(S=.3, lift=.24, bounce=.035, waddle=5, pump=8),
+        col=dict(body='#2f55d4', belly='#5f8cf2', head='#2b63dc', hackle='#1fa3c4', wing='#2443b4', tip='#f4d489', tail='#2a6fe0',
+                 tail2='#142a86', comb='#f6c43a', beak='#f2d08a', leg='#93a0c0', scarf='#fff4e6', lid='#f4a8c4')),
+    vane=dict(
+        hip=.62, body=(.10, .43, .335), neck=.2, neck_r=(.15, .11), head_r=.195, hip_w=.145, shin_r=.027, eye_r=.088, eye_az=50, iris_az=30,
+        comb='sheet', wattle=0, tail='sheet', wing='iron', wing_len=.38, bare=0, iron=True, scarf=None, lid=-4, brow=9, iris='#ffb52e',
+        gait=dict(S=.35, lift=.29, bounce=.045, waddle=10, pump=7),
+        col=dict(body='#59616f', belly='#474e5b', head='#5f6877', hackle='#5f6877', wing='#6c7585', tip='#a2abba', tail='#535b69',
+                 tail2='#9c5a30', comb='#c8372f', beak='#e0a83e', leg='#d79f3a', scarf='#e0a83e')),
 )
 
 
@@ -120,9 +146,9 @@ def skeleton(c):
     b('comb', hc + [0, 0, r * .8], hc + [0, -.02, r * 1.7], 'head')
     b('wattle', hc + [0, r * .8, -r * .4], hc + [0, r * .8, -r * 1.2], 'head')
     t0 = c['rc'] + [0, -c['rump'][1] * .55, .05]
-    td = unit(np.array([0, -.8, .62]))
+    td, ts = unit(np.array(c['tail_dir'], float)), c['tail_seg']
     for i in range(3):
-        b(f'tail{i + 1}', t0 + td * .17 * i, t0 + td * .17 * (i + 1), 'hips' if i == 0 else f'tail{i}')
+        b(f'tail{i + 1}', t0 + td * ts * i, t0 + td * ts * (i + 1), 'hips' if i == 0 else f'tail{i}')
     s0 = na + [0, -c['neck_r'][0] * .98 - .02, c['neck'] * .5 + .04]
     for i in range(3):
         b(f'scarf{i + 1}', s0 + [0, -.15 * i, 0], s0 + [0, -.15 * (i + 1), 0], 'chest' if i == 0 else f'scarf{i}')
@@ -194,12 +220,15 @@ def model(c, lod=0):
 
     lo = np.array([-.55, -.75, .1])
     hi = np.array([.55, .62, hc[2] + r + .08])
-    V, F, N = surface_nets(body_sdf, lo, hi, c['cell'] * (.62 if c['rubber'] else .9) * (1 + .1 * lod))
-    m.add(V, F, N, body_c(V, N) * (1 if c['rubber'] else .82), body_w(V), SKIN if c['rubber'] else FEATHER)
+    if c['iron']:
+        sheet(m, c, body_w)
+    else:
+        V, F, N = surface_nets(body_sdf, lo, hi, c['cell'] * (.62 if c['rubber'] else .9) * (1 + .1 * lod))
+        m.add(V, F, N, body_c(V, N) * (1 if c['rubber'] else .82), body_w(V), SKIN if c['rubber'] else FEATHER)
 
     # ---- plumage
     eyeL = eye_center(c)
-    if not c['rubber']:
+    if not c['rubber'] and not c['iron']:
         fs = c['feather']
         FV, _, FN = surface_nets(body_sdf, lo, hi, .021, 1)
 
@@ -258,6 +287,8 @@ def model(c, lod=0):
     tail(m, c, R)
     legs(m, c, R, lod)
     neckwear(m, c, R, body_sdf)
+    if c['headband']:
+        headband(m, c, body_sdf)
     m.ao(.6, .26, 16, ground=None)
     return m, B
 
@@ -288,7 +319,7 @@ def eyes(m, c, E0):
         m.add(V, F, N, (.8, .85, .9), dict(head=1), EYE)
         # upper lid, a thick heavy brow shape that the lid bone rolls over the eye
         q = unit(d * math.cos(1.22) + UP * math.sin(1.22))
-        lc = c['col']['head'] * (.8 if not c['rubber'] else .92)
+        lc = c['col'].get('lid', c['col']['head']) * (.8 if not c['rubber'] else .92)
         V, F, N = dome(E, q, d, r * 1.10, 0, 1.0, 6, 20)
         m.add(V, F, N, mix(lc, lc * .55, smooth(.8, 1.0, np.arccos(np.clip(unit(V - E) @ q, -1, 1)))), {f'lid{sd}': 1}, FEATHER)
         a = np.linspace(-1.25, 1.25, 9)
@@ -325,7 +356,7 @@ def beak(m, c):
 def comb(m, c, R):
     hc, r, col, kind, s = c['hc'], c['head_r'], c['col'], c['comb'], c['comb_s']
     top = hc + [0, 0, r * .86]
-    if kind in ('single', 'small'):
+    if kind in ('single', 'small', 'plumes'):
         n = 5
         A = np.linspace(38, -52, n)
         H = np.array([.085, .135, .155, .135, .10]) * s
@@ -393,6 +424,27 @@ def comb(m, c, R):
             for sd in (-1, 1):  # turquoise earlobes
                 V, F, N = dome(hc + [sd * r * .9, r * .12, -r * .42], (sd, .4, 0), UP, .045, 0, 2.2, 6, 12, flat=.5)
                 m.add(V, F, N, lin('#38c6d0'), dict(head=1), SKIN)
+    if kind == 'plumes':  # a heron's long head feathers, streaming out behind
+        for x, L, up in ((-.05, .30, .02), (.05, .34, .05), (0, .42, .09)):
+            t = np.linspace(0, 1, 10)
+            C = hc + np.stack([x * (.5 + t), -r * .55 - L * t, r * .62 + up * np.sin(t * 2.6) - .12 * t ** 2], 1)
+            V, F = loft(C, np.stack([.026 * np.sin(np.pi * np.clip(t * .8 + .2, 0, 1)) ** .7 + .002, .010 * (1 - .6 * t)], 1), 8)
+            tt = per_ring(t, V, (0, 1))
+            k = smooth(0, .3, tt)
+            m.add(V, F, None, mix(col['tail'], col['tail2'], tt), dict(comb=k, head=1 - k), FEATHER)
+    elif kind == 'crest':  # five jewelled quills: near enough a tiara
+        for a, L in ((-52, .15), (-27, .185), (0, .205), (27, .185), (52, .15)):
+            a = math.radians(a)
+            d = unit(np.array([math.sin(a), -.32, math.cos(a)]))
+            o = hc + np.array([math.sin(a) * .62, -.18, .86]) * r
+            t = np.linspace(0, 1, 5)
+            V, F = loft(o + d * (L * t)[:, None], .011 - .004 * t, 7)
+            m.add(V, F, None, col['comb'], dict(comb=1), EYE)
+            e = o + d * (L + .022)
+            V, F, N = dome(e, d, FWD, .036, 0, 3.1, 8, 12, squash=(.92, .62))
+            m.add(V, F, N, mix(lin('#15b8c8'), lin('#2b46d8'), smooth(.3, -.9, N @ d)), dict(comb=1), EYE)
+            V, F, N = dome(e - d * .030, d, FWD, .020, 0, 3.1, 5, 9)
+            m.add(V, F, N, col['comb'] * 1.1, dict(comb=1), EYE)
     if c['comb'] == 'pom':  # star shades, because of course
         for sd in (-1, 1):
             o = hc + np.array([sd * .098, r * 1.02, r * .1])
@@ -437,6 +489,21 @@ def wings(m, c, R):
                              su(ell(p, S + [ln * .8, -.13, 0], (.07, .13, .035)), ell(p, S + [ln * .45, -.15, 0], (.07, .12, .035)), .04), .05)
             V, F, N = surface_nets(f, S - [.1, .4, .1], S + [ln + .15, .25, .1], .026)
             put(V, F, N, mix(col['wing'], col['tip'], smooth(-.1, -.25, V[:, 1] - S[1])), ww((V[:, 0] - S[0]) / ln, sd), SKIN)
+            continue
+        if c['wing'] == 'iron':  # five cut blades, riveted to a bar
+            V, F = loft(S + d0 * ln * t[:, None], np.stack([.040 - .012 * t, .026 - .008 * t], 1), 10)
+            put(V, F, None, col['wing'] * .9, ww(((V - S) @ d0) / ln, sd), SKIN)
+            for i, (q, ang, L) in enumerate(((.10, 2, .24), (.34, 12, .30), (.58, 26, .35), (.80, 42, .37), (1.0, 62, .35))):
+                a = math.radians(ang)
+                o = S + d0 * ln * q + [0, 0, .010 + .007 * i]
+                u = np.linspace(0, 1, 8)
+                C = o + np.array([math.sin(a), -math.cos(a), 0]) * (L * u)[:, None]
+                wd = np.array([.030, .046, .054, .058, .058, .052, .034, .006])
+                V, F = loft(C, np.stack([wd, np.full(8, .012)], 1), 10)
+                tt = per_ring(u, V, (0, 1))
+                put(V, F, None, mix(col['wing'] * (.86 + .07 * i), col['tip'], smooth(.72, 1, tt) * .8), ww(np.full(len(V), q), sd), SKIN)
+                V, F, N = dome(o + [0, 0, .012], UP, FWD, .017, 0, 1.6, 4, 9, flat=.7)
+                put(V, F, N, col['scarf'], ww(np.full(len(V), q), sd), EYE)
             continue
         V, F = loft(S + d0 * ln * t[:, None], np.stack([.062 - .025 * t, .042 - .02 * t], 1), 10)
         put(V, F, None, col['wing'] * .85, ww(((V - S) @ d0) / ln, sd), FEATHER)
@@ -514,6 +581,31 @@ def tail(m, c, R):
                                  (38, -.58, .62, .05, 100), (40, .6, .62, .05, 105), (80, .02, .62, .055, 90), (22, -.36, .5, .05, 60),
                                  (22, .36, .5, .05, 60), (48, 0, .6, .055, 95)):
             plume(a, sp, L, w, arc, (col['tail2'], np.minimum(col['tail'] * R.uniform(.9, 1.3), 1)))
+    elif kind == 'train':
+        def trail(sp, L, z1, w, C, n, eye):
+            """A feather that spills off the rump and runs out low behind her, so it never blocks the view."""
+            t = np.linspace(0, 1, n)
+            P = B + np.stack([sp * .10 + math.sin(sp) * L * t, .10 - math.cos(sp) * L * t,
+                              .05 * np.sin(t * 2.2) - (B[2] - z1) * smooth(.04, 1.05, t) - .05 * abs(sp) * t], 1)
+            wd = w * (.34 + .66 * smooth(.15, .85, t)) * np.sqrt(np.clip(1 - (np.maximum(t - .84, 0) / .165) ** 2, 0, 1)) + .002
+            V, F = loft(P, np.stack([wd, np.full(n, .012)], 1), 8)
+            tt = per_ring(t, V, (0, 1))
+            m.add(V, F, None, mix(mix(C[0], C[1], tt), C[2], smooth(.62, .9, tt)), tw(tt * L / 1.12), FEATHER)
+            if eye:  # the famous eyes
+                i = int(n * .82)
+                up = unit(np.cross(unit(P[i + 1] - P[i - 1]), X) * -1)
+                up = up if up[2] > 0 else -up
+                for rad, h, g in ((w * .82, .010, col['comb']), (w * .60, .016, lin('#14b3b0')), (w * .36, .022, lin('#1a1f7a'))):
+                    V, F, N = dome(P[i] + up * h, up, FWD, rad, 0, 1.5, 3, 14, flat=.10, squash=(1, 1.18))
+                    m.add(V, F, up * np.ones((len(V), 1)), g, tw(np.full(len(V), t[i] * L / 1.12)), FEATHER)
+
+        teal = lin('#1fb0b4')
+        for i, sp in enumerate(np.linspace(-.40, .40, 9)):
+            trail(sp, 1.12 - .5 * abs(sp), .33 + .02 * (i % 2), .092, (col['tail2'], col['tail'] * R.uniform(.9, 1.15), teal), 15, True)
+        for i, sp in enumerate(np.linspace(-.42, .42, 6)):
+            trail(sp, .66 - .22 * abs(sp), .56, .084, (col['tail2'], col['tail'] * 1.15, teal), 12, True)
+        for sp in np.linspace(-.75, .75, 7):
+            trail(sp, .34, .72, .066, (col['body'] * .8, col['tail'], col['tip']), 9, False)
     elif kind == 'fan':
         for i, sp in enumerate(np.linspace(-.85, .85, 9)):
             plume(62 - 34 * abs(sp), sp, (.44 - .08 * abs(sp)) * s, .062 * s, 30, (col['tail2'], col['tail'] * R.uniform(.9, 1.2)), pw=.45)
@@ -560,16 +652,33 @@ def legs(m, c, R, lod=0):
             m.add(V * k, [f[::-1] for f in F] if s < 0 else F, None if N is None else N * k, C, W, mat)
 
         d = unit(A - H)
-        e = A - d * .03
+        bare, big, iron = c['bare'], fat > .07, c['iron']
+        e = A - d * .03 if bare == 1 else H + (A - H) * bare
+        if bare < 1:  # skin from the feathers down to a knobbly knee
+            t = np.linspace(0, 1, 15)
+            o = H + (A - H) * max(0, bare - .1)
+            V, F = loft(o + (A - o) * t[:, None], fat * (1.05 + (0 if iron else .11) * (np.arange(15) % 2)), 10)
+            put(V, F, None, col['leg'] * (.80 + (.1 if iron else .24) * per_ring(np.arange(15) % 2, V, (0, 0)))[:, None], {f'thigh{sd}': 1}, SKIN)
+            V, F, N = dome(A, UP, FWD, fat * 1.62, 0, 3.1, 8, 12)
+            put(V, F, N, col['leg'] * .95, {f'thigh{sd}': .5, f'shin{sd}': .5}, SKIN)
+        if c['socks']:
+            t = np.linspace(.34, .97, 21)
+            C = A + (T - A) * t[:, None]
+            V, F = loft(C, fat * np.r_[1.2, 2.0, 2.05, 1.85, np.full(17, 1.62)] + .004, 12)
+            a, b2 = lin(c['socks'][0]), lin(c['socks'][1])
+            stripe = per_ring(np.isin(np.arange(21), (3, 4, 7, 8, 18, 19, 20)), V, (0, 1))
+            put(V, F, None, mix(a, b2, stripe), {f'shin{sd}': 1}, CLOTH)
         f = lambda p: cap(p, H + d * .03, e, c['thigh_r'], fat * 1.35)
-        V, F, N = surface_nets(f, np.minimum(H, A) - .22, np.maximum(H, A) + .22, .04)
+        pad = .22 if not big else .32
+        V, F, N = surface_nets(f, np.minimum(H, A) - pad, np.maximum(H, A) + pad, .04) if bare else (np.zeros((0, 3)), [], np.zeros((0, 3)))
         g = mix(col['body'], col['belly'], .35)[0] if col['body'].ndim > 1 else col['body'] * .6 + col['belly'] * .4
-        put(V, F, N, g * (1 if c['rubber'] else .8), {f'thigh{sd}': 1}, SKIN if c['rubber'] else FEATHER)
-        if not c['rubber']:
-            FV, _, FN = surface_nets(f, np.minimum(H, A) - .22, np.maximum(H, A) + .22, .02, 1)
-            ids = scatter(FV, FN, lambda p: np.where((p - H) @ d < 0, np.inf, .043 * (1 + .5 * lod)))
+        if bare:
+            put(V, F, N, g * (1 if c['rubber'] else .8), {f'thigh{sd}': 1}, SKIN if c['rubber'] else FEATHER)
+        if not c['rubber'] and bare:
+            FV, _, FN = surface_nets(f, np.minimum(H, A) - pad, np.maximum(H, A) + pad, .02, 1)
+            ids = scatter(FV, FN, lambda p: np.where((p - H) @ d < (-.2 if big else 0), np.inf, .043 * (1 + .5 * lod) * (1.35 if big else 1)))
             P, Nn = FV[ids], FN[ids]
-            L = R.uniform(.085, .12, len(P)) * (1 + .3 * c['fluff'])
+            L = R.uniform(.085, .12, len(P)) * (1 + .3 * c['fluff']) * (1.3 if big else 1)
             V, F, N, al, ac, kk = blades(P, Nn, d + R.normal(0, .1 + .2 * c['fluff'], P.shape), L, L * .4, .12 + .2 * c['fluff'], .05)
             C = np.tile(g, (len(V), 1)) * (.72 + .34 * al[:, None])
             if c['pattern'] == 'barred':
@@ -577,12 +686,14 @@ def legs(m, c, R, lod=0):
             put(V, F, N, C, {f'thigh{sd}': 1}, FEATHER)
         # scaly shank
         t = np.linspace(0, 1, 15)
-        ring = 1 + (0 if c['rubber'] else .11) * (np.arange(15) % 2)
+        ring = 1 + (0 if c['rubber'] or iron else .11) * (np.arange(15) % 2)
         V, F = loft(A + (T - A) * t[:, None], fat * ring * (1.12 - .3 * np.sin(math.pi * t)), 10)
         tt = per_ring(t, V, (0, 1))
         sh = per_ring(np.arange(15) % 2, V, (0, 0))
         put(V, F, None, col['leg'] * (.80 + .24 * sh)[:, None], {f'thigh{sd}': smooth(.12, 0, tt) * .5, f'shin{sd}': 1 - smooth(.12, 0, tt) * .5}, SKIN)
         V, F, N = dome(T, UP, FWD, fat * 1.35, 0, 3.1, 8, 12)
+        if big:  # flat-footed
+            V[:, 2] = np.maximum(V[:, 2], .004)
         put(V, F, N, col['leg'] * .92, {f'foot{sd}': 1}, SKIN)
         # toes and claws
         q = fat / .034
@@ -592,7 +703,11 @@ def legs(m, c, R, lod=0):
             t = np.linspace(0, 1, 8)
             C = T + dr * (L * q ** .5) * t[:, None] + np.array([0, 0, 1.0]) * (.010 * np.sin(t * math.pi * 2.2) - .016 * t)[:, None]
             C[:, 2] = np.maximum(C[:, 2], .026)
+            if big:
+                C[:, 2] += fat * .42 * (1 - .3 * t)
             V, F = loft(C, fat * (.86 + .13 * (np.arange(8) % 2)) * (1 - .28 * t), 9)
+            if big:
+                V[:, 2] = np.maximum(V[:, 2], .004)
             tt = ((V - T) @ FWD) / .2
             w = smooth(.35, .6, tt) if ang != 180 else np.zeros(len(V))
             put(V, F, None, col['leg'], {f'foot{sd}': 1 - w, f'toes{sd}': w}, SKIN)
@@ -677,6 +792,15 @@ def neckwear(m, c, R, sdf):
             m.add(V, F, N, col * (.85 + .25 * smooth(-1, 1, N[:, 2]))[:, None], w, CLOTH)
         V, F, N = dome(o + [0, .005, 0], (0, 1, 0), UP, .034, 0, 3.1, 7, 12)
         m.add(V, F, N, col * .8, w, CLOTH)
+    if kind == 'pearls':
+        for p in neck_ring(22, .046)[0]:
+            V, F, N = dome(p, UP, FWD, .031, 0, 3.1, 5, 8)
+            m.add(V, F, N, col, w, EYE)
+        o = ce + [0, (Rr + .055) * cs, -(Rr + .055) * sn - .062]
+        V, F, N = dome(o, FWD, UP, .050, 0, 3.1, 7, 14, flat=.5, squash=(.86, 1.1))
+        m.add(V, F, N, c['col']['comb'], dict(chest=1), EYE)
+        V, F, N = dome(o + [0, .016, 0], FWD, UP, .036, 0, 1.6, 5, 14, flat=.6, squash=(.82, 1.1))
+        m.add(V, F, N, lin('#e0285a'), dict(chest=1), EYE)
     if kind in ('medal', 'chain'):
         for p in neck_ring(28, .042)[0]:
             V, F, N = dome(p, (0, 0, 1), FWD, .022 if kind == 'chain' else .017, 0, 3.1, 5, 7)
@@ -686,6 +810,118 @@ def neckwear(m, c, R, sdf):
         m.add(V, F, None, col, dict(chest=1), EYE)
         V, F, N = dome(o + [0, .012, 0], FWD, UP, .032, 0, 1.5, 5, 14, flat=.5, squash=(.8, 1.05))
         m.add(V, F, N, lin('#fff2c0'), dict(chest=1), EYE)
+
+
+def headband(m, c, sdf):
+    """A sweatband, sitting just outside the feathers."""
+    r, o = c['head_r'], c['hc'] + [0, 0, c['head_r'] * .40]
+    a = np.linspace(0, 2 * math.pi, 41)
+    d = np.stack([np.sin(a), np.cos(a), np.cos(a) * .30], 1)
+    for h, out, g in ((.038, .024, c['headband'][0]), (.012, .033, c['headband'][1])):
+        t = np.full(len(a), .05)
+        for _ in range(60):
+            t += np.clip(out - sdf(o + d * t[:, None]), -.02, .02)
+        t = np.minimum(t, r * 1.02 + out)
+        V, F = loft(o + d * t[:, None], np.tile([[.018, h]], (len(a), 1)), 12, cap_ends=False)
+        m.add(V, F, None, lin(g), dict(head=1), CLOTH)
+
+
+def sheet(m, c, body_w):
+    """Vane: a weathercock cut from one iron plate, on a brass arrow with a compass bar."""
+    col, hc, r, h, T = c['col'], c['hc'], c['head_r'], c['hip'], .082
+    na, nb = c['na'], c['nb']
+
+    def e2(p, o, rr, pitch=0.0):
+        q = p.copy()
+        q[:, 0] = 0
+        return ell(q, (0, *o), (10, *rr), pitch=pitch)
+
+    def c2(p, a, b, ra, rb):
+        q = p.copy()
+        q[:, 0] = 0
+        return cap(q, (0, *a), (0, *b), ra, rb)
+
+    # tail: four sickles cut with daylight between them
+    curls = []
+    for rad, a0, a1, w0 in ((.50, 8, 128, .052), (.37, 12, 138, .046), (.245, 16, 146, .040)):
+        o = np.array([-.30 - rad * .98, h + .20])
+        q = np.radians(np.linspace(a0, a1, 9))
+        P = np.stack([o[0] + rad * np.cos(q), o[1] + rad * 1.02 * np.sin(q)], 1)
+        curls.append((P, w0 * np.array([.8, .95, 1.05, 1.1, 1.1, 1.0, .85, .6, .28])))
+
+    def flat(p):
+        d = e2(p, (-.06, h + .13), (.36, .245), .10)
+        d = su(d, e2(p, (.15, h + .15), (.215, .245)), .10)
+        d = su(d, e2(p, (-.34, h + .22), (.15, .125), .4), .10)
+        d = su(d, c2(p, (na[1] - .01, na[2] - .05), (nb[1], nb[2]), .155, .118), .10)
+        d = su(d, e2(p, (hc[1], hc[2]), (r, r)), .05)
+        for P, w in curls:
+            for i in range(len(P) - 1):
+                d = np.minimum(d, c2(p, P[i], P[i + 1], w[i], w[i + 1]))
+        for a, L in ((44, .075), (16, .125), (-12, .135), (-40, .10)):  # comb
+            a = math.radians(a)
+            o = np.array([hc[1] + math.sin(a) * r * .86, hc[2] + math.cos(a) * r * .86])
+            d = su(d, c2(p, o, o + np.array([math.sin(a * .7) - .18, math.cos(a * .7)]) * (L + .03), .052, .024), .03)
+        d = su(d, e2(p, (hc[1] + r * .72, hc[2] - r * .98), (.045, .085)), .02)  # wattle
+        for f0, u0, k in ((-.20, .17, 1.0), (-.10, .12, 1.0), (.0, .08, .9)):  # slots, so the sky shows through
+            d = sub(d, c2(p, (f0, h + u0), (f0 - .13 * k, h + u0 + .035), .021, .010), .012)
+        return d
+
+    def solid(p):
+        a, b = flat(p), np.abs(p[:, 0]) - T
+        ba = np.stack([a + .02, b + .02], 1)
+        return np.linalg.norm(np.maximum(ba, 0), axis=1) + np.minimum(ba.max(1), 0) - .02
+
+    V, F, N = surface_nets(solid, np.array([-.16, -1.32, h - .22]), np.array([.16, .62, hc[2] + r + .32]), .021)
+    f, u = V[:, 1], V[:, 2]
+    rim = smooth(-.045, -.008, flat(V))
+    noise = np.sin(f * 13 + 2.2 * np.sin(u * 9)) * np.cos(u * 15 + 1.7 * np.sin(f * 11)) + .35 * np.sin(f * 41 + u * 13) * np.sin(u * 37 - f * 17)
+    C = mix(col['body'], col['belly'], smooth(h + .15, h - .1, u))
+    # engraved feathers: rows of scallops down the neck and body
+    row = np.floor(u / .075)
+    sc = np.hypot((f / .10 + .5 * (row % 2)) % 1 - .5, (u / .075) % 1 * .9)
+    C = C * (1 - .34 * smooth(.42, .50, sc) * smooth(.62, .54, sc) * (1 - rim) * (u < hc[2] - .05))[:, None]
+    C = mix(C, col['tail2'], smooth(.45, 1.35, noise + .8 * smooth(h + .16, h - .10, u)) * .7)  # rust, mostly low down
+    C = mix(C, col['tip'], rim * .62 * (np.abs(V[:, 0]) > T * .55))  # edges worn bright
+    ang = np.arctan2(f - hc[1], u - hc[2])
+    red = (np.hypot(f - hc[1], u - hc[2]) > r * .98) & (u > hc[2] + r * .25) & (np.abs(ang) < 1.1)
+    red |= (np.hypot((f - hc[1] - r * .72) / .06, (u - hc[2] + r * 1.02) / .10) < 1) & (f > hc[1] + r * .35)
+    C = np.where(red[:, None], mix(col['comb'], col['comb'] * .6, smooth(.5, 1.2, noise)), C)
+    W = body_w(V)
+    tl = smooth(.36, .52, -f)
+    W = {b: x * (1 - tl) for b, x in W.items()}
+    far = smooth(.55, 1.05, -f)
+    W['tail1'] = W['tail1'] + tl * (1 - far)
+    W['tail2'] = tl * far
+    m.add(V, F, N, C, W, SKIN)
+
+    brass, hips = col['scarf'], dict(hips=1)
+    for f0, u0 in ((.27, .16), (.20, .30), (-.28, .10), (-.06, .30), (.10, -.02)):  # rivets
+        for s in (-1, 1):
+            V, F, N = dome((s * T, f0, h + u0), (s, 0, 0), UP, .021, 0, 1.6, 4, 9, flat=.75)
+            m.add(V, F, N, brass, {b: x for b, x in body_w(V).items()}, EYE)
+    z = h - .055
+    # the arrow, nose to tail
+    V, F = loft([(0, f0, z) for f0 in (-.70, -.3, .1, .56)], .024, 9)
+    m.add(V, F, None, brass * .92, hips, EYE)
+    V, F = loft([(0, .52, z), (0, .54, z), (0, .80, z)], [(.03, .03), (.105, .105), .004], 8, twist=math.pi / 8)
+    m.add(V, F, None, brass, hips, EYE)
+    for wide in ((.17, .013), (.013, .12)):
+        V, F = loft([(0, f0, z) for f0 in (-.86, -.82, -.62, -.50)], [(.02, .013) if wide[0] < .1 else (.10, .013), wide, wide, (.02, .013)], 10)
+        m.add(V, F, None, mix(brass, brass * .7, smooth(-.5, -.86, V[:, 1])), hips, EYE)
+    # the compass bar: W on her left, E on her right, readable from behind
+    V, F = loft([(x, -.03, z) for x in (-.42, -.2, 0, .2, .42)], .021, 9)
+    m.add(V, F, None, brass * .92, hips, EYE)
+    V, F, N = dome((0, -.03, z), UP, FWD, .058, 0, 3.1, 8, 14)
+    m.add(V, F, N, brass, hips, EYE)
+    # strokes as (across, up), across growing to the right as seen from behind
+    letters = {1: ((-.085, .085, -.045, -.085), (-.045, -.085, 0, .05), (0, .05, .045, -.085), (.045, -.085, .085, .085)),
+               -1: ((-.05, .085, -.05, -.085), (-.05, .085, .06, .085), (-.05, 0, .04, 0), (-.05, -.085, .06, -.085))}
+    for s, strokes in letters.items():
+        for a0, b0, a1, b1 in strokes:
+            P = np.array([[s * .50 - a, -.03, z + b] for a, b in ((a0, b0), (a1, b1))])
+            V, F = loft(P[0] + (P[1] - P[0]) * np.linspace(-.04, 1.04, 4)[:, None], .023, 8, up=(0, 1, 0))
+            m.add(V, F, None, brass, hips, EYE)
 
 
 # ---------------------------------------------------------------- posing maths
@@ -1069,6 +1305,9 @@ def animate(c, B, arm, clips=CLIPS):
         for f in range(n + 1):
             P = Pose(c, B)
             fn(P, f / n)
+            if c['trail']:  # a long train hangs from the rump instead of tipping up with the lean
+                nose = P.world('hips')[0] @ Vector((0, -1, 0))
+                P.q['tail1'] = rx(math.degrees(math.asin(max(-1, min(1, nose.z)))) * c['trail']) @ P.q.get('tail1', Quaternion())
             for pb in arm.pose.bones:
                 R = rest[pb.name]
                 q = R.inverted() @ P.q.get(pb.name, Quaternion()) @ R
@@ -1084,7 +1323,7 @@ def animate(c, B, arm, clips=CLIPS):
 
 def materials(c):
     rub = c['rubber']
-    return [material('feather', .86), material('skin', .30 if rub else .5, coat=.6 if rub else 0),
+    return [material('feather', .86), material('skin', .30 if rub else .42 if c['iron'] else .5, metal=.35 if c['iron'] else 0, coat=.6 if rub else 0),
             material('eye', .08, coat=1), material('cloth', .9)]
 
 

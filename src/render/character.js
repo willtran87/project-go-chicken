@@ -9,7 +9,7 @@ const q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), e1 = new THREE.E
 /** Feathers get a soft velvety rim; everything can be scorched, gilded or flashed. */
 function dress(src, kind, fx, rich) {
   const C = rich && kind === 'feather' ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial;
-  const m = new C({ vertexColors: true, side: kind === 'feather' || kind === 'cloth' ? THREE.DoubleSide : THREE.FrontSide, roughness: { feather: 0.78, skin: src.roughness, eye: 0.06, cloth: 0.88 }[kind] ?? 0.7, envMapIntensity: kind === 'eye' ? 1.6 : 0.9 });
+  const m = new C({ vertexColors: true, side: kind === 'feather' || kind === 'cloth' ? THREE.DoubleSide : THREE.FrontSide, roughness: { feather: 0.78, skin: src.roughness, eye: 0.06, cloth: 0.88 }[kind] ?? 0.7, metalness: kind === 'skin' ? src.metalness : 0, envMapIntensity: kind === 'eye' ? 1.6 : 0.9 });
   if (m.isMeshPhysicalMaterial) { m.sheen = 0.55; m.sheenRoughness = 0.5; m.sheenColor.set('#fff3e6'); }
   m.name = kind;
   m.onBeforeCompile = (s) => {
@@ -25,6 +25,7 @@ function dress(src, kind, fx, rich) {
   return m;
 }
 
+const TAIL_GIVE = { duchess: 0.5, vane: 0.2 };
 const SPRUNG = { tail1: [0.5, 1], tail2: [0.8, 1], tail3: [1.1, 1], comb: [1.0, 1], wattle: [1.5, -1], scarf1: [0.7, 1], scarf2: [1.0, 1], scarf3: [1.3, 1] };
 
 export class Character {
@@ -63,7 +64,7 @@ export class Character {
 
   fitHelmet() { // the helmet lives in head-bone space, so undo the bone's own rotation
     const b = this.bones.head, inv = this.rest.head[1]; this.helmet.quaternion.copy(inv);
-    const s = { pip: 0.42, bertha: 0.42, squeaks: 0.3, disco: 0.42 }[this.spec.id] ?? 0.38;
+    const s = { pip: 0.42, bertha: 0.42, squeaks: 0.3, disco: 0.42, stilts: 0.34, clomp: 0.41 }[this.spec.id] ?? 0.38;
     this.helmet.scale.setScalar(s); this.helmet.position.copy(new THREE.Vector3(0, { squeaks: 0.16, disco: 0.42 }[this.spec.id] ?? 0.2, 0.02).applyQuaternion(inv)); void b;
   }
 
@@ -88,7 +89,7 @@ export class Character {
    */
   update(dt, s) {
     this.t += dt;
-    const A = this.act, speed = Math.abs(s.speed ?? 0), g = this.gait ??= { pip: 1.15, bertha: 2.1, squeaks: 2.0, cotton: 1.5, scorch: 2.0 }[this.spec.id] ?? 1.75;
+    const A = this.act, speed = Math.abs(s.speed ?? 0), g = this.gait ??= { pip: 1.15, bertha: 2.1, squeaks: 2.0, cotton: 1.5, scorch: 2.0, stilts: 2.3 }[this.spec.id] ?? 1.75;
     for (const k in A) A[k].to = 0;
     if (this.pose) { A[this.pose].to = 1; this.poseT += dt * (this.poseSpeed ?? 1); }
     else if (s.state === 'tumble') A.tumble.to = 1;
@@ -114,6 +115,7 @@ export class Character {
     // offsets don't accumulate on a held pose, even when a clip is paused.
     for (const [bone, q] of this.clipRotations) bone.quaternion.copy(q);
     this.mixer.update(0);
+    if (this.tuck) this.bones.tail1.scale.setScalar(this.tuck); // the clips set every bone's size, so this has to come after
     for (const [bone, q] of this.clipRotations) q.copy(bone.quaternion);
 
     // ---- secondary motion: feathers, comb and scarf trail behind what the body does
@@ -122,7 +124,8 @@ export class Character {
       const p = this.spring[n], k = 120 / amp, c = 9;
       p.vx += (-k * p.x - c * p.vx - yawRate * 26 * amp) * dt; p.vy += (-k * p.y - c * p.vy + (vy * 2.2 + acc * 0.35) * amp) * dt;
       p.x = clamp(p.x + p.vx * dt, -0.8, 0.8); p.y = clamp(p.y + p.vy * dt, -0.7, 0.7);
-      this.add(n, p.y * sg * (n.startsWith('tail') ? 0.7 : 1), p.x * (n.startsWith('tail') || n.startsWith('scarf') ? 1 : 0), n === 'comb' || n === 'wattle' ? p.x * sg : 0);
+      const give = n.startsWith('tail') ? TAIL_GIVE[this.spec.id] ?? 1 : 1;
+      this.add(n, p.y * sg * (n.startsWith('tail') ? 0.7 * give : 1), p.x * (n.startsWith('tail') || n.startsWith('scarf') ? give : 0), n === 'comb' || n === 'wattle' ? p.x * sg : 0);
     }
     // eyes lead the turn
     const steer = s.steer ?? 0; this.look += ((this.lookAt ?? s.look ?? -steer * 0.42) - this.look) * (1 - Math.exp(-dt * 9));
@@ -143,6 +146,7 @@ export class Character {
     this.lean += (lean - this.lean) * (1 - Math.exp(-dt * 10));
     this.pitch += (clamp(-acc * 0.0055, -0.16, 0.24) * (s.grounded ? 1 : 0) + (s.grounded ? 0 : clamp(-vy * 0.022, -0.25, 0.3)) - this.pitch) * (1 - Math.exp(-dt * 8));
     this.tilt.rotation.set((s.slope ?? 0) + this.pitch, 0, -(this.lean) + (s.bank ?? 0), 'YXZ'); this.tilt.rotation.z = -this.lean + (s.bank ?? 0);
+    if (this.buck > 0) { this.buck = Math.max(0, this.buck - dt * 2.4); this.tilt.rotation.x += Math.sin(this.buck * Math.PI) * 0.75; } // both feet out behind
     this.body.rotation.set(0, 0, 0); this.body.position.set(0, 0, 0);
     if (s.trick) { const t = clamp(s.trickT / 0.55, 0, 1), k = t * t * (3 - 2 * t) * Math.PI * 2; if (s.trick === 1) this.body.rotation.x = -k; else this.body.rotation.y = s.trick === 2 ? -k : k; if (s.trick === 1) this.body.position.y = Math.sin(t * Math.PI) * 0.5; }
     if (s.state === 'tumble') { const t = clamp(s.stateT / (s.stateLen * 0.82), 0, 1), k = 1 - (1 - t) ** 2; this.body.rotation.x = k * s.spin * Math.PI * 2 * 0.5 * 2; this.body.position.y = 0.55 * Math.sin(Math.min(1, t * 1.05) * Math.PI); if (t < 1) { const c = Math.cos(this.body.rotation.x), n = Math.sin(this.body.rotation.x); this.body.position.y += 0.65 * (1 - c); this.body.position.z -= 0.65 * n; } }
@@ -168,9 +172,10 @@ function legBlur(spec) {
     for (let i = 0; i < 9; i++) { g.strokeStyle = `rgba(255,255,255,${0.25 + 0.08 * (i % 4)})`; g.lineWidth = 3 + (i % 3) * 2.5; g.beginPath(); const r = 24 + (i * 4.1) % 34; g.arc(0, 0, r, i * 1.37, i * 1.37 + 1.5 + (i % 3) * 0.5); g.stroke(); }
     return new THREE.CanvasTexture(c);
   })();
-  const o = new THREE.Group(), color = { pip: '#ff9a40', squeaks: '#ff8a1c', disco: '#a99fc8', cotton: '#8fa0cc' }[spec.id] ?? '#f5b548';
+  const o = new THREE.Group(), color = { pip: '#ff9a40', squeaks: '#ff8a1c', disco: '#a99fc8', cotton: '#8fa0cc', stilts: '#ff9a70', clomp: '#f58a58', duchess: '#a9b4d4' }[spec.id] ?? '#f5b548';
+  const size = spec.id === 'stilts' ? 1.6 : 1, wide = spec.id === 'clomp' ? 0.27 : 0.2;
   const mat = new THREE.MeshBasicMaterial({ map: swirl, color, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false });
-  for (const s of [-1, 1]) { const h = new THREE.Mesh(new THREE.BufferGeometry(), mat); h.position.set(s * 0.2, 0.36, 0.02); h.rotation.y = Math.PI / 2; h.userData.s = 1; const m = new THREE.Mesh(new THREE.PlaneGeometry(0.98, 0.98), mat); h.add(m); o.add(h); }
+  for (const s of [-1, 1]) { const h = new THREE.Mesh(new THREE.BufferGeometry(), mat); h.position.set(s * wide, 0.36 * size, 0.02); h.rotation.y = Math.PI / 2; h.userData.s = 1; const m = new THREE.Mesh(new THREE.PlaneGeometry(0.98 * size, 0.98 * size), mat); h.add(m); o.add(h); }
   o.visible = false;
   return o;
 }
