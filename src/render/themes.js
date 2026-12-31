@@ -379,6 +379,12 @@ const yard = {
     // the podium, a little way along the lane
     const X = -40, Z = 13; const box = new THREE.Box3().setFromObject(makeProp('hay_square')), S = 0.62, H = (box.max.y - box.min.y) * S * 0.97, W = (box.max.x - box.min.x) * S * 1.04, y0 = G(X, Z) - box.min.y * S - 0.05;
     w.podium = [[0, 3], [1, 2], [-1, 1]].map(([dx, h]) => { for (let i = 0; i < h; i++) w.put('hay_square', X + dx * W, Z, { y: y0 + i * H, yaw: i % 2 ? 0.05 : -0.04, s: S }); return [X + dx * W, G(X, Z) + h * H, Z]; });
+    // everyone else cheers from bales on either side, fourth place nearest
+    const seats = [1, -1].map((side) => [[5.85, 2.2, 1, [5.15, 6.55]], [6, 4.6, 2, [5, 7, 6]]].flatMap(([dx, dz, h, spots]) => {
+      const x = X + side * dx, z = Z + dz, g = G(x, z); for (let i = 0; i < h; i++) w.put('hay_square', x, z, { y: g - box.min.y * S - 0.05 + i * H, yaw: side * (i % 2 ? 0.05 : 0.12), s: S });
+      return spots.map((at) => [X + side * at, g + h * H, z, side]);
+    }));
+    for (let i = 0; i < 9; i++) w.podium.push(seats[i % 2][i >> 1]);
     w.put('oak', X - 15, Z + 14, { s: 1.2 }); w.put('coop', X + 9, Z + 17, { yaw: Math.PI, s: 1.2 }); w.put('barn', X - 6, Z + 44, { yaw: Math.PI, s: 1 });
     wild(w, 'oak', 26, 14, 110, { s: [0.9, 1.5], skip: (x, z) => z > -4 && z < 58 && Math.abs(x) < 70 }); wild(w, 'bush', 26, 4, 46, { skip: (x, z) => z > 3 && z < 20 && Math.abs(x) < 26 }); wild(w, 'flowers', 120, 0.6, 26, { s: [0.9, 1.4], sink: 0, skip: (x, z) => z > 5 && z < 12 && Math.abs(x) < 13 });
   },

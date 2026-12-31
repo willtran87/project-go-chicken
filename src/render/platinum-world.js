@@ -7,11 +7,13 @@ import { mantaRay } from './reef-life.js';
 import { planet as gasGiant } from './set-finishes.js';
 import { release } from './assets.js';
 import { clamp, rng, smooth } from '../race/path.js';
+import { CAST } from '../race/racer.js';
 import {
   ARC,
   GAP,
   LEG,
   BUMPERS,
+  gridSpot,
   KICKERS,
   ARM_ZONE,
   FLIP_ANGLE,
@@ -1186,8 +1188,8 @@ export class PlatinumWorld {
       for (let j = 0; j < 2; j++)
         K.box(goal, (i + j) % 2 ? cream : ink, i - 11.5, 0.04, j - 0.5, 1, 0.07, 1);
     }
-    for (let row = 0; row < 2; row++) for (let col = 0; col < 4; col++) {
-      const mark = track(-row * 4 - 1.55, (col - 1.5) * 3.8);
+    for (let i = 0; i < CAST.length; i++) {
+      const spot = gridSpot(i), mark = track(spot.s - 1.55, spot.d);
       K.box(mark, yellow, 0, 0.046, 0, 2.8, 0.06, 0.2);
       for (const k of sides) K.box(mark, yellow, 1.3 * k, 0.046, 0.45, 0.2, 0.06, 0.9);
     }

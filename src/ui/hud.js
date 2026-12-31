@@ -280,10 +280,11 @@ export class Hud {
     if (this.sig) {
       this.set('sig', r.kernels >= this.sig.corn && !r.done, (v) => { this.e.purse.classList.toggle('ready', v); if (v && race.phase === 'race') this.s.game.audio.play('ready', { v: 0.32 }); if (v && !this.told && race.phase === 'race' && !race.platinum) { this.told = true; this.say(`${this.sig.name}<small>${this.sig.tip}</small>`, 'note', 1700); } });
       this.set('key', this.moveKey(), (key) => (this.e.sig.innerHTML = key + this.sig.name)); // it can change mid-race, by picking up a gamepad or from Settings
+      const id = r.spec.id; if (id === 'stilts' || id === 'duchess') this.set('alone', !(id === 'stilts' ? vaultable(race, r) : taxable(race, r)), (v) => this.e.purse.classList.toggle('alone', v)); // these two need somebody in reach
       this.set('live', r.moveT > 0, (v) => this.e.purse.classList.toggle('live', v));
       if (this.sig.time) this.set('left', Math.ceil((r.moveT / this.sig.time) * 40) / 40, (v) => this.e.purse.style.setProperty('--left', v)); // how much of the move is left
     }
-    this.set('rank', r.rank, (v) => { this.e.pn.textContent = v + 1; this.e.ps.textContent = ORD[v].slice(-2); this.e.place.dataset.p = v + 1; this.e.place.classList.remove('pop'); void this.e.place.offsetWidth; this.e.place.classList.add('pop'); });
+    this.set('rank', r.rank, (v) => { this.e.pn.textContent = v + 1; this.e.ps.textContent = ORD[v].slice(-2); this.e.place.dataset.p = v + 1; this.e.place.classList.toggle('last', v === race.racers.length - 1); this.e.place.classList.remove('pop'); void this.e.place.offsetWidth; this.e.place.classList.add('pop'); });
     const list = Object.keys(ITEMS), turn = r.roll > 0 ? list[Math.floor(this.t * 14) % list.length] : null, show = r.item ?? turn, next = r.item ? r.spare ?? turn : null;
     if (r.roll > 0) this.set('tick', Math.floor(this.t * 14), () => this.s.game.audio.play('tick', { v: 0.24, rate: 1.4 - r.roll * 0.4 }));
     this.set('item', show ?? '', (v) => { this.e.img.hidden = !v; if (v) this.e.img.src = this.icons.item[v]; });

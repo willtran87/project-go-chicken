@@ -178,3 +178,12 @@ Original prompt: can you do both cups, and make sure to make them interesting an
 - Twelve birds take 8 to 15% more draw calls. With the computer busy, the quicker frames went from 11.5 to 13.1 ms on Farm, 23.9 to 29.6 ms for four players there, and 6.5 to 8.3 ms on the moon.
 - The count on a Pepper Trio was hidden behind a full second pocket. It now moves to the other side.
 - When a time limit such as `timeout` stops a browser script, it kills Chrome too, and Playwright reports "Target crashed". Rule that out before looking for a bug in the game.
+
+## Polish for twelve birds
+
+- Last place on the race display is pale again. The colour was tied to 8th place, so with twelve birds 8th looked like last and 12th did not.
+- Your own row in the race list has a panel in your player colour, as on the results page. 10th, 11th and 12th have tidier spacing.
+- For Stilts and Duchess the move label dims while nobody is in reach. The first bumper hit says "Ricochet!" instead of "Ricochet ×1".
+- Item and bird pictures are fetched when the game starts. The item circle could be empty for a moment the first time a picture was needed.
+- All twelve birds are in the opening film, behind the title and at the podium. Fourth place and down cheer from hay bales beside the winners. On an upright phone the podium camera steps back to show all three winners.
+- On Platinum courses everyone lines up behind the start line (`gridSpot` in `src/tracks/platinum.js`), and Multibawk paints a slot for every bird. The front row used to stand on the line. Time trials still start on it, so saved times count.

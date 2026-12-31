@@ -51,7 +51,7 @@ export class Game {
     await Promise.all(['34px "Bowlby One"', '600 20px "Barlow Condensed"', '800 20px "Barlow Condensed"'].map((f) => document.fonts.load(f)));
     progress(0.1); const { loadProps } = await import('../render/assets.js');
     await Promise.all([loadProps('items'), this.audio.load().catch((e) => console.warn('No sound:', e.message))]); progress(0.35);
-    const art = (dir, ids) => Object.fromEntries(ids.map((id) => [id, url(`icons/${dir}-${id}.webp`)])); this.icons = { face: art('face', CAST.map((c) => c.id)), item: art('item', [...Object.keys(ITEMS), 'kernel']) };
+    const art = (dir, ids) => Object.fromEntries(ids.map((id) => [id, url(`icons/${dir}-${id}.webp`)])); this.icons = { face: art('face', CAST.map((c) => c.id)), item: art('item', [...Object.keys(ITEMS), 'kernel']) }; this.art = Object.values(this.icons).flatMap(Object.values).map((src) => Object.assign(new Image(), { src })); // fetched now, so a picture is never late to a race
     this.film = await Opening.create(this); progress(0.6); await wait(0);
     await Promise.all([this.film.yard, this.film.arena].map((s) => this.pipe.warm(s.world.scene, s.free))); progress(0.9); await wait(0);
     const tune = this.audio.get('opening').catch(() => {}); this.audio.get('title').catch(() => {});
@@ -320,9 +320,9 @@ export class Game {
 
   podiumStep(dt) {
     const Y = this.film.yard, w = Y.world, L = this.cup.list, t = (this.podT += dt), P = w.podium; if (!L) return;
-    L.forEach((p, i) => { const r = Y.race.racers.find((q) => q.spec.id === p.id); r.view.lookAt = null; if (i < 3) { stand(r, P[i][0], P[i][1] - 0.04, P[i][2], Math.PI, { floor: P[i][1] - 0.04 }); r.view.play(i === 0 ? 'win' : i === 1 ? 'idle' : 'lose'); } else { const x = P[0][0] + (i - (L.length + 2) / 2) * Math.min(2.4, 12 / (L.length - 3)), z = P[0][2] - 3.6; stand(r, x, w.height(x, z), z, i % 2 ? 0.2 : -0.2); r.view.play('win'); } });
+    L.forEach((p, i) => { const r = Y.race.racers.find((q) => q.spec.id === p.id); r.view.lookAt = null; const [x, y, z, side = 0] = P[i]; stand(r, x, y - 0.04, z, Math.PI + side * 0.4, { floor: y - 0.04 }); r.view.play(i === 1 ? 'idle' : i === 2 ? 'lose' : 'win'); });
     this.trophy.position.set(P[0][0] + 1.0, P[0][1] - 0.03, P[0][2] - 0.35); this.trophy.rotation.y = this.cup.tour.id === 'egg' ? t * 0.8 : Math.PI + Math.sin(t * 1.4) * 0.48; this.trophy.scale.setScalar(0.3); this.trophy.userData.animate?.(t);
-    if (Math.random() < dt * 34) Y.view.confetti({ x: P[0][0], y: P[0][1], z: P[0][2] - 1 }, 4); const c = Y.free, a = Math.sin(t * 0.22) * 0.35, d = lerp(16, 11.5, smooth(0, 4, t)); c.fov = 38; c.position.set(P[0][0] + Math.sin(a) * d, P[0][1] + 1.1, P[0][2] - Math.cos(a) * d); c.lookAt(P[0][0], P[0][1] - 0.55, P[0][2]); Y.freeAt = new THREE.Vector3(...P[0]); Y.freeFx = { dof: 0.6, focus: d, range: 14 }; const f = Y.view.cams[0].r; f.x = P[0][0]; f.z = P[0][2]; Y.update(dt, []);
+    if (Math.random() < dt * 34) Y.view.confetti({ x: P[0][0], y: P[0][1], z: P[0][2] - 1 }, 4); const c = Y.free, a = Math.sin(t * 0.22) * 0.35, d = lerp(16, 11.5, smooth(0, 4, t)); c.fov = Math.max(38, (Math.atan(3.5 / 11.5 / (innerWidth / innerHeight)) * 360) / Math.PI); /* a tall phone fits all three steps */ c.position.set(P[0][0] + Math.sin(a) * d, P[0][1] + 1.1, P[0][2] - Math.cos(a) * d); c.lookAt(P[0][0], P[0][1] - 0.55, P[0][2]); Y.freeAt = new THREE.Vector3(...P[0]); Y.freeFx = { dof: 0.6, focus: d, range: 14 }; const f = Y.view.cams[0].r; f.x = P[0][0]; f.z = P[0][2]; Y.update(dt, []);
   }
 
   // ------------------------------------------------------------ settings and help

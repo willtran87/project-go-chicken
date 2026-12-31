@@ -11,6 +11,9 @@ export const CHUTE = 115,
   REEF = 1240,
   EDGE = 11,
   CIRCUIT = 1150;
+/** Where bird `i` lines up for a race: four to a row, behind the line. */
+export const gridSpot = (i) => ({ s: -3 - Math.floor(i / 4) * 4, d: ((i % 4) - 1.5) * 3.8 });
+
 export const BUMPERS = [
   [-6, 62],
   [6, 108],

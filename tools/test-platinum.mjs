@@ -102,6 +102,7 @@ for (const def of courses) {
     false,
   );
   assert.equal(trial.race.useMoves, false);
+  assert.equal(trial.race.racers[0].total, 0, 'a time trial starts on the line, as saved times did');
   assert.equal(trial.race.platinum.corn, 0.006, 'saved times keep the old corn bonus');
 }
 // On each convex runway, the chase camera must be above the tangent
@@ -458,6 +459,7 @@ for (const id of ['orbit', 'reef', 'multibawk']) for (const [bird, act] of [['ac
   const track = new Track(courses.find((c) => c.id === 'orbit'));
   for (const cls of ['chick', 'rooster']) {
     const race = new Race(track, { entries: CAST.map(({ id }) => ({ id })), seed: 11, cls });
+    assert.ok(race.racers.every((r) => r.total < -1.5), 'everyone lines up behind the start line');
     let rocks = 0;
     race.on((type, e) => { if (type === 'hit' && e.kind === 'swat') rocks++; });
     for (let i = 0; i < 120 * 240 && race.order.length < CAST.length; i++) race.step(dt, []);

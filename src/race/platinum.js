@@ -9,6 +9,7 @@ import {
   CHUTE,
   FLIGHT,
   BUMPERS,
+  gridSpot,
   KICKERS,
   ARM_ZONE,
   paddleLine,
@@ -67,8 +68,10 @@ export class Platinum {
       r.path = race.track.main;
       if (race.useMoves) r.top = statTop(RACE_TOP[r.spec.id]);
       r.lap = 1;
-      r.s = r.total = r.z = -Math.floor(i / 4) * 4;
-      r.d = race.racers.length === 1 ? 0 : ((i % 4) - 1.5) * 3.8;
+      // Everyone lines up behind the line. A time trial starts on it, as saved times did.
+      const at = race.racers.length === 1 ? { s: 0, d: 0 } : gridSpot(i);
+      r.s = r.total = r.z = at.s;
+      r.d = at.d;
       r.x = -r.d;
       r.y = r.dx = r.lit = r.lamps = r.streak = r.recovery = r.skillT = 0;
       if (this.pin) {
@@ -572,7 +575,7 @@ export class Platinum {
       r.boost(1.14, 0.5, 'pad');
       r.v = Math.max(r.v, r.top * this.race.pace * 1.98);
       r.emit('lamp', { index: i });
-      note(r, 'Ricochet ×' + r.lamps);
+      note(r, r.lamps > 1 ? 'Ricochet ×' + r.lamps : 'Ricochet!');
     }
   }
 
