@@ -17,7 +17,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node tools/test-palette.mjs && node tools/test-moves.mjs && node tools/test-tour.mjs && node tools/test-platinum.mjs && node tools/test-sim.mjs",
+    "test": "node tools/test-palette.mjs && node tools/test-moves.mjs && node tools/test-feel.mjs && node tools/test-tour.mjs && node tools/test-platinum.mjs && node tools/test-sim.mjs",
     "test:play": "node tools/test-play.mjs",
     "test:tracks": "node tools/test-tracks.mjs",
     "art": "node tools/build-art.mjs && node tools/pack-art.mjs",

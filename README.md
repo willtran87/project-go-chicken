@@ -84,9 +84,10 @@ These are the usual controls. To change them, choose Settings, then Controls, fr
 
 - **Slide:** hop while turning and keep holding. Sparks go blue, orange, then pink. Let go for a boost, bigger for each colour. Steer against the slide to hold a wider line.
 - **Flap:** hold hop in the air to glide.
-- **Trick:** tap hop as you leave a ramp.
+- **Trick:** tap hop as you leave a ramp or go over a bump. Bumps are only there in races.
 - **Hurdles.** Tap hop just before a standing bar in the Cluckosseum for a higher jump.
-- **Slipstream:** run close behind another bird.
+- **Slide chains:** in races, start another slide soon after a boost. Each one in a chain gives a longer boost, up to four.
+- **Slipstream:** tuck in behind another bird. The wind builds up until it throws you past.
 - **Flying start:** press run just before GO. Too early and you will fluster. With touch or auto-run, press hop instead.
 
 ## Signature moves
@@ -149,14 +150,15 @@ npm run audio      # rebuild all sound (needs uv and ffmpeg)
 | What each signature move costs and does | `src/race/moves.js` |
 | When rivals use their moves | `move()` and `chance()` in `src/race/ai.js` |
 | The usual keys and buttons | `USUAL` and `PAD` in `src/core/controls.js` |
-| When rivals decide to slide | `SLIDE` in `src/race/ai.js` |
-| How fast rivals are, and how closely they stick to the player | `CLASSES` and `rubber()` in `src/race/race.js` |
+| When rivals decide to slide | `LIVELY` in `src/race/ai.js` for races, `SLIDE` for time trials |
+| How closely the main rivals follow the player, how soon sparks come, slide chains, slipstreams and bumps | `src/race/feel.js` (none of it applies to time trials) |
+| How fast the other rivals are, and how closely they stick to the player | `CLASSES` and `rubber()` in `src/race/race.js` |
 | Loudness limits | `output()` in `src/core/audio.js` |
 
 ## Tests
 
 ```
-npm test                         # signature moves, course rewards and full AI races on every course in every class
+npm test                         # signature moves, race feel, course rewards and full AI races on every course in every class
 node tools/balance-road.mjs      # compare racing lines, items and slides in the first three cups, optionally pass course IDs
 node tools/balance-platinum.mjs   # compare three scripted driving strategies in each class, optionally pass course IDs
 npx playwright install chromium  # once, for the two below

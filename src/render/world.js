@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { bumpHeight } from '../race/feel.js';
 import { clamp, lerp, rng, smooth } from '../race/path.js';
 import { loadProps, loadTexture, makeProp, propMaterial, propParts, Scatter, release } from './assets.js';
 import { PALETTE } from '../ui/palette.js';
@@ -248,12 +249,12 @@ export class World {
   }
 
   /** A patch laid over the road, following its slope, bank and ramps. */
-  patch(path, s0, len, d0, w, mat, { lift = 0.05, nx = 6, ns = Math.max(10, Math.ceil(len / 1.6)), uv = (a, b) => [a, b] } = {}) { // short enough strips to follow every bump, or the road pokes through
+  patch(path, s0, len, d0, w, mat, { lift = 0.05, nx = 6, ns = Math.max(10, Math.ceil(len / 1.6)), uv = (a, b) => [a, b], rise = null } = {}) { // short enough strips to follow every bump, or the road pokes through
     const pos = [], uvs = [], nor = [], idx = [], g = {}, q = {};
     for (let i = 0; i <= ns; i++) for (let j = 0; j <= nx; j++) {
       const s = s0 + (len * i) / ns, d = d0 - w + (2 * w * j) / nx;
       path.pos(s, d, q);
-      const ramp = this.track.ground(path, path.wrap(Math.min(s, s0 + len - 0.01)), d, g).ramp || 0;
+      const ramp = rise ? rise(s, d) : this.track.ground(path, path.wrap(Math.min(s, s0 + len - 0.01)), d, g).ramp || 0;
       pos.push(q.x, q.y + ramp + lift + (path.id ? 0.035 : 0), q.z); uvs.push(...uv(j / nx, i / ns)); nor.push(0, 1, 0);
       if (i < ns && j < nx) { const a = i * (nx + 1) + j, b = a + nx + 1; idx.push(a, a + 1, b, a + 1, b + 1, b); }
     }
@@ -287,6 +288,14 @@ export class World {
       g.scale.set(1.75, 0.34, 1.75); g.position.set(c.x, c.y - 1.25, c.z); this.scene.add(g); z.view = g; z.pop = 0;
       this.tick.push((dt) => { z.pop = Math.max(0, z.pop - dt * 1.6); const k = Math.sin(z.pop * 22) * z.pop * 0.5; g.scale.set(1.75 * (1 + k * 0.4), 0.34 * (1 - k), 1.75 * (1 + k * 0.4)); });
     }
+  }
+
+  /** Trick bumps. They are only there in races, so the session lays them once it knows. */
+  bumps(list) {
+    if (!list.length) return;
+    const T = this.theme, mat = new THREE.MeshStandardMaterial({ map: bumpTexture(T.ramp ?? ['#c98b4c', '#fff3dc', '#d8322c']), roughness: 0.7 });
+    for (const b of list) Object.assign(this.patch(b.path, b.s0, b.len, 0, b.w, mat, { lift: 0.05, nx: 12, ns: 16, uv: (a, t) => [(a - 0.5) * 2 * b.w / 4.2 + 0.5, t], rise: (s, d) => bumpHeight(b, s - b.s0, d) }), { castShadow: true, userData: { bump: b } });
+    this.statics.updateMatrixWorld(true);
   }
 
   startLine() {
@@ -434,6 +443,21 @@ export function canvasTexture(w, h, draw, srgb = true) {
   return t;
 }
 
+// A bump's paint, from the far edge down to the near one: boards, then big arrows up to the crest behind a candy-striped edge.
+const bumpTexture = ([a, b, c]) => {
+  const t = canvasTexture(256, 256, (g) => {
+    g.fillStyle = a; g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 8; i++) { g.fillStyle = `rgba(${i % 2 ? '255,230,190' : '60,30,10'},.13)`; g.fillRect(0, i * 32, 256, 30); g.fillStyle = 'rgba(40,20,10,.45)'; g.fillRect(0, i * 32 + 30, 256, 2); }
+    for (const y of [0, 214]) { // candy stripes along both edges
+      g.fillStyle = c; g.fillRect(0, y, 256, 42); g.fillStyle = b;
+      for (let x = 0; x < 256; x += 64) { g.beginPath(); g.moveTo(x, y + 42); g.lineTo(x + 24, y); g.lineTo(x + 56, y); g.lineTo(x + 32, y + 42); g.closePath(); g.fill(); }
+    }
+    g.fillStyle = b; g.beginPath(); g.moveTo(28, 206); g.lineTo(128, 128); g.lineTo(228, 206); g.lineTo(176, 206); g.lineTo(128, 168); g.lineTo(80, 206); g.closePath(); g.fill();
+    g.fillRect(0, 118, 256, 8);
+  });
+  t.wrapS = THREE.RepeatWrapping;
+  return t;
+};
 // The boards round the sides and back of a ramp, in the ramp's own colours.
 const wallTexture = ([a, b, c]) => {
   const t = canvasTexture(128, 256, (g) => {

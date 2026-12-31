@@ -7,9 +7,11 @@ import { alignToRoad, forkChef, hurdle, movingProp, pumpkin, rollingEgg, tractor
 import { walkingCow } from '../render/cow.js';
 import { flameMaterial } from '../render/materials.js';
 import { Particles } from '../render/particles.js';
+import { DRAFT } from './feel.js';
 import { moveSize } from './moves.js';
 import { clamp, lerp, smooth, wrapPi } from './path.js';
 
+const STREAKS = 22, PALE = ['snow', 'wash'], streak = new THREE.Object3D(); // the wind in a slipstream, darker where the road is pale
 const TAU = Math.PI * 2, rand = (a, b) => a + Math.random() * (b - a), pick = (a) => a[Math.floor(Math.random() * a.length)];
 const TIER = [[1, 1, 1], [0.35, 1.5, 2.4], [2.6, 1.3, 0.2], [2.6, 0.35, 2.2]];
 export const FEATHERS = { ace: [1, 0.98, 0.94], marigold: [0.95, 0.55, 0.16], scorch: [0.12, 0.62, 0.3], pip: [1, 0.84, 0.3], disco: [0.5, 0.3, 0.9], bertha: [0.4, 0.45, 0.55], cotton: [0.95, 0.9, 1], squeaks: [1, 0.82, 0.12] };
@@ -240,7 +242,9 @@ export class RaceView {
         }
         break;
       case 'hop': b.impulse(3.6); this.sound('hop', r); if (Math.random() < 0.3) this.voice(r, 'cluck'); break;
-      case 'launch': b.impulse(3); this.sound('whoosh', r, { v: 0.5 }); break;
+      case 'launch': b.impulse(e.bump ? 2 : 3); this.sound(e.bump ? 'hop' : 'whoosh', r, { v: 0.5 }); break;
+      case 'tuck': if (me) this.sound('flyby', r, { v: 0.35, rate: 0.7 }); break;
+      case 'chain': fx.burst(6 * e.n, () => ({ cell: 'star', x: r.x, y: r.y + 0.5, z: r.z, vx: rand(-5, 5) + Math.sin(r.dir) * r.v * 0.6, vy: rand(1, 6), vz: rand(-5, 5) + Math.cos(r.dir) * r.v * 0.6, size: rand(0.25, 0.5), life: 0.6, color: TIER[Math.min(3, e.n - 1)], add: 0.8, drag: 1.6, grav: 8, spin: 6 })); if (me) this.sound('ring', r, { v: 0.4, rate: 0.8 + e.n * 0.12 }); break;
       case 'land': { const k = clamp(e.impact / 14, 0, 1.2); b.impulse(-2.4 - k * 5); if (k > 0.35) { const c = this.dustColor(r); fx.burst(Math.round(6 + k * 12), (i) => { const a = (i / 12) * TAU; return { x: r.x, y: r.y + 0.15, z: r.z, vx: Math.cos(a) * rand(2, 6), vz: Math.sin(a) * rand(2, 6), vy: rand(0.3, 1.6), size: 0.5, grow: 2, life: 0.55, color: c, alpha: 0.7, drag: 4 }; }); this.sound('land', r, { v: 0.4 + k * 0.6 }); if (me) this.jolt(r, k * 0.35); } break; }
       case 'drift': this.sound('drift', r, { v: 0.6 }); break;
       case 'driftlevel': if (e.level) { const c = TIER[e.level]; fx.burst(12, () => ({ cell: 'spark', x: r.x, y: r.y + 0.2, z: r.z, vx: rand(-6, 6), vy: rand(2, 7), vz: rand(-6, 6), size: 0.5, life: 0.4, color: c, add: 1, drag: 3 })); this.sound('charge' + e.level, r); } break;
@@ -397,7 +401,28 @@ export class RaceView {
     if (r.moveT > 0 && r.spec.id === 'scorch') { c.breath = (c.breath ?? 0) + dt * 190; while (c.breath > 1) { c.breath--; const a = p.yaw + rand(-0.22, 0.22), v = Math.max(0, r.v) + rand(20, 28); fx.emit({ cell: rand(0, 1) < 0.85 ? 'flame' : 'spark', x: p.x + Math.sin(p.yaw) * 0.9, y: p.y + 1.15, z: p.z + Math.cos(p.yaw) * 0.9, vx: Math.sin(a) * v, vy: rand(-1.6, 1.4), vz: Math.cos(a) * v, size: rand(0.4, 0.7), grow: 3.4, life: rand(0.28, 0.42), color: pick([[2.8, 0.7, 0.08], [2.6, 1.4, 0.3]]), alpha: 0.8, add: 1, drag: 0.4, rot: rand(-0.6, 0.6), spin: rand(-4, 4) }); } }
     if (r.bouncy && Math.random() < dt * 34) { const a = rand(0, TAU); fx.emit({ cell: 'spark', x: p.x + Math.cos(a) * 0.8, y: p.y + rand(0.1, 0.5), z: p.z + Math.sin(a) * 0.8, vx: Math.sin(p.dir) * r.v, vy: rand(2, 4), vz: Math.cos(p.dir) * r.v, size: 0.32, life: 0.4, color: [0.5, 2.2, 1.8], add: 1, drag: 0 }); }
     if (r.mighty && r.grounded && Math.random() < dt * 40) this.puff(bx + rand(-0.8, 0.8), p.y + 0.2, bz + rand(-0.8, 0.8), col, 0.7, 0.5, 2.2);
-    if (r.drafting && this.camFor(r) && Math.random() < dt * 50) { const a = rand(0, TAU); fx.emit({ cell: 'spark', x: p.x + Math.sin(p.dir) * 5 + Math.cos(a) * 1.7, y: p.y + 1 + Math.sin(a) * 1.4, z: p.z + Math.cos(p.dir) * 5 + Math.cos(a), vx: -Math.sin(p.dir) * 24, vz: -Math.cos(p.dir) * 24, size: 0.3, life: 0.26, color: [1.3, 1.5, 1.7], add: 1, alpha: 0.6 }); }
+    if (this.race.lively) this.slipstream(dt, c, p, r);
+    else if (r.drafting && this.camFor(r) && Math.random() < dt * 50) { const a = rand(0, TAU); fx.emit({ cell: 'spark', x: p.x + Math.sin(p.dir) * 5 + Math.cos(a) * 1.7, y: p.y + 1 + Math.sin(a) * 1.4, z: p.z + Math.cos(p.dir) * 5 + Math.cos(a), vx: -Math.sin(p.dir) * 24, vz: -Math.cos(p.dir) * 24, size: 0.3, life: 0.26, color: [1.3, 1.5, 1.7], add: 1, alpha: 0.6 }); }
+  }
+
+  /** Streaks of wind round a bird that has tucked in behind another. They thicken and quicken until it is thrown past. */
+  slipstream(dt, c, p, r) {
+    const full = clamp(r.draft / DRAFT.time, 0, 1), on = r.drafting && r.boostT <= 0 && this.camFor(r) ? 0.4 + 0.6 * full : 0;
+    c.pull = (c.pull ?? 0) + (on - (c.pull ?? 0)) * (1 - Math.exp(-dt * 9));
+    if (c.pull < 0.02) { if (c.streaks) c.streaks.visible = false; return; }
+    const pale = PALE.includes(this.race.track.def.id);
+    if (!c.streaks) {
+      c.streaks = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: pale ? '#0d3a63' : '#effdff', transparent: true, depthWrite: false }), STREAKS);
+      c.streaks.frustumCulled = false; this.scene.add(c.streaks);
+    }
+    const m = c.streaks; m.visible = true; m.position.set(p.x, p.y + 1, p.z); m.rotation.y = p.dir; m.material.opacity = c.pull * (pale ? 0.85 : 0.6);
+    c.gust = (c.gust ?? 0) + dt * (1.5 + 1.6 * full);
+    for (let i = 0; i < STREAKS; i++) {
+      const at = (c.gust + i * 0.618) % 1, turn = i * 2.4, wide = lerp(2.3, 1.5, full) * (0.8 + 0.25 * ((i * 0.37) % 1)), fade = Math.sin(at * Math.PI), thick = (0.018 + 0.022 * full) * (pale ? 1.7 : 1.2);
+      streak.position.set(Math.cos(turn) * wide, Math.max(-0.75, Math.sin(turn) * wide * 0.75), lerp(10, -3.5, at));
+      streak.scale.set(thick * fade + 1e-4, thick * fade + 1e-4, (1.3 + 2 * full) * fade + 1e-4); streak.updateMatrix(); m.setMatrixAt(i, streak.matrix);
+    }
+    m.instanceMatrix.needsUpdate = true;
   }
 
   /** Swap detail levels for the camera that is about to draw. */
