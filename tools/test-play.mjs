@@ -11,7 +11,12 @@ class Player {
   state() { return this.ev('game.state'); }
   async open(q = '?test') { await this.p.goto(base + q); await this.p.waitForFunction('window.ready || window.failed', null, { timeout: 45000 }); this.ok(!(await this.ev('!!window.failed')), 'page starts'); }
   async until(s, t, ms = 15000) { try { await this.p.waitForFunction(s, null, { timeout: ms }); return this.ok(true, t); } catch { return this.ok(false, `${t} (state ${await this.state()}, busy ${await this.ev('game.busy')})`); } }
-  async key(k, gap = 220) { await this.p.keyboard.down(k); await this.p.waitForTimeout(70); await this.p.keyboard.up(k); await this.p.waitForTimeout(gap); }
+  /** Press a key once the menu is listening, then give the game time to act on it. Fixed waits alone are too short on a busy computer. */
+  async key(k, gap = 220) {
+    const soon = (s) => this.p.waitForFunction(`!window.game || window.hold || ${s}`, null, { timeout: 4000 }).catch(() => {});
+    await soon("game.state === 'race' || game.state === 'film' || !(game.fresh > 0)"); const n = await this.ev('window.game?.n ?? 0');
+    await this.p.keyboard.down(k); await this.p.waitForTimeout(70); await soon(`game.n > ${n + 1}`); await this.p.keyboard.up(k); await this.p.waitForTimeout(gap); await soon(`game.n > ${n + 3}`);
+  }
   /** Let the autopilot finish the race without drawing it. */
   async finish() { await this.ev(`(() => { const s = game.session, R = s.race; let n = 0; while (!s.view.humans.every((r) => r.done) && n++ < 120 * 400) R.step(1 / 120, []); return n / 120; })()`); }
   async green() { await this.until("game.state === 'race' && !game.busy", 'course loads', 25000); await this.p.waitForTimeout(700); await this.key('Enter'); await this.until("game.session.stage === 'race'", 'fly-over can be skipped'); }
@@ -122,7 +127,8 @@ const flows = {
     // Stilts needs somebody to jump over, and the label says so before you spend a press on it
     const has = (c, i = 0) => g.p.locator(`.${c}`).nth(i).getAttribute('class'), me = 's.race.racers.find((r) => r.human === 0)'; await g.ev("race('farm', { bird: 8, skip: 8 })");
     await g.ev(`(() => { const r = ${me}; for (let i = 0; i < 200 && !(r.grounded && r.state === 'run'); i++) run(1); r.kernels = 5; for (const q of s.race.racers) if (q !== r) q.safe = 9; run(1); })()`); g.ok(/ready/.test(await has('corn')) && /alone/.test(await has('corn')), 'Leapfrog is dimmed with nobody to jump');
-    await g.ev(`(() => { const r = ${me}, q = s.race.racers.find((o) => o !== r), S = r.path.wrap(r.s + 4), p = r.path.pos(S, r.d); Object.assign(q, { path: r.path, s: S, d: r.d, x: p.x, y: r.y, z: p.z, dir: r.dir, v: r.v, state: 'run', safe: 0, golden: 0 }); run(1); })()`); g.ok(!/alone/.test(await has('corn')), 'and lights up when there is');
+    // Stilts has to be on the ground to jump, so give it a few steps
+    await g.ev(`(() => { const r = ${me}, q = s.race.racers.find((o) => o !== r); for (let i = 0; i < 90; i++) { const S = r.path.wrap(r.s + 4), p = r.path.pos(S, r.d); Object.assign(q, { path: r.path, s: S, d: r.d, x: p.x, y: r.y, z: p.z, dir: r.dir, v: r.v, state: 'run', safe: 0, golden: 0, moveT: 0 }); run(1); if (!document.querySelector('.corn').classList.contains('alone')) break; } })()`); g.ok(!/alone/.test(await has('corn')), 'and lights up when there is');
     const come = (n) => g.ev(`(() => { const r = ${me}, R = s.race; window.sort ??= R.rank.bind(R); R.rank = () => { sort(); const l = [...R.racers].sort((a, b) => a.rank - b.rank).filter((q) => q !== r); l.splice(${n - 1}, 0, r); l.forEach((q, i) => (q.rank = i)); }; run(2); })()`);
     await come(8); g.ok(!/last/.test(await has('place')), '8th is not last any more'); await come(12); g.ok(/last/.test(await has('place')) && /12\s*th/.test(await g.p.locator('.place').innerText()), '12th is'); g.ok((await g.p.locator('.order .me').count()) === 1, 'one row in the race list is yours'); await shot('alone'); await g.done();
   },
