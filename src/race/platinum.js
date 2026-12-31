@@ -36,7 +36,7 @@ const ripe = {
 // and slides, but these courses have none, so the speeds sit closer together.
 // Cotton is slowest because her long glide is worth the most, and Duchess is next
 // because she seldom has to spend her corn. Time trials keep every bird's own speed. Check changes with tools/test-fair.mjs.
-const RACE_TOP = { ace: 3.6, marigold: 3.3, scorch: 3.8, pip: 2.6, disco: 3.6, bertha: 3.4, cotton: 1.8, squeaks: 3.3, stilts: 3, clomp: 2.8, duchess: 2.2, vane: 3.5 };
+const RACE_TOP = { ace: 3.6, marigold: 3.3, scorch: 3.8, pip: 2.6, disco: 3.6, bertha: 3.4, cotton: 1.8, squeaks: 3.3, stilts: 3, clomp: 2.8, duchess: 2.2, vane: 3.8 };
 // Decide once per approach, independent of frame rate and item RNG. Less
 // experienced rivals take the safe line more often and still race for rings.
 // How hard a bend on the moons throws a bird to the outside, in metres a second.

@@ -171,7 +171,7 @@ Original prompt: can you do both cups, and make sure to make them interesting an
 
 - Stilts, Clomp, Duchess and Vane join races, cups and time trials, so every race now has twelve birds. Points run 15, 12, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1.
 - Their moves are in `src/race/moves.js`: Leapfrog, Donkey Kick, Royal Tax and Tailwind. Royal Tax works with two pockets and can take an item held as a shield. Donkey Kick only sends back eggs and chicks that are coming at Clomp.
-- An even share of wins is now 8.3%. On 192 new Platinum races every bird won 4 to 14%. On two sets of 144 new road races most won 3 to 15%. Pip had 10% in one set and 2% in the other with the same speed, so read single sets loosely. Clomp is the weakest on the road, at 4 to 5%.
+- An even share of wins is now 8.3%. On 192 new Platinum races every bird won 5 to 11%, after a last nudge for Vane, who had 2%. On two sets of 144 new road races most won 3 to 15%. Pip had 10% in one set and 2% in the other with the same speed, so read single sets loosely. Clomp is the weakest on the road, at 4 to 5%.
 - Duchess first won 35% of Platinum races, because she kept her corn. Saving corn beat spending it for nearly every bird there, by 1 to 3 s a race, so in Platinum races each piece now adds 0.3% speed instead of 0.6%. Vane's move is stronger there too.
 - `raceTop` in `src/race/racer.js` sets a bird's top speed in road races only: Scorch and Pip are slower, Disco is quicker. Time trials keep every bird's own speed and the old corn bonus. 256 results for the original eight on all sixteen courses match the published version exactly.
 - For a scripted player, wins and places stay close to the eight-bird game, with someone nearby more often and more places changing on the last lap.
