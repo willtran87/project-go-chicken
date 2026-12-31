@@ -122,3 +122,15 @@ Original prompt: can you do both cups, and make sure to make them interesting an
 - The five race tunes run at 152 to 172 bpm with galloping bass, driving drums and fills, and are 1 to 2 LUFS louder. Neon is new, for One Small Flap and Multibawk. Music is played twice as strongly (6 dB) in the mix, while the overall volume stays where it was. The opening film keeps its tune, since it is cut to it.
 - Sixteen new effects and a wind loop: overtaking and being overtaken, taking the lead, a rival whooshing by, item roulette ticks, a move becoming ready, rings that rise in pitch with a chain, records, crowd cheers and groans, jets, wingsuit, bumpers, flippers and wrong way. Each has its own waiting time so they don't pile up.
 - Fixed: the wrong way warning stayed after being put back on the course; items and moves could be wasted, and hits taken, while being rescued on Free-Range Fall; Platinum races had no feathers, box shards or squawks; the camera on the title screen was filled by the back of a purple ramp. Ramps now have boards and a painted edge all round.
+
+## Race feel: rivals, slide chains, slipstreams and bumps
+
+- `src/race/feel.js` holds rules for races only (`race.lively`). Time trials have none of them: seeded trials on all 16 courses gave the same times as before, so records and ghosts stay fair. Platinum courses use their own physics, so of these they only have the rivals.
+- Two rivals on Chick and three on Hen and Rooster pace themselves against the player (`rivalPace`). They close in from behind and then sit just slower than the player, so passing takes a mistake, a boost or an item. In a cup they are the computer birds with the most points. With several players the rivals are shared out.
+- The first spark comes 1.5 times sooner in a real bend, never on a straight. Another slide within 1.7 seconds makes a chain, up to four, each boost 16% longer. `DRIFT_LEVELS` is unchanged.
+- A slipstream reaches 17 m back instead of 12, is wider and builds in 0.8 seconds instead of 1.3. It pulls the bird along meanwhile, and shows as streaks of wind (darker on the pale courses).
+- `layBumps` puts bumps on the straights, clear of hazards, pickups, pads, ramps, junctions and hoops: 3 to 14 a lap. Hop on the way up or just after the top is a trick, worth a little less than one off a ramp. The course audit checks that they are drawn where they are felt.
+- Measured with a scripted driver of each class's own skill, 48 races per class on the 12 road courses, before and after. Lead when in front on the last lap: Chick 6.1 to 2.4 s, Hen 5.4 to 1.6 s, Rooster 3.7 to 1.4 s. Median point of the last change of place: 28% to 74%, 55% to 95%, 93% to 95% of the race. Wins: 94% to 81%, 79% to 50%, 46% to 31%, so races are harder on purpose. Tune `RIVALS` with at least this many races: 16 gave answers 20 points apart.
+- One Small Flap and Free-Range Fall have closer finishes, but places still rarely change late there.
+- How it feels still has to be judged by playing.
+- Win shares per bird over 288 races of computer birds: 6 to 20%, against 7 to 22% before.

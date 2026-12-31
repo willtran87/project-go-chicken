@@ -1,3 +1,4 @@
+import { BUMP, bumpAt, CHAIN, DRAFT, sparkRate } from './feel.js';
 import { clamp, lerp, wrapPi } from './path.js';
 
 /** The cast. Stats run 1 to 5. */
@@ -151,7 +152,12 @@ export class Racer {
     const l = this.level, keen = this.keen; // Hard Corner: a longer, stronger boost out of the slide it was used in
     this.drift = 0; this.charge = 0; this.level = 0; this.keen = 1;
     this.emit('driftend', { level: reward ? l : 0 });
-    if (reward && l) { this.stat.drifts++; this.boost(DRIFT_BOOST[l - 1] * keen, 0.27 + 0.045 * l + (keen > 1 ? 0.1 : 0), 'drift'); }
+    if (!reward || !l) { this.chain = 0; return; }
+    this.stat.drifts++;
+    let more = 1;
+    if (this.race.lively) { this.chain = Math.min(CHAIN.most, (this.chain ?? 0) + 1); this.chainT = CHAIN.time; more += (this.chain - 1) * CHAIN.extra; }
+    this.boost(DRIFT_BOOST[l - 1] * keen * more, 0.27 + 0.045 * l + (keen > 1 ? 0.1 : 0), 'drift');
+    if (this.chain > 1) this.emit('chain', { n: this.chain });
   }
 
   step(dt, inp) {
@@ -162,6 +168,7 @@ export class Racer {
     this.stateT += dt;
     this.tickBoost(dt);
     if (inp.hopP) this.hopBuf = 0.14;
+    if (this.chainT > 0 && !this.drift && (this.chainT -= dt) <= 0) this.chain = 0;
 
     if (this.state === 'respawn') {
       // an egg drops in, cracks, and out you get. Tap run as it cracks for a head start.
@@ -181,7 +188,7 @@ export class Racer {
       const into = -this.steer * this.drift;
       this.dir += this.drift * this.driftRate * (0.84 + 0.62 * into) * dt * clamp(sp / 20, 0.5, 1.12);
       this.slip += (this.drift * (0.36 + 0.16 * into) - this.slip) * (1 - Math.exp(-dt * 6.5));
-      if (this.grounded) this.charge += dt * (0.86 + 0.42 * Math.max(0, into)) * (0.9 + this.spec.drift * 0.035);
+      if (this.grounded) this.charge += dt * (0.86 + 0.42 * Math.max(0, into)) * (0.9 + this.spec.drift * 0.035) * (R.lively ? sparkRate(this) : 1);
       const l = DRIFT_LEVELS.filter((x) => this.charge >= x).length;
       if (l !== this.level) { this.level = l; this.emit('driftlevel', { level: l }); }
       if (!inp.hop) this.endDrift(true);
@@ -204,6 +211,7 @@ export class Racer {
     if (this.squash > 0) top *= 0.62;
     if (this.scare > 0) top *= 0.7;
     if (this.drift) top *= 0.975;
+    if (R.lively && this.drafting) top *= DRAFT.pull;
     if (!free) top = 0;
     const go = free ? inp.go : 0;
     if ((go > 0 || this.boostT > 0) && this.v < top) {
@@ -245,11 +253,21 @@ export class Racer {
       under = R.below?.(this.x, this.y, this.z) ?? null;
       if (under && !under.water && under.y > level - BANK && Math.abs(this.d) < g.w + g.sh + 2) { g.y = under.y; g.off = !g.meta.gap; under = null; }
     }
+    const bump = R.crests.length && g.y > -1e6 ? bumpAt(R, this.path, this.s, this.d) : null;
+    if (bump) g.y += bump.y;
     if (this.grounded) {
-      if (g.y < this.y - 0.4) { this.grounded = false; this.airT = 0; this.vy = clamp(this.vgy, -8, 15); if (this.vy > 3.5) { this.emit('launch'); if (this.hopBuf > 0) this.doTrick(); } }
+      const over = this.rising && bump?.b === this.rising && bump.e >= bump.b.len / 2;
+      this.rising = bump && bump.e < bump.b.len / 2 ? bump.b : null;
+      if (this.rising && this.hopBuf > 0 && this.v > 14) this.hopBuf = 0.14; // pressed on the way up: save it for the top
+      if (over && free && this.v > 14 && this.squash <= 0) { // off the top, with a trick if hop was pressed
+        this.y = g.y; this.grounded = false; this.airT = 0; this.hopped = false; this.popped = true;
+        this.vy = this.path.val(this.path.ty, this.s) * this.v + BUMP.pop;
+        this.emit('launch', { bump: true });
+        if (this.hopBuf > 0) this.doTrick();
+      } else if (g.y < this.y - 0.4) { this.grounded = false; this.airT = 0; this.vy = clamp(this.vgy, -8, 15); if (this.vy > 3.5) { this.emit('launch'); if (this.hopBuf > 0) this.doTrick(); } }
       else {
         this.vgy += (clamp((g.y - this.y) / dt, -14, 16) - this.vgy) * 0.3; this.y = g.y; this.wind = Math.min(1.15, this.wind + dt * 3);
-        if (this.hopBuf > 0 && free && this.squash <= 0) {
+        if (this.hopBuf > 0 && free && this.squash <= 0 && !(this.rising && this.v > 14)) {
           // A normal drift hop peaks at 0.58 m. Give a timed leap at a standing bar
           // enough lift to clear it without changing drift entry elsewhere.
           const hurdle = R.hazards.some(h => h.t === 'hurdle' && !(h.down > R.time) && h.path === this.path &&
@@ -285,7 +303,8 @@ export class Racer {
     const impact = -this.vy;
     this.y = g.y; this.vy = 0; this.vgy = 0; this.grounded = true; this.flap = false;
     this.emit('land', { impact, air: this.airT });
-    if (this.trick) { if (this.trickT > 0.16) this.boost(0.75, 0.3, 'trick'); this.trick = 0; }
+    if (this.trick) { if (this.trickT > 0.16) { if (this.popped) this.boost(...BUMP.boost, 'trick'); else this.boost(0.75, 0.3, 'trick'); } this.trick = 0; }
+    this.popped = false;
     if (inp.hop && this.state === 'run' && !this.drift && Math.abs(want) > 0.25 && this.v > 12 && !g.off && this.squash <= 0) {
       this.drift = want > 0 ? -1 : 1; this.charge = 0; this.level = 0; this.offT = 0; this.emit('drift');
     }

@@ -1,5 +1,6 @@
 import { Platinum } from './platinum.js';
 import { AI } from './ai.js';
+import { bumpAt, DRAFT, layBumps, pickRivals, rivalPace } from './feel.js';
 import { breathe, useMove } from './moves.js';
 import { clamp, lerp, rng, wrapPi } from './path.js';
 import { CAST, Racer } from './racer.js';
@@ -30,7 +31,7 @@ const ODDS = {
 /** One race: no graphics, no sound, just rules. Views listen for events. */
 export class Race {
   /** `below(x, y, z)` finds the scenery under a bird that has left the road: { y, water }, or null for thin air. */
-  constructor(track, { entries, cls = 'hen', laps, seed = 1, items = true, mode = 'race', moves = mode !== 'trial', below = null }) {
+  constructor(track, { entries, cls = 'hen', laps, seed = 1, items = true, mode = 'race', moves = mode !== 'trial', below = null, rivals = [] }) {
     this.track = track; this.laps = laps ?? track.def.laps ?? 3; this.cls = CLASSES[cls]; this.pace = this.cls.pace; this.rnd = rng(seed);
     this.mode = mode; this.useItems = items; this.useMoves = moves; this.below = below; this.listeners = []; this._p = {}; this._g = {};
     this.time = 0; this.phase = 'count'; this.countT = 4.2; this.lastBeep = 4; this.order = []; this.things = []; this.uid = 0;
@@ -54,6 +55,8 @@ export class Race {
     for (const c of track.def.corn ?? []) this.row('corn', c, c.n ?? 6, c.gap ?? 3.2);
     this.hazards = (track.def.hazards ?? []).map((h) => this.makeHazard(h));
     if (track.def.platinum) this.platinum = new Platinum(this);
+    this.lively = mode !== 'trial'; // see feel.js
+    this.clsId = cls; this.crests = layBumps(this); this.rivals = pickRivals(this, cls, seed, rivals);
   }
 
   row(kind, b, n, gap) {
@@ -164,10 +167,12 @@ export class Race {
   rubber() {
     const humans = this.racers.filter((r) => r.human !== null && !r.done);
     if (!humans.length) { for (const r of this.racers) r.speedMul = 1; return; }
-    let lead = -1e9;
-    for (const h of humans) lead = Math.max(lead, h.total);
+    humans.sort((a, b) => b.total - a.total);
+    const lead = humans[0].total;
     for (const r of this.racers) {
       if (r.human !== null && !r.done) { r.speedMul = 1; continue; }
+      const k = this.rivals.indexOf(r);
+      if (k >= 0 && !r.done) { const h = humans[k % humans.length]; r.speedMul = rivalPace(this.clsId, r, h, r.total - h.total); continue; } // shared out, so every player has company
       const gap = r.total - lead, sk = this.cls.skill;
       // Leave recovery room on Chick and keep the pack close on Rooster.
       const base = (this.platinum ? 0.85 + 0.06 * sk : 0.86 + 0.05 * sk) + (r.i % 4) * 0.006;
@@ -297,6 +302,7 @@ export class Race {
           if (x.t === 'bowling') { this.emit('clack', { x }); if (x.bounces > 5) x.dead = 'wall'; }
         }
         T.ground(x.path, x.s, x.d, g);
+        if (this.crests.length && g.y > -1e6) g.y += bumpAt(this, x.path, x.s, x.d)?.y ?? 0;
         if (g.y === -Infinity) { if (x.t === 'bowling') { x.vy -= 34 * dt; x.y += x.vy * dt; if (x.y < x.path.val(x.path.y, x.s) - 12) x.dead = 'fall'; } else x.y += (x.path.val(x.path.y, x.s) + 1.5 - x.y) * Math.min(1, dt * 8); }
         else { x.vy = 0; x.y += (g.y - x.y) * Math.min(1, dt * 22); }
       }
@@ -354,7 +360,26 @@ export class Race {
     this.emit('shove', { r: q, by });
   }
 
+  /** Tuck in behind another bird: the air pulls you along, then throws you past. */
+  slipstream(dt) {
+    for (const r of this.racers) {
+      if (r.done) continue;
+      let ok = false;
+      if (r.state === 'run' && r.v > 15) for (const q of this.racers) {
+        if (q.done || q === r || q.v < 14 || q.path !== r.path) continue;
+        const e = r.path.delta(q.s, r.s);
+        if (e > DRAFT.from && e < DRAFT.to && Math.abs(q.d - r.d) < DRAFT.wide) { ok = true; break; }
+      }
+      if (ok && !r.drafting && r.boostT <= 0 && this.time > (r.tuckT ?? 0)) { r.tuckT = this.time + 2.5; this.emit('tuck', { r }); }
+      r.drafting = ok;
+      if (r.boostT > 0) continue; // keep what you have built up while a boost runs out
+      r.draft = ok ? r.draft + dt : Math.max(0, r.draft - dt);
+      if (r.draft > DRAFT.time) { r.draft = 0; r.boost(...DRAFT.boost, 'draft'); }
+    }
+  }
+
   drafts(dt) {
+    if (this.lively) return this.slipstream(dt);
     for (const r of this.racers) {
       if (r.done) continue;
       let ok = false;

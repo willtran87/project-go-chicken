@@ -27,6 +27,7 @@ export class RaceSession {
     s.world = special ? new special.PlatinumWorld(track) : await World.create(track, game.pipe.renderer, game.pipe.quality);
     s.race = new Race(track, { ...cfg, laps: cfg.laps ?? track.def.laps, below: (...a) => s.world.below(...a) });
     s.world.race = s.race;
+    s.world.bumps?.(s.race.crests);
     if (cfg.mode === 'trial') s.recording = [];
     const View = special?.PlatinumView ?? RaceView;
     s.view = new View(s.race, s.world, game.audio, { quality: game.pipe.quality });

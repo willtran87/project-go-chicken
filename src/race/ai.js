@@ -4,6 +4,9 @@ import { clamp, lerp, smooth, wrapPi } from './path.js';
 /** When to slide: total turn still to come (radians), how far ahead to judge it, how sharp it must be there, and how gently to steer in. */
 export const SLIDE = { bend: 0.8, lead: 9, sharp: 0.022, entry: 0.35 };
 
+/** In races sparks come sooner, so gentler and shorter bends are worth it too (see feel.js). */
+const LIVELY = { bend: 0.5, lead: 8, sharp: 0.0155, entry: 0.35 };
+
 /** How far the road turns, in radians, over the next `n` units. */
 const bend = (p, s, n) => { let a = 0; for (let i = 0; i < n; i += 2) a += p.val(p.k, s + i) * 2; return a; };
 
@@ -75,6 +78,11 @@ export class AI {
         if (Math.abs(d) > w && h.block) { o.go = 0; o.brake = h.ahead < 10; }
       }
     }
+    // tuck in behind somebody who is a little way ahead, for the slipstream
+    if (race.lively && best > 1e8 && r.boostT <= 0 && !r.drift) for (const q of race.racers) if (!q.done && q !== r && q.path === p) {
+      const e = p.delta(q.s, r.s);
+      if (e > 6 && e < 18 && Math.abs(q.d - r.d) < 5) { d = lerp(d, q.d, 0.25 + this.skill * 0.55); break; }
+    }
     // don't run straight up someone's tail feathers, unless that is the whole idea
     for (const q of race.racers) if (!q.done && q !== r && q.path === p) {
       const e = p.delta(q.s, r.s);
@@ -97,8 +105,8 @@ export class AI {
     else {
       o.hop = false;
       if (r.grounded && v > 17 && this.hold <= 0 && !p.id && !this.branch && !r.g.off) { // no sliding past a shortcut it means to take
-        const turn = bend(p, r.s + SLIDE.lead, 70), k = p.val(p.k, r.s + SLIDE.lead + 6);
-        if (Math.abs(turn) > SLIDE.bend && k * turn > 0 && Math.abs(k) > SLIDE.sharp && this.rnd() < dt * lerp(1.5, 9, this.skill)) {
+        const when = race.lively ? LIVELY : SLIDE, turn = bend(p, r.s + when.lead, 70), k = p.val(p.k, r.s + when.lead + 6);
+        if (Math.abs(turn) > when.bend && k * turn > 0 && Math.abs(k) > when.sharp && this.rnd() < dt * lerp(1.5, 9, this.skill)) {
           o.hopP = true; o.hop = true; this.hold = 1.1; this.want = Math.sign(turn); steer = -this.want * SLIDE.entry;
         }
       }
@@ -107,7 +115,8 @@ export class AI {
 
     // ---- in the air: flap over gaps, show off on ramps
     if (!r.grounded && !r.hopped) {
-      if (r.airT < 0.1 && r.vy > 4 && this.rnd() < this.skill * 0.35) o.hopP = true;
+      if (r.popped) { if (!r.trick && r.airT < 0.05) o.hopP = this.rnd() < this.skill ** 2 * 0.35; } // off about one bump in eight on Chick, nearly all on Rooster
+      else if (r.airT < 0.1 && r.vy > 4 && this.rnd() < this.skill * 0.35) o.hopP = true;
       const m = p.metaAt(r.s + 3);
       if (r.g.y === -Infinity || m.gap) o.hop = true;
     }

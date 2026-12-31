@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { rng } from '../race/path.js';
+import { bumpAt } from '../race/feel.js';
 import { Race } from '../race/race.js';
 import { propParts } from '../render/assets.js';
 import { World } from '../render/world.js';
@@ -44,6 +45,10 @@ export async function audit(id, game) {
   const world = await World.create(track, game.pipe.renderer, 'high'), scene = world.scene;
   world.update(20); scene.updateMatrixWorld(true);
 
+  // races also have bumps to trick off, which lift the birds nearer to whatever hangs above
+  const lively = new Race(track, { entries: [{ id: 'ace' }], items: false }), POP = 0.35;
+  const lift = (p, s, d) => { const b = bumpAt(lively, p, s, d); return b ? b.y + POP : 0; };
+
   // every road sample, filed by where it is
   const grid = new Map(), key = (x, z) => Math.floor(x / CELL) * 4096 + Math.floor(z / CELL);
   for (const p of track.paths) for (let i = 0; i < p.N; i++) {
@@ -83,7 +88,7 @@ export async function audit(id, game) {
       const k = Math.min(60, Math.max(1, Math.ceil(L / STEP)));
       for (let q = 0; q <= k; q++) for (let r = 0; r <= k - q; r++) {
         const e = q / k, f = r / k, t = 1 - e - f, x = A.x * t + B.x * e + C.x * f, y = A.y * t + B.y * e + C.y * f, z = A.z * t + B.z * e + C.z * f;
-        over(x, y, z, (p, s, d, h, meta) => { if (p.id === road || h < (meta.gap ? 0.9 : LOW) || h > HIGH) return; note('blocked', name, p, s, d, h); });
+        over(x, y, z, (p, s, d, h, meta) => { if (p.id === road || h < (meta.gap ? 0.9 : LOW) || h > HIGH + 1 || h > HIGH + lift(p, s, d)) return; note('blocked', name, p, s, d, h); });
       }
     }
   };
@@ -151,12 +156,21 @@ export async function audit(id, game) {
     if (gap >= 0.9) floating.push({ name, x: +cx.toFixed(0), z: +cz.toFixed(0), gap: +gap.toFixed(1) });
   });
 
+  // ---- the bumps are drawn where the birds feel them
+  world.bumps(lively.crests); const drawn = []; scene.traverse((o) => { if (o.userData.bump) drawn.push(o); });
+  if (!lively.crests.length || drawn.length !== lively.crests.length) note('bump', 'missing', track.main, 0, 0, drawn.length);
+  for (const { path: p, s0, len, w } of lively.crests) for (const e of [0.1, 0.3, 0.5, 0.7, 0.9]) for (const f of [-0.9, -0.5, 0, 0.5, 0.9]) {
+    const s = p.wrap(s0 + e * len), d = f * w, q = p.pos(s, d), y = track.ground(p, s, d, g).y + bumpAt(lively, p, s, d).y; ray.set(A.set(q.x, y + 1, q.z), down); ray.far = 2;
+    const hit = ray.intersectObjects(drawn, false)[0], off = hit ? hit.point.y - y : 9; if (off < -0.03 || off > 0.16) note('bump', 'uneven', p, s, d, off);
+    const over = ray.intersectObjects(firm, false)[0]; if (hit && over && over.distance < hit.distance) note('bump', 'covered', p, s, d, over.point.y - y);
+  }
+
   // join neighbouring hits by the same thing into one report
   const list = [...found.values()].filter((o) => o.n >= 3 || o.kind !== 'blocked').sort((a, b) => a.path - b.path || a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name) || a.s0 - b.s0), joined = [];
   for (const o of list) { const q = joined.at(-1); if (q && q.kind === o.kind && q.name === o.name && q.path === o.path && o.s0 - q.s1 < 9) { q.s1 = Math.max(q.s1, o.s1); q.d0 = Math.min(q.d0, o.d0); q.d1 = Math.max(q.d1, o.d1); q.h0 = Math.min(q.h0, o.h0); q.h1 = Math.max(q.h1, o.h1); q.n += o.n; q.near = Math.min(q.near, o.near); q.deep = Math.max(q.deep, o.deep); } else joined.push(o); }
   // Soft plants may lean over the verge, and at the very edge nobody can tell the difference between touching and not
   // (under 0.8 of a unit, or a single sample). Nothing at all may stand on the running surface itself.
-  const slight = (o) => (o.kind === 'blocked' ? !o.onRoad && (SOFT.has(o.name) || o.deep < 0.8) : !['step', 'sink'].includes(o.kind) && o.n < 2);
+  const slight = (o) => (o.kind === 'blocked' ? !o.onRoad && (SOFT.has(o.name) || o.deep < 0.8) : !['step', 'sink', 'bump'].includes(o.kind) && o.n < 2);
   for (const o of joined) o.onRoad = o.near < 0;
   const out = joined.filter((o) => !slight(o)).map((o) => ({ ...o, at: nearest(track.paths[o.path], (o.s0 + o.s1) / 2) }));
   const r = (v) => +v.toFixed(1); for (const o of out) for (const k of ['s0', 's1', 'd0', 'd1', 'h0', 'h1']) o[k] = r(o[k]);

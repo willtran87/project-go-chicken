@@ -27,7 +27,8 @@ const AMBIENCE = {
 const recordKey = (track) => track.recordId ?? track.id;
 const el = (h) => { const t = document.createElement('template'); t.innerHTML = h.trim(); return t.content.firstChild; }, wait = (ms) => new Promise((r) => setTimeout(r, ms)), esc = (s) => String(s);
 const TIPS = ['Hold hop through a corner to slide. The longer the slide, the bigger the boost.', 'Hold hop in the air to flap. It will carry you over most mistakes.', 'Hop off a ramp for a trick, and a boost when you land.', 'Corn makes you faster. Ten kernels is the most you can carry.', 'Press run just before GO for a flying start. Too early and you will fluster.', 'Tap run as your egg cracks to hatch at full speed.', 'Boosting? You can run straight over the grass and the mud.'];
-const RACE_TIPS = ['Every bird has a signature move, paid for in corn. The counter glows when you have enough.', 'Corn makes you faster until you spend it. Pick your moment.', 'Run close behind another bird to catch their slipstream.', 'A fried egg dropped behind you also stops a bowling egg.', 'The fox only wants whoever is in first. Consider second.']; // no use against the clock
+const RACE_TIPS = ['Every bird has a signature move, paid for in corn. The counter glows when you have enough.', 'Corn makes you faster until you spend it. Pick your moment.', 'A fried egg dropped behind you also stops a bowling egg.', 'The fox only wants whoever is in first. Consider second.']; // no use against the clock
+const ROAD_TIPS = ['Tuck in behind another bird. Their slipstream pulls you along, then throws you past.', 'Tap hop as you go over a bump for a trick and a boost.', 'Let go of one slide, then start another right away. Each one in a chain gives a longer boost.']; // Platinum courses have none of these
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem('gochicken.' + k)) ?? d; } catch { return d; } }, save = (k, v) => { try { localStorage.setItem('gochicken.' + k, JSON.stringify(v)); } catch { /* private window */ } };
 
 export class Game {
@@ -191,10 +192,10 @@ export class Game {
 
   async openCourse(track) {
     if (this.players.length === 1) while (this.input.lost(['solo'])); // unplugged in the menus: they know
-    const tips = this.mode === 'trial' ? TIPS : [...TIPS, ...RACE_TIPS], tip = track.tip ?? tips[Math.floor(Math.random() * tips.length)];
+    const tips = this.mode === 'trial' ? TIPS : [...TIPS, ...RACE_TIPS, ...(track.platinum ? [] : ROAD_TIPS)], tip = track.tip ?? tips[Math.floor(Math.random() * tips.length)];
     await this.cover(track.name, this.input.auto ? tip.replace(/^(Press|Tap) run/, '$1 hop') : tip, async () => {
       this.endRace(); this.show(''); this.audio.ambience(); const trial = this.mode === 'trial';
-      this.session = await RaceSession.create(this, { track: track.id, entries: this.entries, cls: trial ? 'rooster' : this.cls, items: !trial, mode: trial ? 'trial' : 'race', seed: (Math.random() * 1e9) | 0 });
+      this.session = await RaceSession.create(this, { track: track.id, entries: this.entries, cls: trial ? 'rooster' : this.cls, items: !trial, mode: trial ? 'trial' : 'race', rivals: this.mode === 'cup' ? Object.values(this.cup.pts).filter((p) => p.human === null).sort((a, b) => b.pts - a.pts).map((p) => p.id) : [], seed: (Math.random() * 1e9) | 0 });
       const s = this.session, V = s.view; if (trial) { for (const r of s.race.racers) { r.item = 'pepper3'; r.itemN = 3; } await this.loadGhost(track); s.best = this.records.trial?.[recordKey(track)]; }
       s.race.on((t, e) => this.raceEvent(t, e)); s.views(0); s.t = 0; s.update(0.001, []); await this.pipe.warm(s.world.scene, V.cams[0].cam); s.startRace(); V.cams.forEach((c) => c.update(0.001, c.r.view.p)); this.pipe.render(s.views(0), 0.001); s.stage = 'intro'; this.pipe.render(s.views(0), 0.001); s.t = 0;
       this.state = 'race'; this.paused = false; this.over = 0; this.audio.music(null); this.audio.music(track.music, { fade: 0.4 }); this.audio.ambience(AMBIENCE[track.id]);
@@ -223,7 +224,7 @@ export class Game {
       else if (fresh('pass', 1.3)) A.play('pass', { v: 0.42 });
       const near = race.racers.filter((q) => q !== r && !q.done).sort((a, b) => Math.abs(a.total - r.total) - Math.abs(b.total - r.total))[0]; if (near && fresh('flyby', 0.8)) this.session.view.sound('flyby', near, { v: 0.9 });
     }
-    if (t === 'launch' && this.track.id !== 'fall' && fresh('whee', 9)) A.play('whee', { v: 0.36, rate: (r.spec.voice ?? 1) * 0.95 });
+    if (t === 'launch' && !e.bump && this.track.id !== 'fall' && fresh('whee', 9)) A.play('whee', { v: 0.36, rate: (r.spec.voice ?? 1) * 0.95 });
     if (t === 'hit' && r.rank < 2 && fans && fresh('aww', 10)) A.play('aww', { v: 0.4 });
     if (t === 'hoop') { A.play('item', { v: 0.5 }); }
     if (t === 'lap') { A.play(e.last ? 'final' : 'lap', { v: 0.8 }); if (e.last) { A.duck(0.25, 1.1); if (fans) A.play('cheer', { v: 0.35 }); if (this.players.length === 1) A.hurry(1.09); } if (!this.track.sectors && this.best(r.laps.at(-1))) A.play('record', { v: 0.5 }); }
@@ -371,7 +372,7 @@ export class Game {
     const C = this.controls, r = (a, b) => `<div>${a}<span>${b}</span></div>`, both = (t, f) => r(t, f('solo')) + r(t, f('p0')), way = (a) => both(ACTIONS[a], (s) => C.ways(s, a)), half = (s) => `${C.dirs(s)} with ${plain(C.sets[s].hop[0])} and ${plain(C.sets[s].item[0])}`, touch = this.input.touch.on;
     const keys = touch ? `<div class="help">${[['Run', 'By itself'], ['Steer', 'Drag on the left'], [ACTIONS.hop, 'Hop'], [ACTIONS.item, 'Item'], [ACTIONS.move, 'Move'], [ACTIONS.d, 'Stop']].map(([a, b]) => r(a, `<b>${b}</b>`)).join('')}</div>` : `<div class="help pair"><h2>Keyboard</h2><h2>Gamepad</h2>${way('u')}${both('Steer', (s) => C.steer(s))}${['hop', 'item', 'move', 'd', 'back'].map(way).join('')}</div>`;
     this.menu(`<div class="layer dim"><div class="sheet paper guide"><h1>How to run</h1>${keys}
-      <ul class="tips"><li><b>Slide:</b> hop while turning and keep holding. Sparks go blue, orange, then pink. Let go for a boost.</li><li><b>Flap:</b> hold hop in the air to glide.</li><li><b>Trick:</b> tap hop as you leave a ramp.</li><li><b>Signature move:</b> ready when your corn glows.</li><li><b>Gold hoops:</b> follow the gold rings on the map. Pass through all three in one race for a longer boost.</li><li><b>Flying start:</b> press ${this.input.auto ? 'hop' : 'run'} just before GO.</li>${touch ? '' : `<li><b>Two on one keyboard:</b> ${half('wasd')}, ${half('arrows')}.</li><li><b>Your own controls:</b> every player can change theirs under Settings.</li>`}</ul><div class="menu"><button class="ticket" data-k="back">Got it</button></div></div></div>`, { back: () => this.toTitle() }, { cancel: () => this.toTitle(), hint: false });
+      <ul class="tips"><li><b>Slide:</b> hop while turning and keep holding. Sparks go blue, orange, then pink. Let go for a boost.</li><li><b>Flap:</b> hold hop in the air to glide.</li><li><b>Trick:</b> tap hop as you leave a ramp or go over a bump.</li><li><b>Slipstream:</b> tuck in behind a bird until it throws you past.</li><li><b>Signature move:</b> ready when your corn glows.</li><li><b>Gold hoops:</b> follow the gold rings on the map. Pass through all three in one race for a longer boost.</li><li><b>Flying start:</b> press ${this.input.auto ? 'hop' : 'run'} just before GO.</li>${touch ? '' : `<li><b>Two on one keyboard:</b> ${half('wasd')}, ${half('arrows')}.</li><li><b>Your own controls:</b> every player can change theirs under Settings.</li>`}</ul><div class="menu"><button class="ticket" data-k="back">Got it</button></div></div></div>`, { back: () => this.toTitle() }, { cancel: () => this.toTitle(), hint: false });
   }
 
   touchPads() {

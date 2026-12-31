@@ -53,6 +53,8 @@ export function mapSvg(race, runner = null) {
   return map;
 }
 
+const knowsBumps = new Set(); // players who have done a trick, or been told how
+
 /** Everything drawn over one player's window. */
 export class Hud {
   constructor(ui, session, i, rect, icons, n, moveKey = () => '') {
@@ -203,6 +205,10 @@ export class Hud {
     }
     else if (t === 'boost' && e.kind === 'start') this.say('Flying start!', 'note', 1100);
     else if (t === 'boost' && e.kind === 'draft') this.say('Slipstream!', 'note', 1000);
+    else if (t === 'chain') this.say(`Slide chain ×${e.n}`, 'note', 1000);
+    else if (t === 'launch' && e.bump) this.bumped = (this.bumped ?? 0) + 1; // did they know what it was for?
+    else if (t === 'trick') knowsBumps.add(this.i);
+    else if (t === 'land' && this.bumped >= 2 && !knowsBumps.has(this.i)) { knowsBumps.add(this.i); this.say('Bumps are for tricks<small>Tap hop at the top</small>', 'note', 1900); }
     else if (t === 'flustered') this.say('Too eager!', 'note', 1200);
     else if (t === 'dazzled') this.say('Dazzled!', 'note', 1200);
     else if (t === 'finish') {
