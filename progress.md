@@ -218,3 +218,10 @@ Original prompt: can you do both cups, and make sure to make them interesting an
 - Fires are ragged orange and gold instead of a cream-coloured cone, and fade out right in front of the camera. In `flameMaterial`, four layers of very bright colour were adding up to white.
 - The README pictures show twelve birds and the current title menu.
 - A throwaway script that pressed keys at random for a few minutes, and checked the state of the game after each press, is a cheap way to look for dead ends. The published game had none, and memory stayed level after the first few races. It did catch a slip in this round's own work: `paused` was cleared in `endRace`, but it is what stops a race that has been cleared away from taking another step. `leave` clears it once the title is up.
+
+## Feet on the hay at the podium
+
+- At the podium the birds, the trophy and even the stacked bales hung about 20 to 30 cm in the air. The bales were stacked by the size of the model's box, which takes in loose straw. The hay itself is 2.1 tall and 4 wide, and `pile` in `src/render/themes.js` now goes by that. A model's box is no guide to its surface when bits stick out of it.
+- The back row on each side has two bales side by side, so nobody's feet hang over an edge, and the trophy stands fully on the top bale beside the winner (`w.prize`).
+- The soft shadow under each bird is stronger at the podium, because the usual one hardly shows on bright hay. No flowers grow through the bales or in front of the birds.
+- The cup tests in `tools/test-play.mjs` measure the gap under every bird (`HAY`). On the old podium they fail for all twelve.
