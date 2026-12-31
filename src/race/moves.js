@@ -1,3 +1,4 @@
+import { full } from './items.js';
 import { clamp } from './path.js';
 import { DRIFT_LEVELS, GALE } from './racer.js';
 
@@ -22,8 +23,8 @@ const BREATH = { reach: 12, mouth: 1.3, spread: 0.24 };
 const LEAP = { up: 15, glide: 2.1 };
 const VAULT = { reach: 9, across: 3, up: 12, boost: [0.7, 0.3], duck: 0.8, dip: 0.3 }; // speed comes back slowly on Platinum, so a short dip there costs what a duck does on the road
 const KICK = { reach: 5.5, eggs: 8, across: 2.4, speed: 30, up: 12, aside: 10, carry: 1.65, recoil: [0.85, 0.32] };
-const TAX = { reach: 15, across: 9 };
-const PUFF = [0.8, 0.26];
+const TAX = { road: [15, 9], platinum: [36, 16] }; // how far ahead and to the side. Platinum birds fly fast and far apart
+const PUFF = { road: [0.8, 0.26], platinum: [1.4, 0.36] };
 
 export function canMove(race, r) {
   return race.useMoves && race.phase === 'race' && !r.done && r.state === 'run' && !(r.recovery > 0) && r.squash <= 0 && r.moveT <= 0 && r.kernels >= MOVES[r.spec.id].corn
@@ -48,13 +49,13 @@ function nextAhead(race, r, reach, across, fits = () => true) {
   return best;
 }
 export const vaultable = (race, r) => (race.platinum || r.grounded ? nextAhead(race, r, VAULT.reach, VAULT.across) : null);
-export const taxable = (race, r) => (r.roll > 0 ? null : nextAhead(race, r, TAX.reach, TAX.across, (q) => q.item && !(q.roll > 0)));
+export const taxable = (race, r) => (r.roll > 0 ? null : nextAhead(race, r, ...TAX[race.platinum ? 'platinum' : 'road'], (q) => q.item));
 
-const bootable = (x) => x.t === 'chick' || x.t === 'bowling';
+const bootable = (x, r) => (x.t === 'chick' || x.t === 'bowling') && Math.cos(x.yaw - r.dir) > 0; // on its way here, not running off
 function behind(race, r, o, reach) { const [ahead, side] = from(race, r, o); return ahead < 0.3 && ahead > -reach && side < KICK.across && Math.abs(o.y - r.y) < 2.5; }
 /** Is there anything back there worth kicking? */
 export const kickable = (race, r) => race.racers.some((q) => q !== r && !q.done && q.state === 'run' && q.safe <= 0 && q.golden <= 0 && behind(race, r, q, KICK.reach))
-  || race.things.some((x) => bootable(x) && x.owner !== r && behind(race, r, x, KICK.eggs));
+  || race.things.some((x) => bootable(x, r) && x.owner !== r && behind(race, r, x, KICK.eggs));
 
 export function useMove(race, r) {
   if (!canMove(race, r)) { if (race.useMoves) race.emit('nomove', { r }); return; }
@@ -88,11 +89,16 @@ function vault(race, r) {
   race.emit('ducked', { r: q, by: r });
 }
 
-/** Duchess takes what the bird ahead is holding. If her claws are full, it is a trade. */
+/** Duchess takes the item the bird ahead would use next, even one it is hiding behind. With both pockets full, it is a trade. */
 function tax(race, r) {
-  const q = taxable(race, r), item = q.item, n = q.itemN;
-  q.item = r.item; q.itemN = r.item ? r.itemN : 0; r.item = item; r.itemN = n;
-  race.emit('taxed', { r: q, by: r, item }); race.emit('itemready', { r });
+  const q = taxable(race, r), item = q.item, n = q.itemN, second = !!r.item && !full(r);
+  q.trail = false;
+  if (full(r)) { q.item = r.item; q.itemN = r.itemN; r.item = item; r.itemN = n; r.trail = false; }
+  else {
+    q.item = q.spare; q.itemN = q.spareN; q.spare = null; q.spareN = 0;
+    if (second) { r.spare = item; r.spareN = n; } else { r.item = item; r.itemN = n; }
+  }
+  race.emit('taxed', { r: q, by: r, item }); race.emit('itemready', { r, item, second });
 }
 
 /** Vane blows a fast lane down the road ahead. It is there for everyone. */
@@ -103,7 +109,7 @@ function gale(race, r) {
     w.s = p.wrap(r.s + GALE.start); const room = p.val(p.w, w.s) - GALE.half; w.d = clamp(r.d, -room, room);
     if (p.id) w.len = Math.min(w.len, p.len - w.s); // a shortcut's wind stops where the shortcut does
   }
-  race.winds.push(w); race.emit('gale', { r, w }); r.boost(...PUFF, 'gale'); // blowing that hard pushes back
+  race.winds.push(w); race.emit('gale', { r, w }); r.boost(...PUFF[race.platinum ? 'platinum' : 'road'], 'gale'); // blowing that hard pushes back
 }
 
 /** Every tick: who is standing in the wind? */
@@ -132,8 +138,8 @@ export function kick(race, r) {
     if (q === r || q.done || q.state !== 'run' || !behind(race, r, q, KICK.reach) || !q.hit('kick', r, 0.4)) continue;
     punt(race, r, q); r.boost(...KICK.recoil, 'kick');
   }
-  for (const x of race.things) if (!x.dead && bootable(x) && x.owner !== r && behind(race, r, x, KICK.eggs)) {
-    if (x.t === 'chick') { x.target = x.owner.done ? null : x.owner; x.back = true; }
+  for (const x of race.things) if (!x.dead && bootable(x, r) && x.owner !== r && behind(race, r, x, KICK.eggs)) {
+    if (x.t === 'chick') { x.target = x.owner.done ? null : x.owner; x.way = -1; }
     x.owner = r; x.yaw = r.dir + Math.PI; x.v = Math.max(x.v, KICK.speed); x.age = 0; x.life = Math.max(x.life, 5);
     race.emit('booted', { r, x }); r.boost(...KICK.recoil, 'kick');
   }

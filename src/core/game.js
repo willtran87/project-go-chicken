@@ -2,8 +2,10 @@ import * as THREE from 'three';
 import { handoff } from '../cinematic/platinum.js';
 import { Opening, stand } from '../cinematic/opening.js';
 import { clamp, lerp, smooth, wrapPi } from '../race/path.js';
+import { boostSize, landSize } from '../race/chase-cam.js';
 import { MOVES } from '../race/moves.js';
-import { CLASSES, ITEMS, POINTS } from '../race/race.js';
+import { ITEMS } from '../race/items.js';
+import { CLASSES, POINTS } from '../race/race.js';
 import { CAST } from '../race/racer.js';
 import { shared, url } from '../render/assets.js';
 import { Character } from '../render/character.js';
@@ -27,13 +29,15 @@ const AMBIENCE = {
 const recordKey = (track) => track.recordId ?? track.id;
 const el = (h) => { const t = document.createElement('template'); t.innerHTML = h.trim(); return t.content.firstChild; }, wait = (ms) => new Promise((r) => setTimeout(r, ms)), esc = (s) => String(s);
 const TIPS = ['Hold hop through a corner to slide. The longer the slide, the bigger the boost.', 'Hold hop in the air to flap. It will carry you over most mistakes.', 'Hop off a ramp for a trick, and a boost when you land.', 'Corn makes you faster. Ten kernels is the most you can carry.', 'Press run just before GO for a flying start. Too early and you will fluster.', 'Tap run as your egg cracks to hatch at full speed.', 'Boosting? You can run straight over the grass and the mud.'];
-const RACE_TIPS = ['Every bird has a signature move, paid for in corn. The counter glows when you have enough.', 'Corn makes you faster until you spend it. Pick your moment.', 'Run close behind another bird to catch their slipstream.', 'A fried egg dropped behind you also stops a bowling egg.', 'The fox only wants whoever is in first. Consider second.']; // no use against the clock
+const RACE_TIPS = ['Every bird has a signature move, paid for in corn. The counter glows when you have enough.', 'Corn makes you faster until you spend it. Pick your moment.', 'A fried egg dropped behind you also stops a bowling egg.', 'The fox only wants whoever is in first. Consider second.']; // no use against the clock
+const ROAD_TIPS = ['Tuck in behind another bird. Their slipstream pulls you along, then throws you past.', 'Tap hop as you go over a bump for a trick and a boost.', 'Let go of one slide, then start another right away. Each one in a chain gives a longer boost.']; // Platinum courses have none of these
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem('gochicken.' + k)) ?? d; } catch { return d; } }, save = (k, v) => { try { localStorage.setItem('gochicken.' + k, JSON.stringify(v)); } catch { /* private window */ } };
 
 export class Game {
   constructor(canvas, ui) {
     this.canvas = canvas; this.ui = ui;
-    this.settings = { music: 7, sfx: 8, quality: 'auto', blur: 1, autorun: false, split: 'stack', rumble: true, ...load('settings', {}) };
+    addEventListener('pointermove', (e) => { this.mouse = e.clientX + ',' + e.clientY; }); // where it was: a page that opens under a resting pointer isn't being pointed at
+    this.settings = { music: 7, sfx: 8, quality: 'auto', blur: 1, camera: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'calm' : 'punchy', autorun: false, split: 'stack', rumble: true, ...load('settings', {}) };
     this.records = load('records', {}); this.pipe = new Pipeline(canvas); this.controls = new Controls(load('controls', {})); this.input = new Input(this.settings, this.controls); this.audio = new Sound(this.settings);
     this.auto = { q: load('autoq', 'high'), slow: 0, n: 0 }; this.pipe.setQuality(this.settings.quality === 'auto' ? this.auto.q : this.settings.quality);
     this.wipe = el('<div class="layer wipe"><div><svg class="egg" viewBox="0 0 100 130" aria-hidden="true"><path d="M50 4C74 4 94 48 94 80a44 44 0 0 1-88 0C6 48 26 4 50 4Z" fill="var(--cream)" stroke="var(--ink)" stroke-width="6"/><path d="M7 72l14-9 12 12 13-14 13 13 13-13 12 12 9-6M12 98l11-7 12 10 14-11 14 11 13-10 11 7" fill="none" stroke="var(--yolk)" stroke-width="7" stroke-linejoin="round"/></svg><h2></h2><p></p></div></div>'); this.screen = el('<div class="layer"></div>'); this.hudLayer = el('<div class="layer"></div>'); ui.append(this.hudLayer, this.screen, this.wipe, this.touchPads());
@@ -74,7 +78,7 @@ export class Game {
   /** Buttons with data-k run actions[k]. Works with keys, pads, mouse and touch. */
   menu(html, actions, { cancel, start = 0, hint = true, move } = {}) {
     const root = this.show(html); this.actions = actions; this.onCancel = cancel; this.onMove = move; this.items = [...root.querySelectorAll('button[data-k]')]; this.focus = clamp(start, 0, this.items.length - 1);
-    this.items.forEach((b, i) => { b.tabIndex = -1; b.onpointerenter = (e) => { if (e.pointerType !== 'touch') this.setFocus(i, true); }; b.onclick = () => { this.setFocus(i); this.fire(b.dataset.k); }; }); this.setFocus(this.focus);
+    this.items.forEach((b, i) => { b.tabIndex = -1; b.onpointermove = (e) => { if (e.pointerType !== 'touch' && this.focus !== i && this.mouse !== e.clientX + ',' + e.clientY) this.setFocus(i, true); }; b.onclick = () => { this.setFocus(i); this.fire(b.dataset.k); }; }); this.setFocus(this.focus);
     if (hint) root.append(el(`<div class="hint">${cancel ? '<span><kbd data-does="cancel"></kbd>Back</span>' : ''}<span><kbd data-does="ok"></kbd>Choose</span></div>`)); this.hintKeys(); if (cancel) this.backButton(root, cancel); this.fresh = 0.12; return root;
   }
 
@@ -191,10 +195,10 @@ export class Game {
 
   async openCourse(track) {
     if (this.players.length === 1) while (this.input.lost(['solo'])); // unplugged in the menus: they know
-    const tips = this.mode === 'trial' ? TIPS : [...TIPS, ...RACE_TIPS], tip = track.tip ?? tips[Math.floor(Math.random() * tips.length)];
+    const tips = this.mode === 'trial' ? TIPS : [...TIPS, ...RACE_TIPS, ...(track.platinum ? [] : ROAD_TIPS)], tip = track.tip ?? tips[Math.floor(Math.random() * tips.length)];
     await this.cover(track.name, this.input.auto ? tip.replace(/^(Press|Tap) run/, '$1 hop') : tip, async () => {
       this.endRace(); this.show(''); this.audio.ambience(); const trial = this.mode === 'trial';
-      this.session = await RaceSession.create(this, { track: track.id, entries: this.entries, cls: trial ? 'rooster' : this.cls, items: !trial, mode: trial ? 'trial' : 'race', seed: (Math.random() * 1e9) | 0 });
+      this.session = await RaceSession.create(this, { track: track.id, entries: this.entries, cls: trial ? 'rooster' : this.cls, items: !trial, mode: trial ? 'trial' : 'race', rivals: this.mode === 'cup' ? Object.values(this.cup.pts).filter((p) => p.human === null).sort((a, b) => b.pts - a.pts).map((p) => p.id) : [], seed: (Math.random() * 1e9) | 0 });
       const s = this.session, V = s.view; if (trial) { for (const r of s.race.racers) { r.item = 'pepper3'; r.itemN = 3; } await this.loadGhost(track); s.best = this.records.trial?.[recordKey(track)]; }
       s.race.on((t, e) => this.raceEvent(t, e)); s.views(0); s.t = 0; s.update(0.001, []); await this.pipe.warm(s.world.scene, V.cams[0].cam); s.startRace(); V.cams.forEach((c) => c.update(0.001, c.r.view.p)); this.pipe.render(s.views(0), 0.001); s.stage = 'intro'; this.pipe.render(s.views(0), 0.001); s.t = 0;
       this.state = 'race'; this.paused = false; this.over = 0; this.audio.music(null); this.audio.music(track.music, { fade: 0.4 }); this.audio.ambience(AMBIENCE[track.id]);
@@ -203,7 +207,7 @@ export class Game {
   }
 
   hudUp() {
-    const s = this.session, n = s.view.cams.length, rects = layout(n, this.settings.split === 'side'); this.show(''); this.heard = {}; this.huds = s.view.cams.map((c, i) => new Hud(this.hudLayer, s, i, rects[i], this.icons, n, () => this.moveKey(i)));
+    const s = this.session, n = s.view.cams.length, rects = layout(n, this.settings.split === 'side'); this.show(''); this.heard = {}; this.huds = s.view.cams.map((c, i) => new Hud(this.hudLayer, s, i, rects[i], this.icons, n, (action) => this.moveKey(i, action)));
     if (n === 4 || (n === 3 && !s.race.platinum)) { const h = n === 3 ? el('<div class="shared" style="left:50%;top:50%;width:50%;height:50%"></div>') : el('<div class="hub"></div>'); this.bigMap = mapSvg(s.race); this.huds[0].mapDots(this.bigMap, s.race); h.append(this.bigMap); this.hudLayer.append(h); }
     s.view.hud = { event: (t, e) => this.huds?.forEach((h) => h.event(t, e)) };
   }
@@ -223,12 +227,13 @@ export class Game {
       else if (fresh('pass', 1.3)) A.play('pass', { v: 0.42 });
       const near = race.racers.filter((q) => q !== r && !q.done).sort((a, b) => Math.abs(a.total - r.total) - Math.abs(b.total - r.total))[0]; if (near && fresh('flyby', 0.8)) this.session.view.sound('flyby', near, { v: 0.9 });
     }
-    if (t === 'launch' && this.track.id !== 'fall' && fresh('whee', 9)) A.play('whee', { v: 0.36, rate: (r.spec.voice ?? 1) * 0.95 });
+    if (t === 'launch' && !e.bump && this.track.id !== 'fall' && fresh('whee', 9)) A.play('whee', { v: 0.36, rate: (r.spec.voice ?? 1) * 0.95 });
     if (t === 'hit' && r.rank < 2 && fans && fresh('aww', 10)) A.play('aww', { v: 0.4 });
     if (t === 'hoop') { A.play('item', { v: 0.5 }); }
     if (t === 'lap') { A.play(e.last ? 'final' : 'lap', { v: 0.8 }); if (e.last) { A.duck(0.25, 1.1); if (fans) A.play('cheer', { v: 0.35 }); if (this.players.length === 1) A.hurry(1.09); } if (!this.track.sectors && this.best(r.laps.at(-1))) A.play('record', { v: 0.5 }); }
     else if (t === 'lamp') this.input.rumble(dev, 0.55, 0.8, 165);
-    else if (t === 'itemready') A.play('item', { v: 0.7 }); else if (t === 'hit') { this.input.rumble(dev, 0.9, 0.6, 320); A.duck(0.5, 0.35); } else if (t === 'boost') this.input.rumble(dev, 0.25, 0.7, 180); else if (t === 'land' && e.impact > 9) this.input.rumble(dev, 0.5, 0.3, 90); else if (t === 'bump' || t === 'wall') this.input.rumble(dev, 0.4, 0.4, 90);
+    else if (t === 'block' || t === 'soaked' || t === 'spooked') this.input.rumble(dev, 0.3, 0.6, 150);
+    else if (t === 'itemready') A.play('item', { v: 0.7 }); else if (t === 'hit') { this.input.rumble(dev, 0.9, 0.6, 320); A.duck(0.5, 0.35); } else if (t === 'boost') { const k = boostSize(e.t, r.boostP); this.input.rumble(dev, 0.1 + k * 0.3, 0.45 + k * 0.35, 110 + k * 130); } else if (t === 'land' && e.impact > 9) { const k = landSize(e.impact); this.input.rumble(dev, 0.3 + k * 0.4, 0.3, 70 + k * 70); } else if (t === 'bump' || t === 'wall') this.input.rumble(dev, 0.4, 0.4, 90);
     else if (t === 'finish') {
       if (r.hoopCount > (this.records.hoops?.[this.track.id] ?? 0)) {
         (this.records.hoops ??= {})[this.track.id] = r.hoopCount;
@@ -335,7 +340,7 @@ export class Game {
     };
     const num = (k) => (d = 1) => { S[k] = clamp(S[k] + (typeof d === 'number' ? d : 1), 0, 10); st(); draw(k); if (k === 'sfx') this.audio.play('corn', { v: 0.8 }); };
     const pips = (k) => () => `<span class="pips">${Array.from({ length: 10 }, (_, i) => `<i class="${i < S[k] ? 'f' : ''}"></i>`).join('')}</span><span class="num">${S[k]}</span>`;
-    const rows = { music: ['Music', pips('music'), num('music')], sfx: ['Sound effects', pips('sfx'), num('sfx')], quality: ['Picture', () => ({ auto: `Automatic (${this.auto.q})`, high: 'High', medium: 'Medium', low: 'Low' })[S.quality], cyc('quality', ['auto', 'high', 'medium', 'low'])], blur: ['Speed blur', () => ({ 0: 'Off', 0.5: 'Gentle', 1: 'Full' })[S.blur], cyc('blur', [1, 0.5, 0])], split: ['Two-player split', () => (S.split === 'side' ? 'Side by side' : 'Top and bottom'), cyc('split', ['stack', 'side'])], autorun: ['Run automatically', () => (S.autorun ? 'On' : 'Off'), cyc('autorun', [false, true])], rumble: ['Gamepad rumble', () => (S.rumble ? 'On' : 'Off'), cyc('rumble', [true, false])] };
+    const rows = { music: ['Music', pips('music'), num('music')], sfx: ['Sound effects', pips('sfx'), num('sfx')], quality: ['Picture', () => ({ auto: `Automatic (${this.auto.q})`, high: 'High', medium: 'Medium', low: 'Low' })[S.quality], cyc('quality', ['auto', 'high', 'medium', 'low'])], blur: ['Speed blur', () => ({ 0: 'Off', 0.5: 'Gentle', 1: 'Full' })[S.blur], cyc('blur', [1, 0.5, 0])], camera: ['Race camera', () => ({ calm: 'Calm', punchy: 'Punchy', wild: 'Wild' })[S.camera], cyc('camera', ['calm', 'punchy', 'wild'])], split: ['Two-player split', () => (S.split === 'side' ? 'Side by side' : 'Top and bottom'), cyc('split', ['stack', 'side'])], autorun: ['Run automatically', () => (S.autorun ? 'On' : 'Off'), cyc('autorun', [false, true])], rumble: ['Gamepad rumble', () => (S.rumble ? 'On' : 'Off'), cyc('rumble', [true, false])] };
     const draw = (k) => { const b = this.screen.querySelector(`[data-k="${k}"] b`); if (b) b.innerHTML = rows[k][1](); };
     this.menu(`<div class="layer dim"><div class="sheet paper"><h1>Settings</h1>${Object.entries(rows).map(([k, r]) => `<button class="opt" data-k="${k}" data-adj="${k}"><span>${r[0]}</span><b>${r[1]()}</b></button>`).join('')}<button class="opt" data-k="controls"><span>Controls</span><b>Change</b></button><div class="menu"><button class="ticket" data-k="back">Done</button></div></div></div>`, { ...Object.fromEntries(Object.entries(rows).map(([k, r]) => [k, (d) => { if (typeof d !== 'number' && ['music', 'sfx'].includes(k)) { S[k] = (S[k] + 1) % 11; st(); draw(k); } else r[2](typeof d === 'number' ? d : 1); }])), controls: () => this.remap(() => this.options(back, Object.keys(rows).length)), back }, { cancel: back, start, hint: false });
   }
@@ -371,13 +376,14 @@ export class Game {
     const C = this.controls, r = (a, b) => `<div>${a}<span>${b}</span></div>`, both = (t, f) => r(t, f('solo')) + r(t, f('p0')), way = (a) => both(ACTIONS[a], (s) => C.ways(s, a)), half = (s) => `${C.dirs(s)} with ${plain(C.sets[s].hop[0])} and ${plain(C.sets[s].item[0])}`, touch = this.input.touch.on;
     const keys = touch ? `<div class="help">${[['Run', 'By itself'], ['Steer', 'Drag on the left'], [ACTIONS.hop, 'Hop'], [ACTIONS.item, 'Item'], [ACTIONS.move, 'Move'], [ACTIONS.d, 'Stop']].map(([a, b]) => r(a, `<b>${b}</b>`)).join('')}</div>` : `<div class="help pair"><h2>Keyboard</h2><h2>Gamepad</h2>${way('u')}${both('Steer', (s) => C.steer(s))}${['hop', 'item', 'move', 'd', 'back'].map(way).join('')}</div>`;
     this.menu(`<div class="layer dim"><div class="sheet paper guide"><h1>How to run</h1>${keys}
-      <ul class="tips"><li><b>Slide:</b> hop while turning and keep holding. Sparks go blue, orange, then pink. Let go for a boost.</li><li><b>Flap:</b> hold hop in the air to glide.</li><li><b>Trick:</b> tap hop as you leave a ramp.</li><li><b>Signature move:</b> ready when your corn glows.</li><li><b>Gold hoops:</b> follow the gold rings on the map. Pass through all three in one race for a longer boost.</li><li><b>Flying start:</b> press ${this.input.auto ? 'hop' : 'run'} just before GO.</li>${touch ? '' : `<li><b>Two on one keyboard:</b> ${half('wasd')}, ${half('arrows')}.</li><li><b>Your own controls:</b> every player can change theirs under Settings.</li>`}</ul><div class="menu"><button class="ticket" data-k="back">Got it</button></div></div></div>`, { back: () => this.toTitle() }, { cancel: () => this.toTitle(), hint: false });
+      <ul class="tips"><li><b>Slide:</b> hop while turning and keep holding. Sparks go blue, orange, then pink. Let go for a boost.</li><li><b>Flap:</b> hold hop in the air to glide.</li><li><b>Trick:</b> tap hop as you leave a ramp or go over a bump.</li><li><b>Slipstream:</b> tuck in behind a bird until it throws you past.</li><li><b>Items:</b> carry two. Hold the button to keep an egg or chick behind you as a shield. ${touch ? 'Slide off it' : 'Look back'} to throw it the other way.</li><li><b>Signature move:</b> ready when your corn glows.</li><li><b>Gold hoops:</b> follow the gold rings on the map. Pass through all three in one race for a longer boost.</li><li><b>Flying start:</b> press ${this.input.auto ? 'hop' : 'run'} just before GO.</li>${touch ? '' : `<li><b>Two on one keyboard:</b> ${half('wasd')}, ${half('arrows')}.</li><li><b>Your own controls:</b> every player can change theirs under Settings.</li>`}</ul><div class="menu"><button class="ticket" data-k="back">Got it</button></div></div></div>`, { back: () => this.toTitle() }, { cancel: () => this.toTitle(), hint: false });
   }
 
+  /** On-screen buttons. Sliding your thumb off Item before you let go throws it the other way. */
   touchPads() {
     const e = el('<div class="layer pads"><div class="stick"></div><button class="p-hop">Hop</button><button class="p-item">Item</button><button class="p-move">Move</button><button class="p-stop">Stop</button><button class="p-pause">II</button></div>'), T = this.input.touch, q = (s) => e.querySelector(s), st = q('.stick'); let id = null, x0 = 0;
     st.onpointerdown = (v) => { id = v.pointerId; x0 = v.clientX; st.setPointerCapture(id); }; st.onpointermove = (v) => { if (v.pointerId === id) T.steer = clamp((v.clientX - x0) / 58, -1, 1); }; st.onpointerup = st.onpointercancel = () => { id = null; T.steer = 0; };
-    const hold = (s, d, u) => { q(s).onpointerdown = (v) => { v.preventDefault(); d(); }; q(s).onpointerup = q(s).onpointercancel = q(s).onpointerleave = () => u?.(); }; hold('.p-hop', () => { T.hop = T.hopP = true; }, () => { T.hop = false; }); hold('.p-item', () => { T.itemP = true; }); hold('.p-move', () => { T.moveP = true; }); hold('.p-stop', () => { T.brake = true; }, () => { T.brake = false; }); hold('.p-pause', () => { T.pauseP = true; }); return e;
+    const hold = (s, d, u) => { q(s).onpointerdown = (v) => { v.preventDefault(); d(); }; q(s).onpointerup = q(s).onpointercancel = q(s).onpointerleave = () => u?.(); }; hold('.p-hop', () => { T.hop = T.hopP = true; }, () => { T.hop = false; }); { const b = q('.p-item'); let y0 = 0; b.onpointerdown = (v) => { v.preventDefault(); b.setPointerCapture(v.pointerId); y0 = v.clientY; T.flip = false; T.item = T.itemP = true; }; b.onpointermove = (v) => { if (T.item) T.flip = Math.abs(v.clientY - y0) > 36; }; b.onpointerup = b.onpointercancel = () => { T.item = false; }; } hold('.p-move', () => { T.moveP = true; }); hold('.p-stop', () => { T.brake = true; }, () => { T.brake = false; }); hold('.p-pause', () => { T.pauseP = true; }); return e;
   }
 
   // ------------------------------------------------------------ the loop

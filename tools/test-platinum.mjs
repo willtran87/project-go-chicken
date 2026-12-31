@@ -58,15 +58,19 @@ for (const { id } of courses) {
   r.s = r.total = box.s;
   r.d = box.d;
   r.y = box.h;
-  r.item = 'pepper';
+  r.item = r.spare = 'pepper'; // both pockets full
   race.platinum.collect(r);
-  r.item = null;
+  r.item = r.spare = null;
   r.roll = 0.5;
   race.platinum.collect(r);
   assert.equal(box.ready[r.i], undefined, id + ' leaves a blocked pickup available');
   r.roll = 0;
   race.platinum.collect(r);
   assert.ok(r.roll > 0 && box.ready[r.i] > race.time);
+  // One item still leaves room for a second.
+  r.roll = 0; r.item = 'pepper'; r.itemN = 1; box.ready[r.i] = 0;
+  race.platinum.collect(r);
+  assert.ok(r.roll > 0 && r.item === 'pepper', id + ' has room for a second item');
 }
 for (const def of courses) {
   const { race, r } = start(def.id);
@@ -98,6 +102,7 @@ for (const def of courses) {
     false,
   );
   assert.equal(trial.race.useMoves, false);
+  assert.equal(trial.race.platinum.corn, 0.006, 'saved times keep the old corn bonus');
 }
 // On each convex runway, the chase camera must be above the tangent
 // plane 40 m ahead for the road there to be visible over the horizon.
@@ -390,6 +395,7 @@ for (const { id } of courses) {
     return { race, r, q, saw: (t) => seen.filter(([k]) => k === t).map(([, e]) => e) };
   };
   const leap = duel('stilts', 5);
+  assert.equal(leap.race.platinum.corn, 0.003, 'in races, spending corn beats saving it');
   assert.ok(leap.r.boostT > 0 && leap.saw('ducked')[0]?.r === leap.q && leap.q.scare > 0, id + ': Leapfrog');
   // A duck is a nuisance, not a disaster: speed comes back slowly here, so it must not cost what a tumble does.
   const after = (use) => {
@@ -405,6 +411,8 @@ for (const { id } of courses) {
   assert.ok(leap.r.top < duel('disco', 5).r.top, id + ': Stilts gives up some speed here');
   const levy = duel('duchess', 8, (r, q) => { q.item = 'golden'; q.itemN = 1; });
   assert.ok(levy.r.item === 'golden' && !levy.q.item, id + ': Royal Tax');
+  const reach = duel('duchess', 30, (r, q) => { q.item = 'golden'; q.itemN = 1; });
+  assert.ok(reach.r.item === 'golden', id + ': Royal Tax reaches further than on the road');
   const blow = duel('vane', 20);
   for (let i = 0; i < 12; i++) blow.race.step(dt, [{ go: 1, steer: 0 }, { go: 1, steer: 0 }]);
   assert.ok(blow.race.winds.length === 1 && blow.q.tail, id + ': Tailwind');
@@ -453,7 +461,7 @@ for (const id of ['orbit', 'reef', 'multibawk']) for (const [bird, act] of [['ac
     let rocks = 0;
     race.on((type, e) => { if (type === 'hit' && e.kind === 'swat') rocks++; });
     for (let i = 0; i < 120 * 240 && race.order.length < CAST.length; i++) race.step(dt, []);
-    assert.ok(race.order.length === CAST.length && rocks < 10, `${rocks} rocks hit by eight birds in ${cls}`);
+    assert.ok(race.order.length === CAST.length && rocks < 10, `${rocks} rocks hit by the field in ${cls}`);
   }
 }
 // On a lap that joins up, finishers carry on round it, off the clock.

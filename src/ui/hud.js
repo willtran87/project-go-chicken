@@ -1,6 +1,6 @@
 import { MOVES, taxable, vaultable } from '../race/moves.js';
 import { clamp } from '../race/path.js';
-import { ITEMS } from '../race/race.js';
+import { goesAhead, ITEMS } from '../race/items.js';
 import { ARC, LEG, planAt } from '../tracks/platinum.js';
 
 export const ORD = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th', '10th', '11th', '12th'];
@@ -53,13 +53,15 @@ export function mapSvg(race, runner = null) {
   return map;
 }
 
+const knowsBumps = new Set(); // players who have done a trick, or been told how
+
 /** Everything drawn over one player's window. */
 export class Hud {
   constructor(ui, session, i, rect, icons, n, moveKey = () => '') {
     this.s = session; this.r = session.view.cams[i].r; this.i = i; this.icons = icons; this.n = n; this.moveKey = moveKey; this.sig = session.race.useMoves ? MOVES[this.r.spec.id] : null; const race = session.race, split = n > 1;
     this.root = el(`<div class="hud ${split ? 'split' : ''} ${n === 4 ? 'q' + i : ''}" style="--pc:var(--p${i})"><div>
       <div class="lap sh"><small>${race.sectors ? 'SECTOR' : 'LAP'}</small><span class="n">1/${race.laps}</span><span class="t"></span>${session.best ? `<small class="best">Best ${clock(session.best)}</small>` : ''}${race.hoops.length ? '<small class="ring-count">0/3</small>' : ''}</div>
-      <div class="slot ${race.useItems || race.mode === 'trial' ? '' : 'none'}"><img alt="" hidden><em class="sh"></em></div>
+      <div class="slot ${race.useItems || race.mode === 'trial' ? '' : 'none'}"><img alt="" hidden><em class="sh"></em><i class="way" hidden></i><div class="spare" hidden><img alt=""></div></div>
       <div class="corn sh"><img src="${icons.item.kernel}" alt="Corn"><span class="n">0</span><span class="sig"></span></div>
       <div class="order"></div><div class="place sh"><span class="n"></span><sup></sup></div>
       <div class="msg sh"></div><div class="warn"></div></div></div>`);
@@ -73,7 +75,7 @@ export class Hud {
       this.task = el(stars ? '<span class="task stars" aria-label="Jackpot stars">' + star.repeat(stars) + '</span>' : '<span class="task mail" hidden>' + mail + ' Mail</span>');
       q('.lap').append(this.task);
     }
-    this.e = { lap: q('.lap .n'), t: q('.lap .t'), slot: q('.slot'), img: q('.slot img'), num: q('.slot em'), corn: q('.corn .n'), purse: q('.corn'), sig: q('.corn .sig'), order: q('.order'), place: q('.place'), pn: q('.place .n'), ps: q('.place sup'), msg: q('.msg'), warn: q('.warn') };
+    this.e = { lap: q('.lap .n'), t: q('.lap .t'), slot: q('.slot'), img: q('.slot img'), num: q('.slot em'), way: q('.slot .way'), spare: q('.slot .spare'), corn: q('.corn .n'), purse: q('.corn'), sig: q('.corn .sig'), order: q('.order'), place: q('.place'), pn: q('.place .n'), ps: q('.place sup'), msg: q('.msg'), warn: q('.warn') };
     if (race.platinum) {
       this.root.classList.add('platinum',race.platinum.id);
       const meter = el('<span class="lap-meter" aria-hidden="true"></span>');
@@ -186,7 +188,14 @@ export class Hud {
         star: this.r.stars === 3 ? 'Jackpot!' : `Stars ${this.r.stars}/3` };
       this.say(lines[e.kind], 'note', 950);
     }
-    else if (t === 'nofox') this.say('Hold the fox for a rival ahead', 'note', 950);
+    else if (t === 'nofox') this.say(e.item === 'rain' ? 'Nobody ahead to rain on' : 'Hold the fox for a rival ahead', 'note', 950);
+    else if (t === 'trail' && !this.shown) {
+      this.shown = true; const key = this.moveKey('back');
+      this.say(`Shield up!<small>${key ? `Let go to throw it. Add ${key} for the other way` : 'Let go to throw it. Slide off the button for the other way'}</small>`, 'note', 2200);
+    }
+    else if (t === 'block') this.say('Blocked!', 'note', 800);
+    else if (t === 'soaked') this.say(`Soaked!<small>${e.by.spec.name} sent a rain cloud</small>`, 'note', 1100);
+    else if (t === 'foxscared') this.say('The Fox ran off!', 'note', 1200);
     else if (t === 'putt') this.say('Hole in one!', 'note', 950);
     else if (t === 'lap') {
       const l = this.r.laps.at(-1);
@@ -200,7 +209,7 @@ export class Hud {
         this.say(`${title}<small>${clock(l)}${best ? ', your best so far' : ''}</small>`, 'note');
       }
     }
-    else if (t === 'itemready' && race.useItems) { const s = this.e.slot; s.classList.remove('pop'); void s.offsetWidth; s.classList.add('pop'); if (!this.seen) this.seen = new Set(); if (!race.platinum && !this.seen.has(e.r.item)) { this.seen.add(e.r.item); this.say(`${ITEMS[e.r.item].name}<small>${ITEMS[e.r.item].tip}</small>`, 'note', 1500); } }
+    else if (t === 'itemready' && race.useItems) { const s = this.e.slot; s.classList.remove('pop'); void s.offsetWidth; s.classList.add('pop'); if (!this.seen) this.seen = new Set(); if (!race.platinum && !this.seen.has(e.item)) { this.seen.add(e.item); this.say(`${ITEMS[e.item].name}<small>${ITEMS[e.item].tip}</small>`, 'note', 1500); } }
     else if (t === 'nomove' && race.phase === 'race' && !this.r.done && this.sig) {
       const p = this.e.purse; p.classList.remove('no'); void p.offsetWidth; p.classList.add('no');
       if (this.r.kernels < this.sig.corn) this.say(`${this.sig.name}<small>Needs ${this.sig.corn} corn</small>`, 'note', 900); else {
@@ -210,6 +219,10 @@ export class Hud {
     }
     else if (t === 'boost' && e.kind === 'start') this.say('Flying start!', 'note', 1100);
     else if (t === 'boost' && e.kind === 'draft') this.say('Slipstream!', 'note', 1000);
+    else if (t === 'chain') this.say(`Slide chain ×${e.n}`, 'note', 1000);
+    else if (t === 'launch' && e.bump) this.bumped = (this.bumped ?? 0) + 1; // did they know what it was for?
+    else if (t === 'trick') knowsBumps.add(this.i);
+    else if (t === 'land' && this.bumped >= 2 && !knowsBumps.has(this.i)) { knowsBumps.add(this.i); this.say('Bumps are for tricks<small>Tap hop at the top</small>', 'note', 1900); }
     else if (t === 'flustered') this.say('Too eager!', 'note', 1200);
     else if (t === 'dazzled') this.say('Dazzled!', 'note', 1200);
     else if (t === 'ducked') this.say('Duck!', 'note', 900);
@@ -271,10 +284,12 @@ export class Hud {
       if (this.sig.time) this.set('left', Math.ceil((r.moveT / this.sig.time) * 40) / 40, (v) => this.e.purse.style.setProperty('--left', v)); // how much of the move is left
     }
     this.set('rank', r.rank, (v) => { this.e.pn.textContent = v + 1; this.e.ps.textContent = ORD[v].slice(-2); this.e.place.dataset.p = v + 1; this.e.place.classList.remove('pop'); void this.e.place.offsetWidth; this.e.place.classList.add('pop'); });
-    const list = Object.keys(ITEMS), show = r.roll > 0 ? list[Math.floor(this.t * 14) % list.length] : r.item;
+    const list = Object.keys(ITEMS), turn = r.roll > 0 ? list[Math.floor(this.t * 14) % list.length] : null, show = r.item ?? turn, next = r.item ? r.spare ?? turn : null;
     if (r.roll > 0) this.set('tick', Math.floor(this.t * 14), () => this.s.game.audio.play('tick', { v: 0.24, rate: 1.4 - r.roll * 0.4 }));
     this.set('item', show ?? '', (v) => { this.e.img.hidden = !v; if (v) this.e.img.src = this.icons.item[v]; });
-    this.set('spin', r.roll > 0, (v) => this.e.slot.classList.toggle('spin', v)); this.set('has', !!r.item, (v) => this.e.slot.classList.toggle('has', v)); this.set('num', r.itemN > 1 && r.item ? `x${r.itemN}` : '', (v) => (this.e.num.textContent = v));
+    this.set('spare', next ?? '', (v) => { this.e.spare.hidden = !v; if (v) this.e.spare.firstChild.src = this.icons.item[v]; });
+    this.set('way', r.trail ? goesAhead(r.item, this.s.inputs[r.human]?.back) ? 'ahead' : 'behind' : '', (v) => { this.e.way.hidden = !v; this.e.way.className = 'way ' + v; this.e.slot.classList.toggle('held', !!v); });
+    this.set('spin', r.roll > 0 && !r.item, (v) => this.e.slot.classList.toggle('spin', v)); this.set('has', !!r.item, (v) => this.e.slot.classList.toggle('has', v)); this.set('num', r.itemN > 1 && r.item ? `x${r.itemN}` : '', (v) => (this.e.num.textContent = v));
     if (this.n === 1) for (const [q, d] of this.rows) if (d.rank !== q.rank) { d.rank = q.rank; d.style.transform = `translateY(${(q.rank - this.rows.size / 2) * Math.min(2.45, 21 / this.rows.size)}em)`; d.firstChild.textContent = q.rank + 1; }
     const fox = race.things.find((x) => x.t === 'fox' && x.target === r && x.near < 70), ch = !fox && race.things.find((x) => (x.t === 'chick' && x.target === r && Math.hypot(x.x - r.x, x.z - r.z) < 34)), w = r.done ? '' : r.wrong > 1.2 ? 'wrong' : fox ? 'fox' : ch ? 'chick' : '';
     this.set('warn', w, (v) => { if (v === 'wrong') this.s.game.audio.play('wrong', { v: 0.45 }); this.e.warn.classList.toggle('on', !!v); this.e.warn.innerHTML = v === 'wrong' ? 'Wrong way!' : v ? `<img src="${this.icons.item[v]}" alt="">${v === 'fox' ? 'Fox behind you!' : 'Angry chick!'}` : ''; });

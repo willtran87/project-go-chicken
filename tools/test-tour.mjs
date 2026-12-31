@@ -144,10 +144,10 @@ for (const id of ['park', 'pirate', 'express']) {
   const { race, r } = start('farm');
   const [first, next] = race.targets.filter(b => b.kind === 'box');
   r.place(first.s, first.d);
-  r.item = 'pepper';
+  r.item = r.spare = 'pepper'; // both pockets full
   race.pickups(r);
   assert.equal(first.off, 0);
-  r.item = null;
+  r.spare = null; // one item still leaves room for a second
   race.pickups(r);
   assert.ok(first.off > 0 && r.roll > 0);
   r.place(next.s, next.d);

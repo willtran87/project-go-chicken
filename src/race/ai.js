@@ -1,8 +1,12 @@
+import { full, HELD } from './items.js';
 import { canMove, inBreath, kickable } from './moves.js';
 import { clamp, lerp, smooth, wrapPi } from './path.js';
 
 /** When to slide: total turn still to come (radians), how far ahead to judge it, how sharp it must be there, and how gently to steer in. */
 export const SLIDE = { bend: 0.8, lead: 9, sharp: 0.022, entry: 0.35 };
+
+/** In races sparks come sooner, so gentler and shorter bends are worth it too (see feel.js). */
+const LIVELY = { bend: 0.5, lead: 8, sharp: 0.0155, entry: 0.35 };
 
 /** How far the road turns, in radians, over the next `n` units. */
 const bend = (p, s, n) => { let a = 0; for (let i = 0; i < n; i += 2) a += p.val(p.k, s + i) * 2; return a; };
@@ -33,7 +37,7 @@ export class AI {
 
   drive(dt) {
     const r = this.r, race = r.race, T = r.track, p = r.path, o = this.inp;
-    o.hopP = false; o.item = false; o.move = false; o.goP = false; o.back = false; o.brake = false;
+    o.hopP = false; o.item = false; o.move = false; o.goP = false; o.back = false; o.hold = false; o.brake = false;
     if (race.phase === 'count') { const g = race.countT < this.startAt; o.goP = g && !o.go; o.go = g ? 1 : 0; return o; }
     o.go = 1;
     if (r.state === 'respawn') { if (r.stateT > 1.15 && r.stateT < 1.25 && this.rnd() < this.skill) o.goP = true; return o; }
@@ -56,7 +60,7 @@ export class AI {
       if (b.off > 0 || b.path !== p) continue;
       const e = p.delta(b.s, r.s);
       if (e < 4 || e > 34) continue;
-      if (b.kind === 'box' && (r.item || r.roll > 0)) continue;
+      if (b.kind === 'box' && full(r)) continue;
       const c = Math.abs(b.d - r.d) * 2.2 + e * 0.25 + (b.kind === 'corn' ? 7 : 0);
       if (c < best && Math.abs(b.d - r.d) < e * 0.45) { best = c; if (c < 16) d = b.d; }
     }
@@ -78,6 +82,11 @@ export class AI {
         if (Math.abs(d) > w) d = h.d - side * gap;
         if (Math.abs(d) > w && h.block) { o.go = 0; o.brake = h.ahead < 10; }
       }
+    }
+    // tuck in behind somebody who is a little way ahead, for the slipstream
+    if (race.lively && best > 1e8 && r.boostT <= 0 && !r.drift) for (const q of race.racers) if (!q.done && q !== r && q.path === p) {
+      const e = p.delta(q.s, r.s);
+      if (e > 6 && e < 18 && Math.abs(q.d - r.d) < 5) { d = lerp(d, q.d, 0.25 + this.skill * 0.55); break; }
     }
     // don't run straight up someone's tail feathers, unless that is the whole idea
     for (const q of race.racers) if (!q.done && q !== r && q.path === p) {
@@ -101,8 +110,8 @@ export class AI {
     else {
       o.hop = false;
       if (r.grounded && v > 17 && this.hold <= 0 && !p.id && !this.branch && !r.g.off) { // no sliding past a shortcut it means to take
-        const turn = bend(p, r.s + SLIDE.lead, 70), k = p.val(p.k, r.s + SLIDE.lead + 6);
-        if (Math.abs(turn) > SLIDE.bend && k * turn > 0 && Math.abs(k) > SLIDE.sharp && this.rnd() < dt * lerp(1.5, 9, this.skill)) {
+        const when = race.lively ? LIVELY : SLIDE, turn = bend(p, r.s + when.lead, 70), k = p.val(p.k, r.s + when.lead + 6);
+        if (Math.abs(turn) > when.bend && k * turn > 0 && Math.abs(k) > when.sharp && this.rnd() < dt * lerp(1.5, 9, this.skill)) {
           o.hopP = true; o.hop = true; this.hold = 1.1; this.want = Math.sign(turn); steer = -this.want * SLIDE.entry;
         }
       }
@@ -111,7 +120,8 @@ export class AI {
 
     // ---- in the air: flap over gaps, show off on ramps
     if (!r.grounded && !r.hopped) {
-      if (r.airT < 0.1 && r.vy > 4 && this.rnd() < this.skill * 0.35) o.hopP = true;
+      if (r.popped) { if (!r.trick && r.airT < 0.05) o.hopP = this.rnd() < this.skill ** 2 * 0.35; } // off about one bump in eight on Chick, nearly all on Rooster
+      else if (r.airT < 0.1 && r.vy > 4 && this.rnd() < this.skill * 0.35) o.hopP = true;
       const m = p.metaAt(r.s + 3);
       if (r.g.y === -Infinity || m.gap) o.hop = true;
     }
@@ -132,13 +142,24 @@ export class AI {
 
   items(dt, o) {
     const r = this.r, race = r.race;
-    if (!r.item || r.roll > 0) { this.itemT = 0.7 + this.rnd() * 2.6; return; }
+    if (!r.item || (r.roll > 0 && race.pockets < 2)) { this.itemT = 0.7 + this.rnd() * 2.6; this.had = null; return; }
     this.itemT -= dt;
-    if (this.itemT > 0) return;
+    if (this.itemT > 0 && !r.trail) return;
     const p = r.path;
     let ahead = 1e9, behind = 1e9;
     for (const q of race.racers) if (!q.done && q !== r) { const e = q.total - r.total; if (e > 0) ahead = Math.min(ahead, e); else behind = Math.min(behind, -e); }
     const straight = Math.abs(p.val(p.k, r.s + 12)) < 0.012 && Math.abs(p.val(p.k, r.s + 26)) < 0.014;
+    const fox = race.things.some((x) => x.t === 'fox' && x.target === r && x.near < 60);
+    if (race.pockets > 1 && HELD.includes(r.item)) {
+      if (this.had !== r.item) { this.had = r.item; this.guard = this.rnd() < lerp(0.15, 0.7, this.skill); this.keep = 0; } // sharper rivals know to hold on to it
+      if (r.trail) {
+        // Keep it out while somebody is close behind, then throw it whichever way does most good.
+        this.keep -= dt; o.hold = this.keep > 0 && (behind < 24 || fox);
+        if (!o.hold) { o.back = this.other(ahead, behind, straight); this.itemT = 0.5 + this.rnd() * 1.6; this.had = null; }
+        return;
+      }
+      if (this.guard && (behind < 16 || race.threat(r) || (fox && r.item === 'scarecrow'))) { o.item = o.hold = true; this.keep = 2 + this.rnd() * 4.5; return; }
+    }
     let use = false;
     switch (r.item) {
       case 'pepper': case 'pepper3': use = straight || r.g.off; break;
@@ -147,9 +168,20 @@ export class AI {
       case 'chick': use = ahead < 90 || this.itemT < -5; break;
       case 'crow': use = ahead < 9 || behind < 9 || race.threat(r); break;
       case 'shell': use = behind < 30 || race.threat(r) || this.itemT < -4; break;
+      case 'scarecrow': use = behind < 45 || fox || this.itemT < -6; break;
+      case 'magnet': use = (ahead > 6 && ahead < 60) || this.itemT < -4; break;
+      case 'rain': use = r.rank > race.order.length; break;
       default: use = true;
     }
-    if (use) { o.item = true; o.back = r.item === 'bowling' && ahead > 34 && behind < 20; this.itemT = 0.5 + smooth(0, 1, this.rnd()) * 1.6; }
+    if (use) { o.item = true; o.back = this.other(ahead, behind, straight); this.itemT = 0.5 + smooth(0, 1, this.rnd()) * 1.6; }
+  }
+
+  /** Throw it the other way? Bowling Eggs and chicks go behind when nobody is in reach ahead, eggs go ahead when nobody is close behind. */
+  other(ahead, behind, straight) {
+    const r = this.r, k = r.item;
+    if (k === 'bowling') return ahead > 34 && behind < 20;
+    if (r.race.pockets < 2) return false;
+    return k === 'chick' ? ahead > 90 && behind < 30 : HELD.includes(k) && straight && ahead > 9 && ahead < 28 && behind > 14;
   }
 
   /** Corn for the signature move. Sharper rivals look for a chance more often, and let fewer of them go by. */
@@ -175,7 +207,7 @@ export class AI {
       case 'squeaks': return trouble();
       case 'stilts': return !p.metaAt(r.s + 25).gap;
       case 'clomp': return kickable(race, r);
-      case 'duchess': return !r.item;
+      case 'duchess': return !full(r);
       case 'vane': return r.grounded && r.boostT <= 0 && straight && !r.g.off && (r.kernels > 6 || birds(0, 70, 20) <= 2); // best when few rivals are ahead to share it
       default: return false; // Marigold decides as she comes out of a slide
     }

@@ -10,6 +10,7 @@ import { frameAt, orbitEye } from './platinum-world.js';
 import { outfit } from './platinum-suits.js';
 import { moveSize } from '../race/moves.js';
 import { smooth } from '../race/path.js';
+import { boostSize, FEELS, Knock, landSize } from '../race/chase-cam.js';
 import { FEATHERS } from '../race/view.js';
 import { BUMPERS, CHUTE, FLIGHT, PEAK, PIER, DROP, diveStart, KICKERS, paddleLine, circuit, nest, weave } from '../tracks/platinum.js';
 
@@ -85,12 +86,30 @@ class Camera {
     this.cam = new T.PerspectiveCamera(65, 1, 0.12, far);
     this.r = r;
     this.view = view;
-    this.boost = this.shake = this.pull = this.out = 0;
+    this.boost = this.shake = this.aside = this.out = 0;
+    this.feel = 'calm';
+    this.kick = new Knock(9, 0.55);
+    this.drop = new Knock(11, 0.5);
+  }
+  // The same knocks as on the road (see chase-cam.js), a little softer: these courses already move a lot.
+  event(type, e) {
+    const F = FEELS[this.feel];
+    if (!F) return;
+    if (type === 'boost') this.kick.hit(boostSize(e.t, this.r.boostP) * F.kick * 0.7, F.kick * 0.8);
+    else if (type === 'land') this.drop.hit(-landSize(e.impact ?? 0) * F.drop * 0.7, F.drop * 0.8);
+  }
+  update(dt, p, o) {
+    this.follow(dt, p, o);
+    const kick = this.kick.step(dt), drop = this.drop.step(dt);
+    if (this.r.done || !(kick || drop)) return;
+    this.cam.translateZ(kick * 0.8);
+    this.cam.translateY(drop * 0.35);
+    this.cam.fov += kick * 5.5;
   }
   snap() {
     this.update(0);
   }
-  update(dt, p, { back } = {}) {
+  follow(dt, p, { back } = {}) {
     const { cam, r, view } = this,
       id = view.id;
     this.rear = back;
@@ -99,8 +118,8 @@ class Camera {
     this.boost += (target - this.boost) * Math.min(1, dt * 8);
     this.shake *= Math.exp(-dt * 9);
     // Ease back for a moment when a kick lands, to get it all in shot.
-    this.pull = Math.max(0, this.pull - dt * 1.4);
-    this.out += (smooth(0, 0.4, this.pull) - this.out) * (1 - Math.exp(-dt * 14));
+    this.aside = Math.max(0, this.aside - dt * 1.4);
+    this.out += (smooth(0, 0.4, this.aside) - this.out) * (1 - Math.exp(-dt * 14));
     const eye = (x, y, z) => [x, y + 0.9 * this.out, z * (1 + 0.34 * this.out)];
     const shake = this.shake * Math.sin(view.t * 140);
     frameAt(id, r.z, r.d, r.y, anchor, basis);
@@ -268,6 +287,7 @@ export class PlatinumView {
       this.world.cheer.value = 1;
     }
     if (!r) return;
+    if (r.human !== null) this.cams.find((c) => c.r === r)?.event(type, e);
     const b = r.view;
     const sounds = {
       launch: this.race.platinum.pin ? 'flipper' : this.id === 'fall' ? 'chute' : 'whoosh',
@@ -296,7 +316,7 @@ export class PlatinumView {
     else if ((type === 'hop' && Math.random() < 0.3) || type === 'move') this.voice(r, 'cluck', loud);
     if (type === 'hit') {
       const by = e.kind === 'kick' && this.cams.find((c) => c.r === e.from);
-      if (by) by.pull = 1;
+      if (by) by.aside = 1;
       b.booter = e.kind === 'kick' ? e.from : null;
       this.plume(r, 18);
       if (e.drop) this.scatter(r, e.drop, () => ({ cell: 'drop', size: 0.45, life: 1, color: [1, 0.75, 0.12], grav: 18 }));
@@ -555,7 +575,7 @@ export class PlatinumView {
       b.setLod(dist < (n > 1 ? 14 : 22));
       b.root.visible = dist < 195 && dist > 2.4;
       // Birds behind are hidden so they never fill the lens, except one you have just sent flying.
-      const flying = active && active.pull > 0 && b.r.busy && b.booter === active.r;
+      const flying = active && active.aside > 0 && b.r.busy && b.booter === active.r;
       if (active && b.r !== active.r && !flying) {
         if (dist < 6.3 || (!active.r.done && this.race.platinum.delta(b.r.z, active.r.z) < -1.3 && !active.rear)) b.root.visible = false;
       }

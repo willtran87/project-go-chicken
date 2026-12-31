@@ -122,3 +122,59 @@ Original prompt: can you do both cups, and make sure to make them interesting an
 - The five race tunes run at 152 to 172 bpm with galloping bass, driving drums and fills, and are 1 to 2 LUFS louder. Neon is new, for One Small Flap and Multibawk. Music is played twice as strongly (6 dB) in the mix, while the overall volume stays where it was. The opening film keeps its tune, since it is cut to it.
 - Sixteen new effects and a wind loop: overtaking and being overtaken, taking the lead, a rival whooshing by, item roulette ticks, a move becoming ready, rings that rise in pitch with a chain, records, crowd cheers and groans, jets, wingsuit, bumpers, flippers and wrong way. Each has its own waiting time so they don't pile up.
 - Fixed: the wrong way warning stayed after being put back on the course; items and moves could be wasted, and hits taken, while being rescued on Free-Range Fall; Platinum races had no feathers, box shards or squawks; the camera on the title screen was filled by the back of a purple ramp. Ramps now have boards and a painted edge all round.
+
+## Race feel: rivals, slide chains, slipstreams and bumps
+
+- `src/race/feel.js` holds rules for races only (`race.lively`). Time trials have none of them: seeded trials on all 16 courses gave the same times as before, so records and ghosts stay fair. Platinum courses use their own physics, so of these they only have the rivals.
+- Two rivals on Chick and three on Hen and Rooster pace themselves against the player (`rivalPace`). They close in from behind and then sit just slower than the player, so passing takes a mistake, a boost or an item. In a cup they are the computer birds with the most points. With several players the rivals are shared out.
+- The first spark comes 1.5 times sooner in a real bend, never on a straight. Another slide within 1.7 seconds makes a chain, up to four, each boost 16% longer. `DRIFT_LEVELS` is unchanged.
+- A slipstream reaches 17 m back instead of 12, is wider and builds in 0.8 seconds instead of 1.3. It pulls the bird along meanwhile, and shows as streaks of wind (darker on the pale courses).
+- `layBumps` puts bumps on the straights, clear of hazards, pickups, pads, ramps, junctions and hoops: 3 to 14 a lap. Hop on the way up or just after the top is a trick, worth a little less than one off a ramp. The course audit checks that they are drawn where they are felt.
+- Measured with a scripted driver of each class's own skill, 48 races per class on the 12 road courses, before and after. Lead when in front on the last lap: Chick 6.1 to 2.4 s, Hen 5.4 to 1.6 s, Rooster 3.7 to 1.4 s. Median point of the last change of place: 28% to 74%, 55% to 95%, 93% to 95% of the race. Wins: 94% to 81%, 79% to 50%, 46% to 31%, so races are harder on purpose. Tune `RIVALS` with at least this many races: 16 gave answers 20 points apart.
+- One Small Flap and Free-Range Fall have closer finishes, but places still rarely change late there.
+- How it feels still has to be judged by playing.
+- Win shares per bird over 288 races of computer birds: 6 to 20%, against 7 to 22% before.
+
+## Race camera, boost kick and landings
+
+- The chase camera has its own file, `src/race/chase-cam.js`, which runs without a browser. Settings has a new row, Race camera: Calm, Punchy (the default) and Wild, all in `FEELS`. Calm is the old camera exactly, compared over 40,500 frames. It is the default for anyone whose device asks for reduced motion.
+- Before, every boost widened the view by the same 10.5 degrees over 0.18 s. Now it hits in 0.08 s, springs back, and grows with the boost (`boostSize`). The bird's stretch, its sparks, the sound and the gamepad rumble grow with it on every setting.
+- Slides swing the camera out smoothly instead of moving it 0.35 m in one frame, and it looks into the bend, so the bird moves off centre. Hard landings push the camera down and throw dust to both sides (`landSize`); plain hops hardly do.
+- Platinum courses keep their own cameras and add the same two knocks, about 30% softer.
+- Only drawing changed, so races and time trials run as before. `tools/test-camera.mjs` is part of npm test: the bird stays in the picture, nothing jumps, and repeated boosts don't add up.
+- A menu that opens under a resting mouse pointer no longer picks the row beneath it. In a small window the arrow keys used to start on Done in Settings.
+- The values came from measurements and still pictures. Punchy was then picked as the one that feels best, so it stays the default.
+
+## Items: two pockets, holding, throwing both ways and three new ones
+
+- The rules are in `src/race/items.js`: what each item is, its chances by position, and every strength (`TRAIL`, `SCARECROW`, `RAIN`, `MAGNET`). `race.pockets` is 2 in races and 1 in time trials. Platinum courses have two pockets and their old set of items.
+- A tap uses the item. Holding the button keeps a Fried Egg, Bowling Egg, Angry Chick or Scarecrow behind you (`r.trail`). It stops one thing from the back, which gives a short push, trips whoever runs into it, and is dropped in a tumble. Letting go throws it. Looking back reverses the throw, and an arrow on the item slot shows which way it will go. The camera stays forward while something is held.
+- New: Rain Cloud slows everyone ahead, first place for longest. Corn Magnet collects corn within 9 m and pulls you towards the bird ahead. Scarecrow frightens each passing bird once and is the first dropped item that turns the Fox away.
+- First place never draws the Rain Cloud, only one cloud comes up every 14 s, and a second copy of an item you hold is unlikely.
+- Computer birds hold items too. Sharper ones do it more often.
+- The new models are built from simple shapes in `src/render/item-props.js`. `tools/bake-icons.mjs` takes names now, so new pictures don't change the old ones.
+- Time trials are unchanged: 64 results on four courses match exactly.
+- Win shares per bird over 192 races of computer birds on the 12 road courses: 7 to 18%, against 7 to 19% before. A scripted player finishes about as well as before on every class.
+- Holding items behind you beat using them at once in two tests of a scripted player (43 to 45% and 50 to 44% wins, average place 2.43 to 2.55 and 2.34 to 2.59), but the gap is within the noise. Whether it feels worth it has to be judged by playing.
+- Key labels of one letter use the wide font, because the narrow Q looked like a zero. The help page always fits its window.
+
+## Fairer birds on the Platinum courses
+
+- Over 288 races of computer birds on the four courses in all three classes, Big Bertha won 34% and Scorch 22%, while Pip won 4% and Marigold 5%. An even share is 12.5%.
+- The cause was top speed. On the road slower birds win time back in corners and slides, but these courses have none. With equal top speeds Bertha and Scorch fell to 6% each. Evening out acceleration, turning and weight changed almost nothing.
+- `RACE_TOP` in `src/race/platinum.js` now sets closer top speeds for races there. Scorch is still the fastest. Cotton keeps her own speed and is the slowest, because her glide is worth more than any other move on these courses.
+- On 288 new races that were not used for tuning, every bird won between 9 and 16%. Winning times moved by 0.3 s on average.
+- Time trials keep every bird's own speed, so saved times and ghosts still count. The road courses are untouched.
+- `tools/test-fair.mjs` is part of `npm test`. It fails on the old speeds. Give it a number for a larger sample.
+
+## Twelve birds
+
+- Stilts, Clomp, Duchess and Vane join races, cups and time trials, so every race now has twelve birds. Points run 15, 12, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1.
+- Their moves are in `src/race/moves.js`: Leapfrog, Donkey Kick, Royal Tax and Tailwind. Royal Tax works with two pockets and can take an item held as a shield. Donkey Kick only sends back eggs and chicks that are coming at Clomp.
+- An even share of wins is now 8.3%. On 192 new Platinum races every bird won 4 to 14%. On two sets of 144 new road races most won 3 to 15%. Pip had 10% in one set and 2% in the other with the same speed, so read single sets loosely. Clomp is the weakest on the road, at 4 to 5%.
+- Duchess first won 35% of Platinum races, because she kept her corn. Saving corn beat spending it for nearly every bird there, by 1 to 3 s a race, so in Platinum races each piece now adds 0.3% speed instead of 0.6%. Vane's move is stronger there too.
+- `raceTop` in `src/race/racer.js` sets a bird's top speed in road races only: Scorch and Pip are slower, Disco is quicker. Time trials keep every bird's own speed and the old corn bonus. 256 results for the original eight on all sixteen courses match the published version exactly.
+- For a scripted player, wins and places stay close to the eight-bird game, with someone nearby more often and more places changing on the last lap.
+- Twelve birds take 8 to 15% more draw calls. With the computer busy, the quicker frames went from 11.5 to 13.1 ms on Farm, 23.9 to 29.6 ms for four players there, and 6.5 to 8.3 ms on the moon.
+- The count on a Pepper Trio was hidden behind a full second pocket. It now moves to the other side.
+- When a time limit such as `timeout` stops a browser script, it kills Chrome too, and Playwright reports "Target crashed". Rule that out before looking for a bug in the game.

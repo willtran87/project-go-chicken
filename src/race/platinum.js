@@ -1,6 +1,7 @@
 import { clamp, lerp } from './path.js';
+import { full, pocket } from './items.js';
 import { useMove, blow, breathe, kick, kickable, taxable, vaultable, MOVES } from './moves.js';
-import { GALE } from './racer.js';
+import { GALE, statTop } from './racer.js';
 import {
   gust,
   ARC,
@@ -28,8 +29,13 @@ const items = ['shell', 'pepper', 'crow', 'pepper3', 'golden'];
 const ripe = {
   stilts: vaultable,
   clomp: kickable,
-  duchess: (R, r) => !r.item && taxable(R, r),
+  duchess: (R, r) => !full(r) && taxable(R, r),
 };
+// Top speeds for races here. On the road slower birds win time back in corners
+// and slides, but these courses have none, so the speeds sit closer together.
+// Cotton is slowest because her long glide is worth the most, and Duchess is next
+// because she seldom has to spend her corn. Time trials keep every bird's own speed. Check changes with tools/test-fair.mjs.
+const RACE_TOP = { ace: 3.6, marigold: 3.3, scorch: 3.8, pip: 2.6, disco: 3.6, bertha: 3.4, cotton: 1.8, squeaks: 3.3, stilts: 3, clomp: 2.8, duchess: 2.2, vane: 3.5 };
 // Decide once per approach, independent of frame rate and item RNG. Less
 // experienced rivals take the safe line more often and still race for rings.
 // How hard a bend on the moons throws a bird to the outside, in metres a second.
@@ -49,6 +55,9 @@ export class Platinum {
     this.race = race;
     this.id = race.track.def.id;
     this.pin = this.id === 'multibawk';
+    // How much each piece of corn speeds you up. Corn is everywhere here, so in
+    // races it is worth half as much: saving it used to beat every bird's move.
+    this.corn = race.useMoves ? 0.003 : 0.006;
     Object.assign(this, layoutFor(this.id));
     if (!race.useItems) this.loot = this.loot.filter((o) => o.kind !== 'box');
     this.loot.forEach((o) => {
@@ -56,6 +65,7 @@ export class Platinum {
     });
     race.racers.forEach((r, i) => {
       r.path = race.track.main;
+      if (race.useMoves) r.top = statTop(RACE_TOP[r.spec.id]);
       r.lap = 1;
       r.s = r.total = r.z = -Math.floor(i / 4) * 4;
       r.d = race.racers.length === 1 ? 0 : ((i % 4) - 1.5) * 3.8;
@@ -233,11 +243,7 @@ export class Platinum {
       r.time += dt;
       r.lapT += dt;
       this.wearOff(r, dt);
-      if (r.roll > 0 && (r.roll -= dt) <= 0) {
-        r.item = r.nextItem;
-        r.itemN = r.item === 'pepper3' ? 3 : 1;
-        r.emit('itemready');
-      }
+      if (r.roll > 0 && (r.roll -= dt) <= 0) pocket(r);
       if (c.item) R.useItem(r, c.back);
       if (c.move && R.useMoves) useMove(R, r);
       if (r.moveT > 0 && r.spec.id === 'scorch') breathe(R, r);
@@ -318,7 +324,7 @@ export class Platinum {
       offset = sky ? (r.lap - 1) * R.track.len : 0,
       left = FLIGHT - (offset + r.s);
     const steering = 0.85 + r.spec.turn * 0.055;
-    let speed = r.top * R.pace * r.speedMul * (1 + r.kernels * 0.006);
+    let speed = r.top * R.pace * r.speedMul * (1 + r.kernels * this.corn);
     let lateral = 14,
       limit = 10;
     if (this.pin) {
@@ -524,7 +530,7 @@ export class Platinum {
     for (const o of this.loot) {
       if (o.ready[r.i] > R.time || Math.abs(o.s - s) > 2 || Math.hypot(r.d - o.d, r.y - o.h) > 2.4) continue;
       if (o.kind === 'box') {
-        if (r.item || r.roll > 0) continue;
+        if (full(r)) continue;
         r.nextItem = items[Math.floor(R.rnd() * (r.rank < 3 ? 3 : items.length))];
         r.roll = 0.95;
         r.emit('box', { b: o });

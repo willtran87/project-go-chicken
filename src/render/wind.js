@@ -20,7 +20,7 @@ export function windLane(scene, w, at) {
     if (i < n) { const a = i * 2; index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
   }
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(index);
-  const map = chevrons().clone(); map.wrapT = THREE.RepeatWrapping; map.needsUpdate = true;
+  const map = chevrons().clone(); map.userData = {}; map.wrapT = THREE.RepeatWrapping; map.needsUpdate = true; // only the original is kept: a copy goes with its race, even one that ends mid-gust
   const mat = new THREE.MeshBasicMaterial({ map, color: '#9fe8ff', transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 });
   const m = new THREE.Mesh(geo, mat); m.renderOrder = 4; m.frustumCulled = false; scene.add(m);
   let t = 0;

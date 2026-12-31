@@ -1,6 +1,6 @@
 # Go Chicken!
 
-Eight birds, sixteen courses, four cups. A 3D arcade racer for one to four players on one screen. It runs in any browser with WebGL 2 and needs no server.
+Twelve birds, sixteen courses, four cups. A 3D arcade racer for one to four players on one screen. It runs in any browser with WebGL 2 and needs no server.
 
 **[Play it in your browser](https://willtran87.github.io/project-go-chicken/)**
 
@@ -75,7 +75,7 @@ Rivals come in three speeds: Chick (a gentle trot), Hen (proper racing) and Roos
 | Hop, slide, flap | Space or Shift | Space / right Shift | X or right bumper |
 | Use item | E or Enter | E / Enter | Y |
 | Signature move | R | R / M | Left bumper |
-| Look and throw behind | Q | Q / comma | Click a stick |
+| Look back, reverse throw | Q | Q / comma | Click a stick |
 | Pause | Esc | Esc | Start |
 
 Three and four players need gamepads: at most two people share the keyboard. Phones and tablets run by themselves; drag on the left to steer.
@@ -84,14 +84,33 @@ These are the usual controls. To change them, choose Settings, then Controls, fr
 
 - **Slide:** hop while turning and keep holding. Sparks go blue, orange, then pink. Let go for a boost, bigger for each colour. Steer against the slide to hold a wider line.
 - **Flap:** hold hop in the air to glide.
-- **Trick:** tap hop as you leave a ramp.
+- **Trick:** tap hop as you leave a ramp or go over a bump. Bumps are only there in races.
 - **Hurdles.** Tap hop just before a standing bar in the Cluckosseum for a higher jump.
-- **Slipstream:** run close behind another bird.
+- **Slide chains:** in races, start another slide soon after a boost. Each one in a chain gives a longer boost, up to four.
+- **Slipstream:** tuck in behind another bird. The wind builds up until it throws you past.
 - **Flying start:** press run just before GO. Too early and you will fluster. With touch or auto-run, press hop instead.
+
+## Items
+
+You can carry two. The second waits beside the first and moves over once that is used. Tap the button to use an item, or hold it to keep a Fried Egg, Bowling Egg, Angry Chick or Scarecrow out behind you. It stops one hit from the back, which also gives you a short push, and trips whoever runs into it. Let go to throw it, and look back as you do to throw it the other way: eggs and scarecrows go up the road, the others go back down it. On a touch screen, slide your thumb off the button instead. Time trials only have the Pepper Trio, and Platinum courses have two pockets but nothing to hold behind you.
+
+| Item | What it does |
+|---|---|
+| Hot Pepper, Pepper Trio | One burst of speed, or three |
+| Fried Egg | Trips whoever runs into it |
+| Bowling Egg | Rolls and bounces down the road |
+| Angry Chick | Hunts the next bird in the direction you throw it |
+| Shell Helmet | Shrugs off one hit |
+| Scarecrow | Frightens and slows birds that pass close by, and sends the Fox running |
+| Corn Magnet | Pulls in corn from both sides of the road, and pulls you towards the bird ahead |
+| Big Crow | Flattens everyone nearby |
+| Rain Cloud | Soaks and slows everyone ahead, first place for longest |
+| Golden Egg | Nothing can stop you for a while |
+| The Fox | Goes after first place |
 
 ## Signature moves
 
-Every bird has a move of its own, paid for in corn. The corn counter glows when you have enough. Corn also makes you faster while you hold it, so spending it is a choice. Rivals use their moves too. Time trials have none, to keep the times fair. Scorch's top speed is also a touch lower in races than against the clock.
+Every bird has a move of its own, paid for in corn. The corn counter glows when you have enough. Corn also makes you faster while you hold it, so spending it is a choice. Rivals use their moves too. Time trials have none, to keep the times fair. Scorch and Pip are also a touch slower in races than against the clock, and Disco a touch faster.
 
 | Bird | Move | What it does | Corn |
 |---|---|---|---|
@@ -103,6 +122,12 @@ Every bird has a move of its own, paid for in corn. The corn counter glows when 
 | Big Bertha | Right of Way | For 2.5 seconds she shoves birds aside and cannot be knocked over | 4 |
 | Cotton | Fluff Up | A high leap and a long, fast glide over whatever is in the way | 2 |
 | Mr. Squeaks | Boing | For 3 seconds, the next hit springs him forward instead of knocking him over | 4 |
+| Stilts | Leapfrog | Vaults the bird just ahead, who has to duck and slows down | 3 |
+| Clomp | Donkey Kick | Boots birds close behind, sends eggs and chicks back to their owner, and gets a push when it lands | 3 |
+| Duchess | Royal Tax | Takes the next item from the bird just ahead, even one held as a shield. With both pockets full, it is a swap | 3 |
+| Vane | Tailwind | Lays a fast lane down the road for 6 seconds, for anyone who runs in it | 3 |
+
+Leapfrog and Royal Tax need a bird within reach, and cost nothing if there is none.
 
 ## Run it yourself
 
@@ -146,18 +171,23 @@ npm run audio      # rebuild all sound (needs uv and ffmpeg)
 |---|---|
 | How long each slide colour takes, and how big its boost is | `DRIFT_LEVELS` and `DRIFT_BOOST` in `src/race/racer.js` |
 | Each bird's speed, turning and weight | `CAST` in `src/race/racer.js` (`raceTop` is a top speed for races only) |
+| Top speeds in Platinum races | `RACE_TOP` in `src/race/platinum.js` |
 | What each signature move costs and does | `src/race/moves.js` |
 | When rivals use their moves | `move()` and `chance()` in `src/race/ai.js` |
 | The usual keys and buttons | `USUAL` and `PAD` in `src/core/controls.js` |
-| When rivals decide to slide | `SLIDE` in `src/race/ai.js` |
-| How fast rivals are, and how closely they stick to the player | `CLASSES` and `rubber()` in `src/race/race.js` |
+| When rivals decide to slide | `LIVELY` in `src/race/ai.js` for races, `SLIDE` for time trials |
+| How closely the main rivals follow the player, how soon sparks come, slide chains, slipstreams and bumps | `src/race/feel.js` (none of it applies to time trials) |
+| How fast the other rivals are, and how closely they stick to the player | `CLASSES` and `rubber()` in `src/race/race.js` |
+| Items: chances by position, what can be held behind, and how strong rain, magnets and scarecrows are | `src/race/items.js` |
+| How the race camera reacts to boosts, slides, bends and landings | `FEELS` in `src/race/chase-cam.js` |
 | Loudness limits | `output()` in `src/core/audio.js` |
 
 ## Tests
 
 ```
-npm test                         # signature moves, course rewards and full AI races on every course in every class
+npm test                         # signature moves, race feel, the camera, items, course rewards, bird fairness and full AI races on every course in every class
 node tools/balance-road.mjs      # compare racing lines, items and slides in the first three cups, optionally pass course IDs
+node tools/test-fair.mjs 24        # how often each bird wins on the Platinum courses, over 24 races per course and class
 node tools/balance-platinum.mjs   # compare three scripted driving strategies in each class, optionally pass course IDs
 npx playwright install chromium  # once, for the two below
 npm run dev                      # leave running, then in a second terminal:
