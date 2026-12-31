@@ -31,7 +31,8 @@ export class ChaseCam {
     const sp = clamp(r.v / 30, 0, 1.4), boost = r.boostT > 0 ? 1 : 0, wide = this.cam.aspect > 2.4;
     this.dist += (lerp(5.0, 6.1, sp) + boost * 0.5 + (r.golden > 0 ? 0.6 : 0) - this.dist) * (1 - Math.exp(-dt * 4));
     const fov = (wide ? 46 : this.cam.aspect < 1.1 ? 72 : 60) + sp * 7 + boost * 9; this.fov += (fov - this.fov) * (1 - Math.exp(-dt * (boost ? 9 : 3.5)));
-    const d = this.dist * (r.spec.scale ?? 1) * (wide ? 0.95 : 1), h = 2.55 + sp * 0.25, a = this.yaw + back + this.orbit, k = r.drift ? r.drift * 0.35 : 0;
+    this.pull = Math.max(0, (this.pull ?? 0) - dt * 1.4); this.out = lerp(this.out ?? 0, smooth(0, 0.4, this.pull), 1 - Math.exp(-dt * 14)); // a kick just landed: get it all in shot
+    const d = this.dist * (r.spec.scale ?? 1) * (wide ? 0.95 : 1) + this.out * 2.8, h = 2.55 + sp * 0.25 + this.out * 0.8, a = this.yaw + back + this.orbit, k = r.drift ? r.drift * 0.35 : 0;
     const x = p.x - Math.sin(a) * d - Math.cos(a) * k, z = p.z - Math.cos(a) * d + Math.sin(a) * k;
     this.shake = Math.max(0, this.shake - dt * 1.9);
     const s = this.shake * this.shake * (o.shake ?? 1), n = (f, q) => Math.sin(this.t * f + q) * Math.sin(this.t * f * 0.73 + q * 2.1);
@@ -248,7 +249,7 @@ export class RaceView {
       case 'boost': { b.impulse(4); const big = e.kind === 'pepper' || e.kind === 'start' || e.t > 1.2; this.sound(e.kind === 'pepper' ? 'pepper' : e.kind === 'pad' ? 'pad' : 'boost', r); fx.burst(big ? 16 : 9, () => ({ cell: 'puff', x: r.x - Math.sin(r.dir) * 0.6, y: r.y + 0.5, z: r.z - Math.cos(r.dir) * 0.6, vx: rand(-3, 3) - Math.sin(r.dir) * 4, vy: rand(0, 3), vz: rand(-3, 3) - Math.cos(r.dir) * 4, size: 0.6, grow: 2.4, life: 0.5, color: [1, 0.95, 0.85], alpha: 0.7, drag: 3 })); if (me) this.jolt(r, big ? 0.35 : 0.2); if (big && Math.random() < 0.7) this.voice(r, 'bawk'); break; }
       case 'trick': b.impulse(3); this.sound('trick', r); this.voice(r, 'cluck'); fx.burst(8, () => ({ cell: 'star', x: r.x, y: r.y + 0.8, z: r.z, vx: rand(-4, 4), vy: rand(0, 5), vz: rand(-4, 4), size: 0.4, life: 0.6, color: [2.2, 1.8, 0.5], add: 0.6, drag: 2, spin: 6 })); break;
       case 'hit': {
-        const k = e.kind; this.plume(r, k === 'squash' ? 10 : 22, 1.2); this.voice(r, 'bawk', 1.15); if (me) this.jolt(r, 0.75);
+        const k = e.kind, by = k === 'kick' && this.camFor(e.from); if (by) by.pull = 1; this.plume(r, k === 'squash' ? 10 : 22, 1.2); this.voice(r, 'bawk', 1.15); if (me) this.jolt(r, 0.75);
         fx.emit({ cell: 'ring', x: r.x, y: r.y + 0.8, z: r.z, size: 0.6, grow: 9, life: 0.28, color: [1.6, 1.5, 1.3], add: 0.5 }); fx.burst(7, () => ({ cell: 'star', x: r.x, y: r.y + 1, z: r.z, vx: rand(-7, 7), vy: rand(1, 7), vz: rand(-7, 7), size: 0.5, life: 0.6, color: [2, 1.7, 0.5], add: 0.6, drag: 2, spin: 8 }));
         this.sound(k === 'squash' ? 'squash' : k === 'roast' ? 'roast' : k === 'slip' ? 'slip' : 'hit', r);
         if (k === 'roast') fx.burst(16, () => ({ x: r.x, y: r.y + 0.8, z: r.z, vx: rand(-2, 2), vy: rand(1, 4), vz: rand(-2, 2), size: 0.7, grow: 2, life: 1.1, color: [0.12, 0.1, 0.1], alpha: 0.8 }));

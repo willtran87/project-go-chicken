@@ -12,7 +12,7 @@ export const MOVES = {
   cotton: { name: 'Fluff Up', tip: 'A high leap and a long glide', corn: 2, time: 2.4 },
   squeaks: { name: 'Boing', tip: 'The next hit springs you forward', corn: 4, time: 3 },
   stilts: { name: 'Leapfrog', tip: 'Vaults the bird just ahead, who has to duck', corn: 3 },
-  clomp: { name: 'Donkey Kick', tip: 'Boots back whatever is right behind', corn: 3, time: 0.4 },
+  clomp: { name: 'Donkey Kick', tip: 'Boots whatever is behind and shoves you on', corn: 3, time: 0.4 },
   duchess: { name: 'Royal Tax', tip: 'Takes the item from the bird just ahead', corn: 3 },
   vane: { name: 'Tailwind', tip: 'A fast lane down the road, for anyone', corn: 3 },
 };
@@ -20,8 +20,8 @@ const BURST = [1.15, 0.38]; // Ace: seconds, and extra speed. A pepper is 1.35 a
 const DAZZLE = { reach: 15, time: 1.5 };
 const BREATH = { reach: 12, mouth: 1.3, spread: 0.24 };
 const LEAP = { up: 15, glide: 2.1 };
-const VAULT = { reach: 9, across: 3, up: 12, boost: [0.7, 0.3], duck: 0.8 };
-const KICK = { reach: 5.5, eggs: 8, across: 2.4, speed: 30, shove: 12 };
+const VAULT = { reach: 9, across: 3, up: 12, boost: [0.7, 0.3], duck: 0.8, dip: 0.3 }; // speed comes back slowly on Platinum, so a short dip there costs what a duck does on the road
+const KICK = { reach: 5.5, eggs: 8, across: 2.4, speed: 30, up: 12, aside: 10, carry: 1.65, recoil: [0.85, 0.32] };
 const TAX = { reach: 15, across: 9 };
 const PUFF = [0.8, 0.26];
 
@@ -83,7 +83,8 @@ function vault(race, r) {
   r.endDrift(true); r.boost(...VAULT.boost, 'vault');
   if (race.platinum) r.safe = Math.max(r.safe, VAULT.boost[0]);
   else { r.over = q; r.grounded = false; r.hopped = false; r.trick = 0; r.airT = 0; r.vy = VAULT.up; }
-  q.endDrift(false); q.boostT = 0; q.v *= 0.85; q.scare = Math.max(q.scare, VAULT.duck);
+  q.endDrift(false); q.v *= 0.85; q.scare = Math.max(q.scare, race.platinum ? VAULT.dip : VAULT.duck);
+  if (!race.platinum) q.boostT = 0; // boosts are most of the speed out there, and losing one was a disaster
   race.emit('ducked', { r: q, by: r });
 }
 
@@ -117,16 +118,24 @@ export function blow(race, dt) {
   });
 }
 
-/** Every tick while Clomp's legs are out: birds go over, eggs and chicks go back where they came from. */
+/** Up, off to one side and almost level with Clomp, so that the kick is seen before the bird drops away behind. */
+function punt(race, r, q) {
+  const s = Math.sin(r.dir), c = Math.cos(r.dir), half = race.platinum ? 8 : q.path.val(q.path.w, q.s);
+  let side = Math.sign((q.x - r.x) * c - race.gapZ(q, r) * s) || (q.i % 2 ? 1 : -1); // + is to the right, which is -d
+  if (Math.abs(q.d) > half * 0.5 && side === -Math.sign(q.d)) side = -side; // back over the road, not off the edge of it
+  q.v = Math.max(q.v, r.v * KICK.carry); q.vy = KICK.up; q.kx += side * c * KICK.aside; q.kz -= side * s * KICK.aside;
+}
+
+/** Every tick while Clomp's legs are out: birds go over, eggs and chicks go back where they came from. Landing one kicks Clomp forward too. */
 export function kick(race, r) {
   for (const q of race.racers) {
     if (q === r || q.done || q.state !== 'run' || !behind(race, r, q, KICK.reach) || !q.hit('kick', r, 0.4)) continue;
-    const a = Math.atan2(q.x - r.x, race.gapZ(q, r)); q.kx += Math.sin(a) * KICK.shove; q.kz += Math.cos(a) * KICK.shove;
+    punt(race, r, q); r.boost(...KICK.recoil, 'kick');
   }
   for (const x of race.things) if (!x.dead && bootable(x) && x.owner !== r && behind(race, r, x, KICK.eggs)) {
     if (x.t === 'chick') { x.target = x.owner.done ? null : x.owner; x.back = true; }
     x.owner = r; x.yaw = r.dir + Math.PI; x.v = Math.max(x.v, KICK.speed); x.age = 0; x.life = Math.max(x.life, 5);
-    race.emit('booted', { r, x });
+    race.emit('booted', { r, x }); r.boost(...KICK.recoil, 'kick');
   }
 }
 

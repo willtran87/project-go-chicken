@@ -391,8 +391,18 @@ for (const { id } of courses) {
   };
   const leap = duel('stilts', 5);
   assert.ok(leap.r.boostT > 0 && leap.saw('ducked')[0]?.r === leap.q && leap.q.scare > 0, id + ': Leapfrog');
+  // A duck is a nuisance, not a disaster: speed comes back slowly here, so it must not cost what a tumble does.
+  const after = (use) => {
+    const d = duel('stilts', 5, (r, q) => { if (!use) r.kernels = 0; q.boost(1.5, 0.4, 'pad'); });
+    d.q.safe = 9; // nothing else may knock it about
+    for (let i = 0; i < 200; i++) d.race.step(dt, [{ go: 1, steer: 0 }, { go: 1, steer: 0 }]); // before the first jump
+    return d.q.total;
+  };
+  const lost = after(false) - after(true);
+  assert.ok(lost > 1 && lost < 18, `${id}: ducking costs ${lost.toFixed(1)}m`);
   const boot = duel('clomp', -4);
-  assert.ok(boot.saw('hit')[0]?.kind === 'kick' && boot.q.busy, id + ': Donkey Kick');
+  assert.ok(boot.saw('hit')[0]?.kind === 'kick' && boot.q.busy && boot.r.boostT > 0, id + ': Donkey Kick');
+  assert.ok(leap.r.top < duel('disco', 5).r.top, id + ': Stilts gives up some speed here');
   const levy = duel('duchess', 8, (r, q) => { q.item = 'golden'; q.itemN = 1; });
   assert.ok(levy.r.item === 'golden' && !levy.q.item, id + ': Royal Tax');
   const blow = duel('vane', 20);
