@@ -53,7 +53,7 @@ export class Hud {
   constructor(ui, session, i, rect, icons, n, moveKey = () => '') {
     this.s = session; this.r = session.view.cams[i].r; this.i = i; this.icons = icons; this.n = n; this.moveKey = moveKey; this.sig = session.race.useMoves ? MOVES[this.r.spec.id] : null; const race = session.race, split = n > 1;
     this.root = el(`<div class="hud ${split ? 'split' : ''} ${n === 4 ? 'q' + i : ''}" style="--pc:var(--p${i})"><div>
-      <div class="lap sh"><small>${race.sectors ? 'SECTOR' : 'LAP'}</small><span class="n">1/${race.laps}</span><span class="t"></span>${race.hoops.length ? '<small class="ring-count">0/3</small>' : ''}</div>
+      <div class="lap sh"><small>${race.sectors ? 'SECTOR' : 'LAP'}</small><span class="n">1/${race.laps}</span><span class="t"></span>${session.best ? `<small class="best">Best ${clock(session.best)}</small>` : ''}${race.hoops.length ? '<small class="ring-count">0/3</small>' : ''}</div>
       <div class="slot ${race.useItems || race.mode === 'trial' ? '' : 'none'}"><img alt="" hidden><em class="sh"></em></div>
       <div class="corn sh"><img src="${icons.item.kernel}" alt="Corn"><span class="n">0</span><span class="sig"></span></div>
       <div class="order"></div><div class="place sh"><span class="n"></span><sup></sup></div>
@@ -192,7 +192,12 @@ export class Hud {
     else if (t === 'boost' && e.kind === 'draft') this.say('Slipstream!', 'note', 1000);
     else if (t === 'flustered') this.say('Too eager!', 'note', 1200);
     else if (t === 'dazzled') this.say('Dazzled!', 'note', 1200);
-    else if (t === 'finish') { this.done = true; this.say(race.mode === 'trial' ? clock(this.r.time) : ORD[e.place - 1], 'fin', 0); }
+    else if (t === 'finish') {
+      this.done = true;
+      const { best } = this.s, time = this.r.time, gap = best ? time - best : 0;
+      if (race.mode !== 'trial') this.say(`${ORD[e.place - 1]}<small>${clock(time)}</small>`, 'fin p' + e.place, 0);
+      else this.say(`${clock(time)}<small>${!best ? 'A time to beat' : `${Math.abs(gap).toFixed(2)} ${gap < 0 ? 'faster than' : 'off'} your best`}</small>`, 'fin' + (gap < 0 ? ' p1' : ''), 0);
+    }
   }
 
   update(dt) {
@@ -237,6 +242,7 @@ export class Hud {
     }
     this.set('lap', clamp(r.lap, 1, race.laps), (v) => (this.e.lap.textContent = `${v}/${race.laps}`));
     this.set('t', clock(r.time), (v) => (this.e.t.textContent = v));
+    if (this.s.best) this.set('late', r.time > this.s.best, (v) => this.root.classList.toggle('late', v));
     this.set('corn', r.kernels, (v) => (this.e.corn.textContent = v));
     if (this.sig) {
       this.set('sig', r.kernels >= this.sig.corn && !r.done, (v) => { this.e.purse.classList.toggle('ready', v); if (v && !this.told && race.phase === 'race' && !race.platinum) { this.told = true; this.say(`${this.sig.name}<small>${this.sig.tip}</small>`, 'note', 1700); } });

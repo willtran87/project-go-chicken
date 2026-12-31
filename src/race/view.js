@@ -7,6 +7,7 @@ import { alignToRoad, forkChef, hurdle, movingProp, pumpkin, rollingEgg, tractor
 import { walkingCow } from '../render/cow.js';
 import { flameMaterial } from '../render/materials.js';
 import { Particles } from '../render/particles.js';
+import { moveSize } from './moves.js';
 import { clamp, lerp, smooth, wrapPi } from './path.js';
 
 const TAU = Math.PI * 2, rand = (a, b) => a + Math.random() * (b - a), pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -368,7 +369,7 @@ export class RaceView {
     const yaw = P.yaw + wrapPi(r.yaw - P.yaw) * alpha, rate = wrapPi(yaw - p.yaw) / Math.max(dt, 1e-3); p.yaw = yaw; p.dir = wrapPi(yaw - r.slip); p.rate = lerp(p.rate ?? 0, clamp(rate, -6, 6), 0.3);
     const acc = (r.v - c.lastV) / Math.max(dt, 1e-3); c.lastV = r.v; p.acc = lerp(p.acc ?? 0, acc, 0.2);
     c.root.position.set(p.x, p.y, p.z); c.root.rotation.y = yaw;
-    const big = r.tiny ? 0.5 : r.mighty ? 1.3 : r.fluffy ? 1.18 : 1; c.size ??= 1; if (c.size !== big) { c.size = Math.abs(big - c.size) < 0.004 ? big : lerp(c.size, big, 1 - Math.exp(-dt * 13)); c.root.scale.setScalar(r.spec.scale * c.size); }
+    const big = moveSize(r); c.size ??= 1; if (c.size !== big) { c.size = Math.abs(big - c.size) < 0.004 ? big : lerp(c.size, big, 1 - Math.exp(-dt * 13)); c.root.scale.setScalar(r.spec.scale * c.size); }
     let slope = 0, bank = 0;
     if (r.grounded) { const a = r.path.val(r.path.ty, r.s), rel = wrapPi(yaw - Math.atan2(r.path.val(r.path.tx, r.s), r.path.val(r.path.tz, r.s))), b = r.path.val(r.path.b, r.s), extra = r.g.ramp > 0 ? 0.2 : 0; slope = -Math.atan(a * Math.cos(rel) + extra + b * -Math.sin(rel)); bank = -Math.atan(b * Math.cos(rel) + a * Math.sin(rel)); }
     p.slope = lerp(p.slope ?? 0, slope, 1 - Math.exp(-dt * 14)); p.bank = lerp(p.bank ?? 0, bank, 1 - Math.exp(-dt * 14));

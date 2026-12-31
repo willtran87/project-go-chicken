@@ -1,7 +1,7 @@
 import { boost, course, jump, pad, patrol, slick } from './tour.js';
 
 const golf = course('golf', 'Par for the Coop', 'Putt through the windmill', 1, 'farm', {
-  tip: 'Aim for the black cup beneath the red flag. It spits you out ahead of the pack.',
+  tip: 'Aim for the black cup beneath the red flag. It spits you out further down the course.',
   points: [
     [0, 0, 0],
     [0, 0, 65],

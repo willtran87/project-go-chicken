@@ -163,7 +163,7 @@ export class AI {
     const trouble = () => race.threat(r) || race.dangers(r, 6 + r.v * 0.25).some((h) => h.ahead > 1 && Math.abs(h.d - r.d) < h.r + 0.6);
     switch (r.spec.id) {
       case 'ace': return r.boostT <= 0 && r.grounded && (straight || r.g.off);
-      case 'scorch': return race.racers.some((q) => !q.done && q !== r && q.state === 'run' && q.safe <= 0 && inBreath(r, q));
+      case 'scorch': return race.racers.some((q) => !q.done && q !== r && q.state === 'run' && q.safe <= 0 && inBreath(race, r, q));
       case 'pip': return trouble() || birds(-3, 5, 2) >= (r.kernels > 5 ? 1 : 2);
       case 'disco': return birds(-14, -1, 20) >= (r.kernels > 5 ? 1 : 2);
       case 'bertha': return birds(-1.5, 5, 2.2) >= 1 || race.threat(r);

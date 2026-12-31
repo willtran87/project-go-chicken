@@ -87,7 +87,7 @@ These are the usual controls. To change them, choose Settings, then Controls, fr
 - **Trick:** tap hop as you leave a ramp.
 - **Hurdles.** Tap hop just before a standing bar in the Cluckosseum for a higher jump.
 - **Slipstream:** run close behind another bird.
-- **Flying start:** press run just before GO. Too early and you will fluster.
+- **Flying start:** press run just before GO. Too early and you will fluster. With touch or auto-run, press hop instead.
 
 ## Signature moves
 
