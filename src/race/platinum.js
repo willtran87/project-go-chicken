@@ -1,5 +1,7 @@
 import { clamp, lerp } from './path.js';
+import { full, pocket } from './items.js';
 import { useMove, breathe, MOVES } from './moves.js';
+import { statTop } from './racer.js';
 import {
   gust,
   ARC,
@@ -23,6 +25,11 @@ import {
 
 const pull = (x, target, rate, dt) => lerp(x, target, 1 - Math.exp(-rate * dt));
 const items = ['shell', 'pepper', 'crow', 'pepper3', 'golden'];
+// Top speeds for races here. On the road slower birds win time back in corners
+// and slides, but these courses have none, so the speeds sit closer together.
+// Cotton is slowest because her long glide is worth the most. Time trials keep
+// every bird's own speed. Check changes with tools/test-fair.mjs.
+const RACE_TOP = { ace: 3.3, marigold: 2.9, scorch: 3.6, pip: 2.6, disco: 3.5, bertha: 3.4, cotton: 2, squeaks: 3.4 };
 // Decide once per approach, independent of frame rate and item RNG. Less
 // experienced rivals take the safe line more often and still race for rings.
 // How hard a bend on the moons throws a bird to the outside, in metres a second.
@@ -49,6 +56,7 @@ export class Platinum {
     });
     race.racers.forEach((r, i) => {
       r.path = race.track.main;
+      if (race.useMoves) r.top = statTop(RACE_TOP[r.spec.id]);
       r.lap = 1;
       r.s = r.total = r.z = -Math.floor(i / 4) * 4;
       r.d = race.racers.length === 1 ? 0 : ((i % 4) - 1.5) * 3.8;
@@ -224,11 +232,7 @@ export class Platinum {
       r.time += dt;
       r.lapT += dt;
       this.wearOff(r, dt);
-      if (r.roll > 0 && (r.roll -= dt) <= 0) {
-        r.item = r.nextItem;
-        r.itemN = r.item === 'pepper3' ? 3 : 1;
-        r.emit('itemready');
-      }
+      if (r.roll > 0 && (r.roll -= dt) <= 0) pocket(r);
       if (c.item) R.useItem(r, c.back);
       if (c.move && R.useMoves) useMove(R, r);
       if (r.moveT > 0 && r.spec.id === 'scorch') breathe(R, r);
@@ -514,7 +518,7 @@ export class Platinum {
     for (const o of this.loot) {
       if (o.ready[r.i] > R.time || Math.abs(o.s - s) > 2 || Math.hypot(r.d - o.d, r.y - o.h) > 2.4) continue;
       if (o.kind === 'box') {
-        if (r.item || r.roll > 0) continue;
+        if (full(r)) continue;
         r.nextItem = items[Math.floor(R.rnd() * (r.rank < 3 ? 3 : items.length))];
         r.roll = 0.95;
         r.emit('box', { b: o });

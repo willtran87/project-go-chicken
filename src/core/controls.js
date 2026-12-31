@@ -1,6 +1,6 @@
 // Who presses what: the usual controls, each player's own changes, and a name for every key and button.
 // Keys are KeyboardEvent codes. On a gamepad 'b5' is button 5, and 'a0-' is axis 0 pushed left or up.
-export const ACTIONS = { u: 'Run', d: 'Brake', l: 'Steer left', r: 'Steer right', hop: 'Hop, slide and flap', item: 'Use item', move: 'Signature move', back: 'Look and throw behind' };
+export const ACTIONS = { u: 'Run', d: 'Brake', l: 'Steer left', r: 'Steer right', hop: 'Hop, slide and flap', item: 'Use item', move: 'Signature move', back: 'Look back, reverse throw' };
 
 const PAD = { u: ['b0', 'b7'], d: ['b1', 'b6'], l: ['a0-', 'b14'], r: ['a0+', 'b15'], hop: ['b2', 'b5'], item: ['b3'], move: ['b4'], back: ['b10', 'b11'] };
 const USUAL = {
@@ -35,7 +35,7 @@ function name(code) {
   const k = layout?.get(code); if (k) return k.toUpperCase().length === 1 ? k.toUpperCase() : k;
   return NAMES[code] ?? code.replace(/^(Key|Digit)/, '').replace(/^Numpad/, 'Num ');
 }
-const safe = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;'), box = (s) => `<kbd>${safe(s)}</kbd>`;
+const safe = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;'), box = (s) => `<kbd${s.length > 1 ? '' : ' class="one"'}>${safe(s)}</kbd>`;
 export const plain = (code) => safe(name(code)), kbd = (code) => box(name(code));
 
 export class Controls {

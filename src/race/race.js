@@ -1,6 +1,7 @@
 import { Platinum } from './platinum.js';
 import { AI } from './ai.js';
 import { bumpAt, DRAFT, layBumps, pickRivals, rivalPace } from './feel.js';
+import { chase, draw, empty, full, lob, MAGNET, magnets, pocket, press, rain, spend, spook, throwItem, trails, turnTo } from './items.js';
 import { breathe, useMove } from './moves.js';
 import { clamp, lerp, rng, wrapPi } from './path.js';
 import { CAST, Racer } from './racer.js';
@@ -11,29 +12,12 @@ export const CLASSES = {
   rooster: { name: 'Rooster', pace: 1.14, skill: 1, note: 'Fast and unforgiving' },
 };
 export const POINTS = [15, 12, 10, 8, 6, 4, 2, 1];
-export const ITEMS = {
-  pepper: { name: 'Hot Pepper', tip: 'A burst of speed' },
-  pepper3: { name: 'Pepper Trio', tip: 'Three bursts of speed' },
-  fried: { name: 'Fried Egg', tip: 'Drop it behind you' },
-  bowling: { name: 'Bowling Egg', tip: 'Rolls and bounces' },
-  chick: { name: 'Angry Chick', tip: 'Hunts the racer ahead' },
-  shell: { name: 'Shell Helmet', tip: 'Shrugs off one hit' },
-  crow: { name: 'Big Crow', tip: 'Flattens everyone nearby' },
-  golden: { name: 'Golden Egg', tip: 'Nothing can stop you' },
-  fox: { name: 'The Fox', tip: 'Goes after first place' },
-};
-// chance of each item by position: [first ... last]
-const ODDS = {
-  pepper: [4, 22, 26, 14], pepper3: [0, 4, 14, 24], fried: [36, 16, 5, 0], bowling: [16, 20, 12, 4], chick: [0, 16, 20, 12],
-  shell: [32, 12, 6, 2], crow: [12, 8, 6, 4], golden: [0, 0, 6, 26], fox: [0, 2, 5, 14],
-};
-
 /** One race: no graphics, no sound, just rules. Views listen for events. */
 export class Race {
   /** `below(x, y, z)` finds the scenery under a bird that has left the road: { y, water }, or null for thin air. */
   constructor(track, { entries, cls = 'hen', laps, seed = 1, items = true, mode = 'race', moves = mode !== 'trial', below = null, rivals = [] }) {
     this.track = track; this.laps = laps ?? track.def.laps ?? 3; this.cls = CLASSES[cls]; this.pace = this.cls.pace; this.rnd = rng(seed);
-    this.mode = mode; this.useItems = items; this.useMoves = moves; this.below = below; this.listeners = []; this._p = {}; this._g = {};
+    this.mode = mode; this.useItems = items; this.pockets = items && mode !== 'trial' ? 2 : 1; this.useMoves = moves; this.below = below; this.listeners = []; this._p = {}; this._g = {};
     this.time = 0; this.phase = 'count'; this.countT = 4.2; this.lastBeep = 4; this.order = []; this.things = []; this.uid = 0;
     this.racers = entries.map((e, i) => {
       const r = new Racer(this, i, CAST.find((c) => c.id === e.id));
@@ -141,10 +125,10 @@ export class Race {
       // Keep the cool-down run animated without affecting anyone still racing.
       if (r.done) continue;
       r.time += dt; r.lapT += dt;
-      if (inp.item && this.phase === 'race') this.useItem(r, inp.back);
+      if (this.phase === 'race') press(this, r, inp);
       if (inp.move) useMove(this, r);
       if (r.moveT > 0 && r.spec.id === 'scorch') breathe(this, r);
-      if (r.roll > 0 && (r.roll -= dt) <= 0) { r.roll = 0; r.item = r.nextItem; r.itemN = r.item === 'pepper3' ? 3 : 1; this.emit('itemready', { r }); }
+      if (r.roll > 0 && (r.roll -= dt) <= 0) pocket(r);
       this.pickups(r);
       for (const h of this.hoops) {
         if (r.state !== 'run' || r.path !== h.path || (r.hoops & h.bit) || Math.abs(r.s - h.s) > 0.65) continue;
@@ -159,6 +143,7 @@ export class Race {
     this.bumps(dt);
     this.drafts(dt);
     this.hazardHits();
+    trails(this); magnets(this);
     this.updateThings(dt);
     for (const b of this.targets) if (b.off > 0) b.off -= dt;
     this.rank();
@@ -189,8 +174,8 @@ export class Race {
       if (!first) { r.laps.push(r.lapT); r.lapT = 0; }
       if (r.lap > this.laps) {
         r.lap = this.laps; r.done = true;
-        r.roll = r.moveT = 0;
-        r.item = null; this.order.push(r); r.place_ = this.order.length;
+        r.moveT = 0;
+        empty(r); this.order.push(r); r.place_ = this.order.length;
         this.emit('finish', { r, place: this.order.length });
       } else if (!first) this.emit('lap', { r, lap: r.lap, last: r.lap === this.laps });
     }
@@ -215,13 +200,14 @@ export class Race {
 
   pickups(r) {
     if (r.done || r.state === 'respawn') return;
+    const pull = r.magnet > 0 ? MAGNET.corn : 1.45, far = Math.max(2, pull);
     for (const b of this.targets) {
-      if (b.off > 0 || b.path !== r.path || Math.abs(b.x - r.x) > 2 || Math.abs(b.z - r.z) > 2) continue;
-      const box = b.kind === 'box', R = box ? 1.75 : 1.45;
-      if ((b.x - r.x) ** 2 + (b.z - r.z) ** 2 > R * R || Math.abs(b.y - r.y) > (box ? 2.6 : 2.2)) continue;
+      if (b.off > 0 || b.path !== r.path || Math.abs(b.x - r.x) > far || Math.abs(b.z - r.z) > far) continue;
+      const box = b.kind === 'box', R = box ? 1.75 : pull;
+      if ((b.x - r.x) ** 2 + (b.z - r.z) ** 2 > R * R || Math.abs(b.y - r.y) > (box ? 2.6 : r.magnet > 0 ? 5 : 2.2)) continue;
       if (box) {
-        if (r.item || r.roll > 0) continue;
-        b.off = 4; r.nextItem = this.draw(r); r.roll = 1.5;
+        if (full(r)) continue;
+        b.off = 4; r.nextItem = draw(this, r); r.roll = 1.5;
         this.emit('box', { r, b });
       } else {
         b.off = 14; r.kernels = Math.min(10, r.kernels + 1);
@@ -232,40 +218,26 @@ export class Race {
     }
   }
 
-  draw(r) {
-    const n = this.racers.length, f = n > 1 ? (r.rank / (n - 1)) * 3 : 1, i = Math.min(2, Math.floor(f)), t = f - i;
-    const foxOut = this.things.some((x) => x.t === 'fox') || this.time < 14 || r.rank <= this.order.length;
-    let sum = 0;
-    const w = Object.entries(ODDS).map(([k, o]) => { const q = (k === 'fox' && foxOut) || (n === 1 && !k.startsWith('pepper')) ? 0 : lerp(o[i], o[i + 1], t); sum += q; return [k, q]; });
-    let x = this.rnd() * sum;
-    for (const [k, q] of w) if ((x -= q) <= 0) return k;
-    return 'pepper';
-  }
-
   useItem(r, back) {
-    if (!r.item || r.roll > 0 || r.busy || r.done || r.recovery > 0) return; // nothing to gain while being fished out of the sea
+    if (!r.item || (r.roll > 0 && this.pockets < 2) || r.busy || r.done || r.recovery > 0) return; // nothing to gain while being fished out of the sea
     const k = r.item;
     const leader = k === 'fox' && this.racers.find((q) => !q.done && q.rank === this.order.length);
-    if (k === 'fox' && (!leader || leader === r)) {
-      if (r.human !== null) this.emit('nofox', { r });
+    if ((k === 'fox' && (!leader || leader === r)) || (k === 'rain' && r.rank <= this.order.length)) {
+      if (r.human !== null) this.emit('nofox', { r, item: k });
       return;
     }
-    if (--r.itemN <= 0) r.item = null;
+    spend(r);
     this.emit('use', { r, item: k, back });
-    const yaw = r.dir + (back ? Math.PI : 0);
     if (k === 'pepper' || k === 'pepper3') r.boost(1.35, 0.42, 'pepper');
-    else if (k === 'golden') { r.golden = 7; r.squash = 0; r.scare = 0; }
+    else if (k === 'golden') { r.golden = 7; r.squash = r.scare = r.wet = 0; }
     else if (k === 'shell') r.shell = 22;
-    else if (k === 'fried') this.spawn(r, 'fried', { yaw: r.dir + Math.PI, off: 2.4, v: 0, life: 60, r: 1.15 });
-    else if (k === 'bowling') this.spawn(r, 'bowling', { yaw, off: 2.2, v: Math.max(r.v, 0) + (back ? 14 : 20), life: 6, r: 1.0 });
-    else if (k === 'chick') {
-      const t = this.racers.find((q) => !q.done && q.rank === r.rank - 1) ?? null;
-      this.spawn(r, 'chick', { yaw: r.dir, off: 2, v: 39 * this.pace, life: 12, r: 0.95, target: t });
-    } else if (k === 'fox') this.spawn(r, 'fox', { yaw: r.dir, off: 3, v: 52 * this.pace, life: 26, r: 1.7, target: leader });
+    else if (k === 'rain') rain(this, r);
+    else if (k === 'magnet') r.magnet = MAGNET.time;
+    else if (k === 'fox') this.spawn(r, 'fox', { yaw: r.dir, off: 3, v: 52 * this.pace, life: 26, r: 1.7, target: leader });
     else if (k === 'crow') {
       for (const q of this.racers) if (q !== r && Math.hypot(q.x - r.x, this.gapZ(q, r)) < 15 && Math.abs(q.y - r.y) < 6) { if (q.hit('crow', r, 0.6)) { const a = Math.atan2(q.x - r.x, this.gapZ(q, r)); q.kx += Math.sin(a) * 14; q.kz += Math.cos(a) * 14; } }
       for (const x of this.things) if (x.owner !== r && Math.hypot(x.x - r.x, x.z - r.z) < 18) x.dead = 'crow';
-    }
+    } else throwItem(this, r, k, back);
   }
 
   spawn(r, t, o) {
@@ -281,15 +253,14 @@ export class Race {
       x.age += dt; x.life -= dt;
       if (x.life <= 0) x.dead ??= 'time';
       if (x.dead) continue;
+      if (x.t === 'scarecrow' && !x.air) spook(this, x);
+      if (x.dead) continue;
       if (x.v) {
         if (x.t === 'fox' && x.target?.done) { x.dead = 'time'; continue; } // first place got home, so it gives up
-        const t = x.target?.done ? null : x.target, p = x.path;
+        const t = x.target?.done ? null : x.target;
         if (t || x.t === 'chick') { // with nobody left to hunt, a chick keeps to the road
           const near = t ? Math.hypot(t.x - x.x, t.z - x.z) : Infinity, gap = t ? t.total - this.totalOf(x) : 0;
-          let want;
-          if (near < (x.t === 'fox' ? 16 : 20) && Math.abs(gap) < 40) want = Math.atan2(t.x - x.x, t.z - x.z);
-          else { const q = p.id && x.s + 9 > p.len ? T.main.pos(p.branch.sOut + 6, 0, this._p) : p.pos(x.s + 9, clamp(x.d * 0.8, -4, 4), this._p); want = Math.atan2(q.x - x.x, q.z - x.z); }
-          x.yaw += clamp(wrapPi(want - x.yaw), -dt * 7, dt * 7);
+          turnTo(x, chase(this, x, t, near, gap), dt);
           if (x.t === 'fox') { x.near = near; if (near < 30 && !x.howl) { x.howl = true; this.emit('foxnear', { x, r: t }); } x.v = near < 22 ? Math.max(t.v + 13, 34) : 52 * this.pace; }
         }
         x.x += Math.sin(x.yaw) * x.v * dt; x.z += Math.cos(x.yaw) * x.v * dt; x.spin += (x.v * dt) / 0.65;
@@ -301,10 +272,13 @@ export class Race {
           x.yaw = 2 * a.yaw - x.yaw; x.bounces = (x.bounces ?? 0) + 1;
           if (x.t === 'bowling') { this.emit('clack', { x }); if (x.bounces > 5) x.dead = 'wall'; }
         }
-        T.ground(x.path, x.s, x.d, g);
-        if (this.crests.length && g.y > -1e6) g.y += bumpAt(this, x.path, x.s, x.d)?.y ?? 0;
-        if (g.y === -Infinity) { if (x.t === 'bowling') { x.vy -= 34 * dt; x.y += x.vy * dt; if (x.y < x.path.val(x.path.y, x.s) - 12) x.dead = 'fall'; } else x.y += (x.path.val(x.path.y, x.s) + 1.5 - x.y) * Math.min(1, dt * 8); }
-        else { x.vy = 0; x.y += (g.y - x.y) * Math.min(1, dt * 22); }
+        if (x.air) lob(this, x, g, dt);
+        else {
+          T.ground(x.path, x.s, x.d, g);
+          if (this.crests.length && g.y > -1e6) g.y += bumpAt(this, x.path, x.s, x.d)?.y ?? 0;
+          if (g.y === -Infinity) { if (x.t === 'bowling') { x.vy -= 34 * dt; x.y += x.vy * dt; if (x.y < x.path.val(x.path.y, x.s) - 12) x.dead = 'fall'; } else x.y += (x.path.val(x.path.y, x.s) + 1.5 - x.y) * Math.min(1, dt * 8); }
+          else { x.vy = 0; x.y += (g.y - x.y) * Math.min(1, dt * 22); }
+        }
       }
       for (const r of this.racers) {
         if (r === x.owner && x.age < (x.t === 'fried' ? 0.9 : 0.55)) continue;
@@ -312,6 +286,7 @@ export class Race {
         const R = x.r + r.rad;
         if ((r.x - x.x) ** 2 + (r.z - x.z) ** 2 > R * R || Math.abs(r.y - x.y) > 1.7) continue;
         if (r.state !== 'run' || r.safe > 0) { if (x.t !== 'fox') continue; }
+        if (x.t === 'scarecrow') { x.dead = 'hit'; if (r.golden <= 0) r.stumble(0.5); break; }
         if (x.t === 'fox' && r !== x.target) { r.hit('bump', x, 0.3); continue; }
         r.hit(x.t === 'fried' ? 'slip' : x.t, x, x.t === 'fox' ? 2 : 1);
         x.dead = 'hit';
@@ -458,7 +433,8 @@ export class Race {
       if (h.t === 'hurdle' && h.down > this.time) continue;
       out.push({ ahead, d: h.d, r: h.t === 'hurdle' ? 3 : h.r, hop: h.t === 'hurdle', block: h.t === 'cross' });
     }
-    for (const x of this.things) if (x.path === p && x.t === 'fried') { const ahead = p.delta(x.s, r.s); if (ahead > 0 && ahead < far) out.push({ ahead, d: x.d, r: x.r }); }
+    for (const x of this.things) if (x.path === p && !x.air && (x.t === 'fried' || (x.t === 'scarecrow' && !x.seen?.has(r.i)))) { const ahead = p.delta(x.s, r.s); if (ahead > 0 && ahead < far) out.push({ ahead, d: x.d, r: x.t === 'fried' ? x.r : 4 }); }
+    for (const q of this.racers) if (q.trail && q !== r && q.path === p) { const ahead = p.delta(q.s, r.s); if (ahead > 2 && ahead < 14) out.push({ ahead, d: q.d, r: 1 }); }
     return out;
   }
 

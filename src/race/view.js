@@ -5,14 +5,17 @@ import { Character } from '../render/character.js';
 import { makeHoops, tourHazard } from '../render/tour-actors.js';
 import { alignToRoad, forkChef, hurdle, movingProp, pumpkin, rollingEgg, tractor, walkingHut } from '../render/classic-actors.js';
 import { walkingCow } from '../render/cow.js';
+import { itemProp } from '../render/item-props.js';
 import { flameMaterial } from '../render/materials.js';
 import { Particles } from '../render/particles.js';
 import { boostSize, ChaseCam, landSize } from './chase-cam.js';
 import { DRAFT } from './feel.js';
+import { TRAIL } from './items.js';
 import { moveSize } from './moves.js';
 import { clamp, lerp, smooth, wrapPi } from './path.js';
 
 const STREAKS = 22, PALE = ['snow', 'wash'], streak = new THREE.Object3D(); // the wind in a slipstream, darker where the road is pale
+const THING = { fried: 1.25, bowling: 1.45, chick: 1.5, scarecrow: 1.15 }, CARRIED = { fried: 0.66, bowling: 0.75, chick: 0.8, scarecrow: 0.46 }; // how big they are on the road, and held behind a bird without hiding it
 const TAU = Math.PI * 2, rand = (a, b) => a + Math.random() * (b - a), pick = (a) => a[Math.floor(Math.random() * a.length)];
 const TIER = [[1, 1, 1], [0.35, 1.5, 2.4], [2.6, 1.3, 0.2], [2.6, 0.35, 2.2]];
 export const FEATHERS = { ace: [1, 0.98, 0.94], marigold: [0.95, 0.55, 0.16], scorch: [0.12, 0.62, 0.3], pip: [1, 0.84, 0.3], disco: [0.5, 0.3, 0.9], bertha: [0.4, 0.45, 0.55], cotton: [0.95, 0.9, 1], squeaks: [1, 0.82, 0.12] };
@@ -249,7 +252,14 @@ export class RaceView {
       case 'shellbreak': this.sound('crack', r); if (me) this.jolt(r, 0.4); fx.burst(20, () => ({ cell: 'shard', x: r.x, y: r.y + 1.5, z: r.z, vx: rand(-7, 7), vy: rand(2, 9), vz: rand(-7, 7), size: rand(0.25, 0.5), life: 1.1, color: [1, 0.95, 0.86], grav: 20, floor: r.y + 0.08, spin: 8, drag: 0.8 })); break;
       case 'box': this.sound('box', r); fx.burst(16, () => ({ cell: 'shard', x: e.b.x, y: e.b.y + 1.3, z: e.b.z, vx: rand(-6, 6) + Math.sin(r.dir) * r.v * 0.5, vy: rand(1, 8), vz: rand(-6, 6) + Math.cos(r.dir) * r.v * 0.5, size: rand(0.25, 0.55), life: 0.9, color: pick([[1, 0.4, 0.65], [1, 0.84, 0.25], [0.2, 0.8, 0.82]]), grav: 16, spin: rand(-9, 9), drag: 0.8 })); fx.emit({ cell: 'ring', x: e.b.x, y: e.b.y + 1.2, z: e.b.z, size: 0.8, grow: 8, life: 0.3, color: [1.8, 1.6, 1.2], add: 0.7 }); break;
       case 'corn': this.sound('corn', r, { rate: 1 + r.kernels * 0.045 }); fx.burst(4, () => ({ cell: 'spark', x: e.b.x, y: e.b.y + 0.8, z: e.b.z, vx: rand(-3, 3) + Math.sin(r.dir) * r.v * 0.6, vy: rand(1, 5), vz: rand(-3, 3) + Math.cos(r.dir) * r.v * 0.6, size: 0.45, life: 0.45, color: [2.4, 1.7, 0.4], add: 1 })); break;
-      case 'use': b.kick = 1; if (e.item === 'crow') { this.sound('crow', r, { v: 1.2 }); b.gawp = 1.1; for (let i = 0; i < 3; i++) setTimeout(() => this.ring(r.x, r.y + 0.6 + i * 0.5, r.z, '#ffe08a', 16, 0.6), i * 110); this.jolt(r, 0.5); } else if (e.item === 'golden') { this.sound('golden', r); this.ring(r.x, r.y + 0.6, r.z, '#ffc53a', 9, 0.6); } else if (e.item === 'shell') this.sound('helmet', r); else if (e.item === 'fox') this.sound('foxout', r); else if (e.item === 'chick') this.sound('cheep', r); else if (!e.item.startsWith('pepper')) this.sound('throw', r); break;
+      case 'use': b.kick = 1; if (e.item === 'crow') { this.sound('crow', r, { v: 1.2 }); b.gawp = 1.1; for (let i = 0; i < 3; i++) setTimeout(() => this.ring(r.x, r.y + 0.6 + i * 0.5, r.z, '#ffe08a', 16, 0.6), i * 110); this.jolt(r, 0.5); } else if (e.item === 'golden') { this.sound('golden', r); this.ring(r.x, r.y + 0.6, r.z, '#ffc53a', 9, 0.6); } else if (e.item === 'shell') this.sound('helmet', r); else if (e.item === 'fox') this.sound('foxout', r); else if (e.item === 'chick') this.sound('cheep', r); else if (e.item === 'rain') { this.sound('stomp', r, { v: 0.8, rate: 0.6 }); this.sound('whoosh', r, { rate: 0.7 }); this.ring(r.x, r.y + 0.6, r.z, '#8fc8ff', 12, 0.6); } else if (e.item === 'magnet') this.sound('charge3', r, { rate: 0.6 }); else if (!e.item.startsWith('pepper')) this.sound('throw', r); break;
+      case 'trail': b.kick = 0.6; this.sound('pop', r, { v: 0.6, rate: 0.8 }); break;
+      case 'block': b.impulse(-2); this.sound('crack', r); if (me) this.jolt(r, 0.25); this.smash(e.item, e.x); fx.burst(10, () => ({ cell: 'star', x: e.x.x, y: e.x.y + 0.7, z: e.x.z, vx: rand(-6, 6), vy: rand(1, 6), vz: rand(-6, 6), size: 0.4, life: 0.5, color: [2, 1.7, 0.6], add: 0.6, drag: 2, spin: 7 })); break;
+      case 'tripped': this.smash(e.item, r); break;
+      case 'soaked': this.sound('splash', r, { v: 0.6, rate: 1.3 }); this.voice(r, 'bawk'); if (me) this.jolt(r, 0.2); break;
+      case 'spooked': this.voice(r, 'bawk', 1); this.plume(r, 9); b.impulse(5); if (me) this.jolt(r, 0.3); break;
+      case 'foxscared': this.sound('howl', e.x, { v: 0.7, rate: 1.5 }); break;
+      case 'plop': this.sound(e.x.t === 'fried' ? 'splat' : 'bump', e.x, { v: 0.6 }); fx.burst(8, () => ({ x: e.x.x, y: e.x.y + 0.15, z: e.x.z, vx: rand(-4, 4), vy: rand(0.4, 2), vz: rand(-4, 4), size: 0.45, grow: 2, life: 0.45, color: [0.95, 0.9, 0.8], drag: 3 })); break;
       case 'move': this.showMove(r, e.id); break;
       case 'nomove': if (me) this.sound('clack', r, { v: 0.5, rate: 0.7 }); break;
       case 'dazzled': b.dazzle = 1.5; this.voice(r, 'bawk'); if (me) this.jolt(r, 0.2); break;
@@ -300,19 +310,41 @@ export class RaceView {
 
   addThing(x) {
     let g;
-    if (x.t === 'fox') { g = foxRig(); } else { g = new THREE.Group(); const m = makeProp({ fried: 'fried', bowling: 'bowling', chick: 'chick' }[x.t]); m.scale.setScalar({ fried: 1.25, bowling: 1.45, chick: 1.5 }[x.t]); if (x.t === 'bowling') m.position.y = 1.05; g.add(m); g.m = m; }
+    if (x.t === 'fox') { g = foxRig(); } else { g = new THREE.Group(); const m = itemProp(x.t); m.scale.setScalar(THING[x.t]); if (x.t === 'bowling') m.position.y = 1.05; g.add(m); g.m = m; }
     this.scene.add(g); this.items.set(x.id, { x, g, t: 0 });
-    if (x.t === 'fried') { g.scale.set(0.2, 2, 0.2); }
+    if (x.t === 'fried' && !x.air) { g.scale.set(0.2, 2, 0.2); }
+  }
+
+  /** What is left of an item that did its job: shell and yolk, feathers, or straw. */
+  smash(item, at) {
+    const straw = item === 'scarecrow', chick = item === 'chick', c = straw ? [0.95, 0.72, 0.28] : chick ? [1, 0.84, 0.3] : [1, 0.97, 0.9];
+    this.sound(straw ? 'clack' : chick ? 'cheep' : 'splat', at);
+    this.fx.burst(12, () => ({ cell: chick ? 'feather' : 'shard', x: at.x, y: at.y + 0.8, z: at.z, vx: rand(-6, 6), vy: rand(2, 7), vz: rand(-6, 6), size: 0.35, life: 0.9, color: c, grav: chick ? 4 : 18, drag: 1.4, spin: 7, floor: at.y + 0.05 }));
+    if (!chick && !straw) this.fx.burst(6, () => ({ cell: 'drop', x: at.x, y: at.y + 0.7, z: at.z, vx: rand(-4, 4), vy: rand(2, 6), vz: rand(-4, 4), size: 0.4, life: 0.8, color: [1.1, 0.68, 0.06], grav: 18, floor: at.y + 0.05 }));
   }
 
   dropThing(x, why) {
     const v = this.items.get(x.id); if (!v) return; this.items.delete(x.id); this.scene.remove(v.g);
-    if (why === 'time' && x.t === 'fried') return;
+    if (why === 'time' && (x.t === 'fried' || x.t === 'scarecrow')) return;
     if (x.t === 'fox') { this.fx.burst(24, () => ({ x: x.x, y: x.y + 1.2, z: x.z, vx: rand(-5, 5), vy: rand(0, 5), vz: rand(-5, 5), size: 1, grow: 2.4, life: 0.8, color: [1, 0.75, 0.55], drag: 2.4 })); return; }
-    const c = x.t === 'chick' ? [1, 0.84, 0.3] : [1, 0.97, 0.9];
-    this.sound(x.t === 'chick' ? 'cheep' : 'splat', x);
-    this.fx.burst(12, () => ({ cell: x.t === 'chick' ? 'feather' : 'shard', x: x.x, y: x.y + 0.8, z: x.z, vx: rand(-6, 6), vy: rand(2, 7), vz: rand(-6, 6), size: 0.35, life: 0.9, color: c, grav: x.t === 'chick' ? 4 : 18, drag: 1.4, spin: 7, floor: x.y + 0.05 }));
-    if (x.t !== 'chick') this.fx.burst(6, () => ({ cell: 'drop', x: x.x, y: x.y + 0.7, z: x.z, vx: rand(-4, 4), vy: rand(2, 6), vz: rand(-4, 4), size: 0.4, life: 0.8, color: [1.1, 0.68, 0.06], grav: 18, floor: x.y + 0.05 }));
+    this.smash(x.t, x);
+  }
+
+  /** What a bird has with it: an item held out behind, a raincloud overhead, a magnet at its side. */
+  carried(c, r, p, dt) {
+    const s = c.carry ??= { at: 0 }, want = r.trail ? r.item : null, hang = (k, on, size) => {
+      const g = s[k]; if (on && !g) { s[k] = itemProp(k); s[k].k = 0; this.scene.add(s[k]); }
+      if (!s[k]) return null;
+      s[k].k = clamp(s[k].k + (on ? dt : -dt) * 5, 0, 1); s[k].visible = s[k].k > 0.01; s[k].scale.setScalar(Math.max(0.01, s[k].k) * size); return s[k].visible ? s[k] : null;
+    };
+    if (s.item !== want) { if (s.held) this.scene.remove(s.held); s.item = want; s.held = want && itemProp(want); s.at = 0; if (want) this.scene.add(s.held); }
+    if (s.held) {
+      s.at = Math.min(1, s.at + dt * 7); const back = lerp(0.6, TRAIL.back - 0.5, s.at), hop = Math.abs(Math.sin(this.t * 9 + r.i)) * 0.16, a = p.dir + clamp(p.rate ?? 0, -3, 3) * -0.09; // it swings a little behind you in bends
+      s.held.scale.setScalar(CARRIED[want] * s.at); s.held.position.set(p.x - Math.sin(a) * back, p.y + hop + (want === 'bowling' ? 0.5 : want === 'fried' ? 0.3 : 0), p.z - Math.cos(a) * back); s.held.rotation.set(want === 'bowling' ? this.t * 12 : 0, p.dir + (want === 'scarecrow' || want === 'chick' ? Math.PI : 0), 0, 'YXZ');
+    }
+    const cloud = hang('cloud', r.wet > 0, 0.6), mag = hang('magnet', r.magnet > 0, 0.7), top = 2.5 * r.spec.scale * (c.size ?? 1);
+    if (cloud) { cloud.position.set(p.x, p.y + top + Math.sin(this.t * 3 + r.i) * 0.08, p.z); cloud.rotation.y = this.t * 0.5; }
+    if (mag) { mag.position.set(p.x + Math.sin(p.dir) * 0.35, p.y + top - 0.75 + Math.sin(this.t * 6) * 0.06, p.z + Math.cos(p.dir) * 0.35); mag.rotation.set(0.5 + Math.sin(this.t * 22) * 0.06, p.dir, 0, 'YXZ'); }
   }
 
   // ---------------------------------------------------------- every frame
@@ -332,7 +364,9 @@ export class RaceView {
     }
     for (const v of this.items.values()) {
       const { x, g } = v; v.t += dt; g.position.set(x.x, x.y, x.z);
-      if (x.t === 'fried') { const k = 1 + 0.5 * Math.exp(-v.t * 7) * Math.cos(v.t * 24), y = Math.max(0, 1 - v.t * 5); g.scale.set(k * (1 - y), 1 + y, k * (1 - y)); g.position.y += 0.06 + y; }
+      if (x.air) { g.scale.setScalar(clamp(0.3 + x.age, 0, 1)); g.rotation.set(x.spin, x.yaw, 0, 'YXZ'); v.t = 0; continue; }
+      if (x.t === 'scarecrow') { const k = Math.min(1, v.t * 6), left = Math.min(1, x.life); g.scale.setScalar(k * left); g.rotation.set(0, x.yaw + Math.sin(v.t * 2.1) * 0.25, Math.sin(v.t * 9) * 0.07 + 0.3 * Math.exp(-v.t * 5) * Math.cos(v.t * 20)); }
+      else if (x.t === 'fried') { const k = 1 + 0.5 * Math.exp(-v.t * 7) * Math.cos(v.t * 24), y = Math.max(0, 1 - v.t * 5); g.scale.set(k * (1 - y), 1 + y, k * (1 - y)); g.position.y += 0.06 + y; }
       else if (x.t === 'bowling') { g.rotation.set(0, x.yaw, 0); g.m.rotation.x = x.spin; if (Math.random() < dt * 40) this.puff(x.x, x.y + 0.2, x.z, [1, 0.96, 0.9], 0.4, 0.3, 1.2); }
       else if (x.t === 'chick') { g.rotation.set(0.25, x.yaw, Math.sin(v.t * 32) * 0.2); g.position.y += Math.abs(Math.sin(v.t * 18)) * 0.35; if (Math.random() < dt * 34) this.puff(x.x, x.y + 0.2, x.z, [1, 0.8, 0.5], 0.35, 0.3, 1.2); }
       else g.run(x, v.t);
@@ -358,6 +392,7 @@ export class RaceView {
     if (r.grounded) { const a = r.path.val(r.path.ty, r.s), rel = wrapPi(yaw - Math.atan2(r.path.val(r.path.tx, r.s), r.path.val(r.path.tz, r.s))), b = r.path.val(r.path.b, r.s), extra = r.g.ramp > 0 ? 0.2 : 0; slope = -Math.atan(a * Math.cos(rel) + extra + b * -Math.sin(rel)); bank = -Math.atan(b * Math.cos(rel) + a * Math.sin(rel)); }
     p.slope = lerp(p.slope ?? 0, slope, 1 - Math.exp(-dt * 14)); p.bank = lerp(p.bank ?? 0, bank, 1 - Math.exp(-dt * 14));
     if (c.gawp > 0) c.gawp -= dt;
+    this.carried(c, r, p, dt);
     c.update(dt, { speed: r.v, grounded: r.grounded, drift: r.drift, steer: r.steer, flap: r.flap, state: r.state, stateT: r.stateT, stateLen: r.stateLen, spin: Math.sign(r.hitSpin) * Math.max(1, Math.abs(r.hitSpin) - 1), boost: r.boostT > 0, trick: r.trick, trickT: r.trickT, squash: r.squash, golden: r.golden, roast: r.roast, shell: r.shell, safe: r.safe, accel: p.acc, vy: r.grounded ? 0 : r.vy, yawRate: p.rate, slope: p.slope, bank: p.bank, ready: race.phase === 'count' && race.countT < 3.3, gawp: clamp(c.gawp ?? 0, 0, 1) });
     // blob shadow keeps everyone glued to the ground, even in mid-air
     const gy = r.g.y > -1e6 ? r.g.y : -999; c.shadow.visible = gy > -900 && r.state !== 'respawn'; c.shadow.position.set(p.x, gy + 0.07 + (r.path.id ? 0.04 : 0), p.z); c.shadow.rotation.set(p.slope, yaw, p.bank, 'YXZ'); const h = clamp((p.y - gy) / 7, 0, 1); c.shadow.scale.setScalar(r.spec.scale * c.size * lerp(1.05, 0.7, h)); c.shadow.material.opacity = lerp(0.5, 0.22, h);
@@ -376,6 +411,12 @@ export class RaceView {
     if (r.golden > 0 && Math.random() < dt * 60) fx.emit({ cell: 'star', x: p.x + rand(-0.6, 0.6), y: p.y + rand(0.1, 1.5), z: p.z + rand(-0.6, 0.6), vy: rand(0.5, 2), size: rand(0.18, 0.42), life: 0.6, color: [2.6, 1.8, 0.4], add: 1, spin: 5 });
     if (r.roast > 0 && Math.random() < dt * 14 * r.roast) this.puff(p.x, p.y + 1.2, p.z, [0.14, 0.12, 0.13], 0.4, 0.8, 1.2, 0.6);
     if (r.flap && Math.random() < dt * 14) this.plume(r, 1, 0.3);
+    if (r.wet > 0) for (let i = 0; i < 2; i++) if (Math.random() < dt * 45) fx.emit({ cell: 'drop', x: p.x + rand(-0.8, 0.8), y: p.y + 2.5 * r.spec.scale, z: p.z + rand(-0.8, 0.8), vx: Math.sin(p.dir) * r.v, vy: -7, vz: Math.cos(p.dir) * r.v, size: rand(0.16, 0.28), life: 0.4, color: [0.45, 0.8, 1.2], grav: 14, drag: 0 });
+    if (r.magnet > 0 && Math.random() < dt * 40) {
+      const q = r.tug, far = q ? Math.hypot(q.x - r.x, q.z - r.z) : 0, k = Math.random(), a = rand(0, TAU); // a stream of sparks from the bird ahead, or from all round
+      const from = q && far < 45 ? { x: lerp(r.x, q.x, k), y: lerp(r.y, q.y, k) + 1, z: lerp(r.z, q.z, k) } : { x: p.x + Math.cos(a) * 5, y: p.y + 1, z: p.z + Math.sin(a) * 5 };
+      fx.emit({ cell: 'spark', ...from, vx: (p.x - from.x) * 1.6 + Math.sin(p.dir) * r.v, vy: 0, vz: (p.z - from.z) * 1.6 + Math.cos(p.dir) * r.v, size: rand(0.2, 0.36), life: 0.42, color: [2.4, 0.5, 0.35], add: 0.8, drag: 0 });
+    }
     // ---- signature moves, while they last
     if (c.dazzle > 0) { c.dazzle -= dt; if (Math.random() < dt * 26) { const a = this.t * 5 + rand(0, 1); fx.emit({ cell: 'star', x: p.x + Math.cos(a) * 0.7, y: p.y + 1.7, z: p.z + Math.sin(a) * 0.7, vx: Math.sin(p.dir) * r.v, vz: Math.cos(p.dir) * r.v, size: rand(0.16, 0.3), life: 0.4, color: pick([[1.5, 0.6, 1.4], [0.6, 1.2, 1.7], [1.6, 1.3, 0.5]]), add: 0.5, drag: 0, spin: 4 }); } }
     if (r.moveT > 0 && r.spec.id === 'scorch') { c.breath = (c.breath ?? 0) + dt * 190; while (c.breath > 1) { c.breath--; const a = p.yaw + rand(-0.22, 0.22), v = Math.max(0, r.v) + rand(20, 28); fx.emit({ cell: rand(0, 1) < 0.85 ? 'flame' : 'spark', x: p.x + Math.sin(p.yaw) * 0.9, y: p.y + 1.15, z: p.z + Math.cos(p.yaw) * 0.9, vx: Math.sin(a) * v, vy: rand(-1.6, 1.4), vz: Math.cos(a) * v, size: rand(0.4, 0.7), grow: 3.4, life: rand(0.28, 0.42), color: pick([[2.8, 0.7, 0.08], [2.6, 1.4, 0.3]]), alpha: 0.8, add: 1, drag: 0.4, rot: rand(-0.6, 0.6), spin: rand(-4, 4) }); } }

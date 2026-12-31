@@ -4,7 +4,8 @@ import { Opening, stand } from '../cinematic/opening.js';
 import { clamp, lerp, smooth, wrapPi } from '../race/path.js';
 import { boostSize, landSize } from '../race/chase-cam.js';
 import { MOVES } from '../race/moves.js';
-import { CLASSES, ITEMS, POINTS } from '../race/race.js';
+import { ITEMS } from '../race/items.js';
+import { CLASSES, POINTS } from '../race/race.js';
 import { CAST } from '../race/racer.js';
 import { shared, url } from '../render/assets.js';
 import { Character } from '../render/character.js';
@@ -206,7 +207,7 @@ export class Game {
   }
 
   hudUp() {
-    const s = this.session, n = s.view.cams.length, rects = layout(n, this.settings.split === 'side'); this.show(''); this.heard = {}; this.huds = s.view.cams.map((c, i) => new Hud(this.hudLayer, s, i, rects[i], this.icons, n, () => this.moveKey(i)));
+    const s = this.session, n = s.view.cams.length, rects = layout(n, this.settings.split === 'side'); this.show(''); this.heard = {}; this.huds = s.view.cams.map((c, i) => new Hud(this.hudLayer, s, i, rects[i], this.icons, n, (action) => this.moveKey(i, action)));
     if (n === 4 || (n === 3 && !s.race.platinum)) { const h = n === 3 ? el('<div class="shared" style="left:50%;top:50%;width:50%;height:50%"></div>') : el('<div class="hub"></div>'); this.bigMap = mapSvg(s.race); this.huds[0].mapDots(this.bigMap, s.race); h.append(this.bigMap); this.hudLayer.append(h); }
     s.view.hud = { event: (t, e) => this.huds?.forEach((h) => h.event(t, e)) };
   }
@@ -231,6 +232,7 @@ export class Game {
     if (t === 'hoop') { A.play('item', { v: 0.5 }); }
     if (t === 'lap') { A.play(e.last ? 'final' : 'lap', { v: 0.8 }); if (e.last) { A.duck(0.25, 1.1); if (fans) A.play('cheer', { v: 0.35 }); if (this.players.length === 1) A.hurry(1.09); } if (!this.track.sectors && this.best(r.laps.at(-1))) A.play('record', { v: 0.5 }); }
     else if (t === 'lamp') this.input.rumble(dev, 0.55, 0.8, 165);
+    else if (t === 'block' || t === 'soaked' || t === 'spooked') this.input.rumble(dev, 0.3, 0.6, 150);
     else if (t === 'itemready') A.play('item', { v: 0.7 }); else if (t === 'hit') { this.input.rumble(dev, 0.9, 0.6, 320); A.duck(0.5, 0.35); } else if (t === 'boost') { const k = boostSize(e.t, r.boostP); this.input.rumble(dev, 0.1 + k * 0.3, 0.45 + k * 0.35, 110 + k * 130); } else if (t === 'land' && e.impact > 9) { const k = landSize(e.impact); this.input.rumble(dev, 0.3 + k * 0.4, 0.3, 70 + k * 70); } else if (t === 'bump' || t === 'wall') this.input.rumble(dev, 0.4, 0.4, 90);
     else if (t === 'finish') {
       if (r.hoopCount > (this.records.hoops?.[this.track.id] ?? 0)) {
@@ -374,13 +376,14 @@ export class Game {
     const C = this.controls, r = (a, b) => `<div>${a}<span>${b}</span></div>`, both = (t, f) => r(t, f('solo')) + r(t, f('p0')), way = (a) => both(ACTIONS[a], (s) => C.ways(s, a)), half = (s) => `${C.dirs(s)} with ${plain(C.sets[s].hop[0])} and ${plain(C.sets[s].item[0])}`, touch = this.input.touch.on;
     const keys = touch ? `<div class="help">${[['Run', 'By itself'], ['Steer', 'Drag on the left'], [ACTIONS.hop, 'Hop'], [ACTIONS.item, 'Item'], [ACTIONS.move, 'Move'], [ACTIONS.d, 'Stop']].map(([a, b]) => r(a, `<b>${b}</b>`)).join('')}</div>` : `<div class="help pair"><h2>Keyboard</h2><h2>Gamepad</h2>${way('u')}${both('Steer', (s) => C.steer(s))}${['hop', 'item', 'move', 'd', 'back'].map(way).join('')}</div>`;
     this.menu(`<div class="layer dim"><div class="sheet paper guide"><h1>How to run</h1>${keys}
-      <ul class="tips"><li><b>Slide:</b> hop while turning and keep holding. Sparks go blue, orange, then pink. Let go for a boost.</li><li><b>Flap:</b> hold hop in the air to glide.</li><li><b>Trick:</b> tap hop as you leave a ramp or go over a bump.</li><li><b>Slipstream:</b> tuck in behind a bird until it throws you past.</li><li><b>Signature move:</b> ready when your corn glows.</li><li><b>Gold hoops:</b> follow the gold rings on the map. Pass through all three in one race for a longer boost.</li><li><b>Flying start:</b> press ${this.input.auto ? 'hop' : 'run'} just before GO.</li>${touch ? '' : `<li><b>Two on one keyboard:</b> ${half('wasd')}, ${half('arrows')}.</li><li><b>Your own controls:</b> every player can change theirs under Settings.</li>`}</ul><div class="menu"><button class="ticket" data-k="back">Got it</button></div></div></div>`, { back: () => this.toTitle() }, { cancel: () => this.toTitle(), hint: false });
+      <ul class="tips"><li><b>Slide:</b> hop while turning and keep holding. Sparks go blue, orange, then pink. Let go for a boost.</li><li><b>Flap:</b> hold hop in the air to glide.</li><li><b>Trick:</b> tap hop as you leave a ramp or go over a bump.</li><li><b>Slipstream:</b> tuck in behind a bird until it throws you past.</li><li><b>Items:</b> carry two. Hold the button to keep an egg or chick behind you as a shield. ${touch ? 'Slide off it' : 'Look back'} to throw it the other way.</li><li><b>Signature move:</b> ready when your corn glows.</li><li><b>Gold hoops:</b> follow the gold rings on the map. Pass through all three in one race for a longer boost.</li><li><b>Flying start:</b> press ${this.input.auto ? 'hop' : 'run'} just before GO.</li>${touch ? '' : `<li><b>Two on one keyboard:</b> ${half('wasd')}, ${half('arrows')}.</li><li><b>Your own controls:</b> every player can change theirs under Settings.</li>`}</ul><div class="menu"><button class="ticket" data-k="back">Got it</button></div></div></div>`, { back: () => this.toTitle() }, { cancel: () => this.toTitle(), hint: false });
   }
 
+  /** On-screen buttons. Sliding your thumb off Item before you let go throws it the other way. */
   touchPads() {
     const e = el('<div class="layer pads"><div class="stick"></div><button class="p-hop">Hop</button><button class="p-item">Item</button><button class="p-move">Move</button><button class="p-stop">Stop</button><button class="p-pause">II</button></div>'), T = this.input.touch, q = (s) => e.querySelector(s), st = q('.stick'); let id = null, x0 = 0;
     st.onpointerdown = (v) => { id = v.pointerId; x0 = v.clientX; st.setPointerCapture(id); }; st.onpointermove = (v) => { if (v.pointerId === id) T.steer = clamp((v.clientX - x0) / 58, -1, 1); }; st.onpointerup = st.onpointercancel = () => { id = null; T.steer = 0; };
-    const hold = (s, d, u) => { q(s).onpointerdown = (v) => { v.preventDefault(); d(); }; q(s).onpointerup = q(s).onpointercancel = q(s).onpointerleave = () => u?.(); }; hold('.p-hop', () => { T.hop = T.hopP = true; }, () => { T.hop = false; }); hold('.p-item', () => { T.itemP = true; }); hold('.p-move', () => { T.moveP = true; }); hold('.p-stop', () => { T.brake = true; }, () => { T.brake = false; }); hold('.p-pause', () => { T.pauseP = true; }); return e;
+    const hold = (s, d, u) => { q(s).onpointerdown = (v) => { v.preventDefault(); d(); }; q(s).onpointerup = q(s).onpointercancel = q(s).onpointerleave = () => u?.(); }; hold('.p-hop', () => { T.hop = T.hopP = true; }, () => { T.hop = false; }); { const b = q('.p-item'); let y0 = 0; b.onpointerdown = (v) => { v.preventDefault(); b.setPointerCapture(v.pointerId); y0 = v.clientY; T.flip = false; T.item = T.itemP = true; }; b.onpointermove = (v) => { if (T.item) T.flip = Math.abs(v.clientY - y0) > 36; }; b.onpointerup = b.onpointercancel = () => { T.item = false; }; } hold('.p-move', () => { T.moveP = true; }); hold('.p-stop', () => { T.brake = true; }, () => { T.brake = false; }); hold('.p-pause', () => { T.pauseP = true; }); return e;
   }
 
   // ------------------------------------------------------------ the loop

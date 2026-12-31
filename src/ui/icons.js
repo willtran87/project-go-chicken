@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CAST } from '../race/racer.js';
 import { makeProp } from '../render/assets.js';
 import { Character } from '../render/character.js';
+import { itemProp } from '../render/item-props.js';
 
 /** Portraits and item pictures, photographed from the real models when the game starts. */
 export async function shootIcons(renderer) {
@@ -21,9 +22,10 @@ export async function shootIcons(renderer) {
     cam.position.set(h.x + d * 0.62, h.y + 0.24, h.z + d); cam.lookAt(h.x, h.y + t, h.z + 0.06); cam.updateMatrixWorld(); out.face[spec.id] = snap(); scene.remove(ch.root); ch.dispose();
   }
   const shot = (name, objs, { yaw = 0.6, pitch = 0.3, pad = 1.12 } = {}) => {
-    const o = new THREE.Group(); for (const [n, x = 0, y = 0, z = 0, r = 0, s = 1, rx = 0] of objs) { const p = makeProp(n); p.position.set(x, y, z); p.rotation.set(rx, r, 0); p.scale.setScalar(s); o.add(p); } scene.add(o); o.updateMatrixWorld(true);
+    const o = new THREE.Group(); for (const [n, x = 0, y = 0, z = 0, r = 0, s = 1, rx = 0] of objs) { const p = itemProp(n); p.position.set(x, y, z); p.rotation.set(rx, r, 0); p.scale.setScalar(s); o.add(p); } scene.add(o); o.updateMatrixWorld(true);
     const b = new THREE.Box3().setFromObject(o).getBoundingSphere(new THREE.Sphere()), d = (b.radius * pad) / Math.sin((cam.fov * Math.PI) / 360); cam.position.set(b.center.x + Math.sin(yaw) * Math.cos(pitch) * d, b.center.y + Math.sin(pitch) * d, b.center.z + Math.cos(yaw) * Math.cos(pitch) * d); cam.lookAt(b.center); cam.updateMatrixWorld(); out.item[name] = snap(); scene.remove(o);
   };
+  shot('scarecrow', [['scarecrow']], { yaw: 0.45, pitch: 0.12, pad: 0.94 }); shot('magnet', [['magnet', 0, 0, 0, 0, 1, 0]], { yaw: 0.45, pitch: 0.16 }); shot('rain', [['rain']], { yaw: 0.2, pitch: 0.1, pad: 0.96 });
   shot('pepper', [['pepper']]); shot('pepper3', [['pepper', -0.62, 0, 0, 0.3], ['pepper', 0.62, 0, 0, -0.3], ['pepper', 0, 0.55, 0.3]]); shot('fried', [['fried', 0, 0, 0, 0, 1, 0.5]], { yaw: 0.2, pitch: 0.62 }); shot('bowling', [['bowling']], { yaw: 0.3 }); shot('chick', [['chick']], { yaw: 0.5 }); shot('shell', [['shell_top']], { pitch: 0.12 }); shot('crow', [['horn']], { yaw: 1.0 }); shot('golden', [['golden']]); shot('fox', [['fox_head']], { yaw: 0.5, pitch: 0.12, pad: 0.95 }); shot('kernel', [['kernel']], { yaw: 0.2, pitch: 0.1 }); shot('trophy', [['trophy']], { pitch: 0.12 }); shot('egg', [['crate_egg']], { pitch: 0.1 });
   renderer.shadowMap.enabled = true; renderer.setRenderTarget(null); rt.dispose(); e.dispose(); pm.dispose();
   return out;

@@ -1,3 +1,4 @@
+import { full, HELD } from './items.js';
 import { canMove, inBreath } from './moves.js';
 import { clamp, lerp, smooth, wrapPi } from './path.js';
 
@@ -36,7 +37,7 @@ export class AI {
 
   drive(dt) {
     const r = this.r, race = r.race, T = r.track, p = r.path, o = this.inp;
-    o.hopP = false; o.item = false; o.move = false; o.goP = false; o.back = false; o.brake = false;
+    o.hopP = false; o.item = false; o.move = false; o.goP = false; o.back = false; o.hold = false; o.brake = false;
     if (race.phase === 'count') { const g = race.countT < this.startAt; o.goP = g && !o.go; o.go = g ? 1 : 0; return o; }
     o.go = 1;
     if (r.state === 'respawn') { if (r.stateT > 1.15 && r.stateT < 1.25 && this.rnd() < this.skill) o.goP = true; return o; }
@@ -59,7 +60,7 @@ export class AI {
       if (b.off > 0 || b.path !== p) continue;
       const e = p.delta(b.s, r.s);
       if (e < 4 || e > 34) continue;
-      if (b.kind === 'box' && (r.item || r.roll > 0)) continue;
+      if (b.kind === 'box' && full(r)) continue;
       const c = Math.abs(b.d - r.d) * 2.2 + e * 0.25 + (b.kind === 'corn' ? 7 : 0);
       if (c < best && Math.abs(b.d - r.d) < e * 0.45) { best = c; if (c < 16) d = b.d; }
     }
@@ -137,13 +138,24 @@ export class AI {
 
   items(dt, o) {
     const r = this.r, race = r.race;
-    if (!r.item || r.roll > 0) { this.itemT = 0.7 + this.rnd() * 2.6; return; }
+    if (!r.item || (r.roll > 0 && race.pockets < 2)) { this.itemT = 0.7 + this.rnd() * 2.6; this.had = null; return; }
     this.itemT -= dt;
-    if (this.itemT > 0) return;
+    if (this.itemT > 0 && !r.trail) return;
     const p = r.path;
     let ahead = 1e9, behind = 1e9;
     for (const q of race.racers) if (!q.done && q !== r) { const e = q.total - r.total; if (e > 0) ahead = Math.min(ahead, e); else behind = Math.min(behind, -e); }
     const straight = Math.abs(p.val(p.k, r.s + 12)) < 0.012 && Math.abs(p.val(p.k, r.s + 26)) < 0.014;
+    const fox = race.things.some((x) => x.t === 'fox' && x.target === r && x.near < 60);
+    if (race.pockets > 1 && HELD.includes(r.item)) {
+      if (this.had !== r.item) { this.had = r.item; this.guard = this.rnd() < lerp(0.15, 0.7, this.skill); this.keep = 0; } // sharper rivals know to hold on to it
+      if (r.trail) {
+        // Keep it out while somebody is close behind, then throw it whichever way does most good.
+        this.keep -= dt; o.hold = this.keep > 0 && (behind < 24 || fox);
+        if (!o.hold) { o.back = this.other(ahead, behind, straight); this.itemT = 0.5 + this.rnd() * 1.6; this.had = null; }
+        return;
+      }
+      if (this.guard && (behind < 16 || race.threat(r) || (fox && r.item === 'scarecrow'))) { o.item = o.hold = true; this.keep = 2 + this.rnd() * 4.5; return; }
+    }
     let use = false;
     switch (r.item) {
       case 'pepper': case 'pepper3': use = straight || r.g.off; break;
@@ -152,9 +164,20 @@ export class AI {
       case 'chick': use = ahead < 90 || this.itemT < -5; break;
       case 'crow': use = ahead < 9 || behind < 9 || race.threat(r); break;
       case 'shell': use = behind < 30 || race.threat(r) || this.itemT < -4; break;
+      case 'scarecrow': use = behind < 45 || fox || this.itemT < -6; break;
+      case 'magnet': use = (ahead > 6 && ahead < 60) || this.itemT < -4; break;
+      case 'rain': use = r.rank > race.order.length; break;
       default: use = true;
     }
-    if (use) { o.item = true; o.back = r.item === 'bowling' && ahead > 34 && behind < 20; this.itemT = 0.5 + smooth(0, 1, this.rnd()) * 1.6; }
+    if (use) { o.item = true; o.back = this.other(ahead, behind, straight); this.itemT = 0.5 + smooth(0, 1, this.rnd()) * 1.6; }
+  }
+
+  /** Throw it the other way? Bowling Eggs and chicks go behind when nobody is in reach ahead, eggs go ahead when nobody is close behind. */
+  other(ahead, behind, straight) {
+    const r = this.r, k = r.item;
+    if (k === 'bowling') return ahead > 34 && behind < 20;
+    if (r.race.pockets < 2) return false;
+    return k === 'chick' ? ahead > 90 && behind < 30 : HELD.includes(k) && straight && ahead > 9 && ahead < 28 && behind > 14;
   }
 
   /** Corn for the signature move. Sharper rivals look for a chance more often, and let fewer of them go by. */

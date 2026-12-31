@@ -144,3 +144,25 @@ Original prompt: can you do both cups, and make sure to make them interesting an
 - Only drawing changed, so races and time trials run as before. `tools/test-camera.mjs` is part of npm test: the bird stays in the picture, nothing jumps, and repeated boosts don't add up.
 - A menu that opens under a resting mouse pointer no longer picks the row beneath it. In a small window the arrow keys used to start on Done in Settings.
 - The values came from measurements and still pictures. Punchy was then picked as the one that feels best, so it stays the default.
+
+## Items: two pockets, holding, throwing both ways and three new ones
+
+- The rules are in `src/race/items.js`: what each item is, its chances by position, and every strength (`TRAIL`, `SCARECROW`, `RAIN`, `MAGNET`). `race.pockets` is 2 in races and 1 in time trials. Platinum courses have two pockets and their old set of items.
+- A tap uses the item. Holding the button keeps a Fried Egg, Bowling Egg, Angry Chick or Scarecrow behind you (`r.trail`). It stops one thing from the back, which gives a short push, trips whoever runs into it, and is dropped in a tumble. Letting go throws it. Looking back reverses the throw, and an arrow on the item slot shows which way it will go. The camera stays forward while something is held.
+- New: Rain Cloud slows everyone ahead, first place for longest. Corn Magnet collects corn within 9 m and pulls you towards the bird ahead. Scarecrow frightens each passing bird once and is the first dropped item that turns the Fox away.
+- First place never draws the Rain Cloud, only one cloud comes up every 14 s, and a second copy of an item you hold is unlikely.
+- Computer birds hold items too. Sharper ones do it more often.
+- The new models are built from simple shapes in `src/render/item-props.js`. `tools/bake-icons.mjs` takes names now, so new pictures don't change the old ones.
+- Time trials are unchanged: 64 results on four courses match exactly.
+- Win shares per bird over 192 races of computer birds on the 12 road courses: 7 to 18%, against 7 to 19% before. A scripted player finishes about as well as before on every class.
+- Holding items behind you beat using them at once in two tests of a scripted player (43 to 45% and 50 to 44% wins, average place 2.43 to 2.55 and 2.34 to 2.59), but the gap is within the noise. Whether it feels worth it has to be judged by playing.
+- Key labels of one letter use the wide font, because the narrow Q looked like a zero. The help page always fits its window.
+
+## Fairer birds on the Platinum courses
+
+- Over 288 races of computer birds on the four courses in all three classes, Big Bertha won 34% and Scorch 22%, while Pip won 4% and Marigold 5%. An even share is 12.5%.
+- The cause was top speed. On the road slower birds win time back in corners and slides, but these courses have none. With equal top speeds Bertha and Scorch fell to 6% each. Evening out acceleration, turning and weight changed almost nothing.
+- `RACE_TOP` in `src/race/platinum.js` now sets closer top speeds for races there. Scorch is still the fastest. Cotton keeps her own speed and is the slowest, because her glide is worth more than any other move on these courses.
+- On 288 new races that were not used for tuning, every bird won between 9 and 16%. Winning times moved by 0.3 s on average.
+- Time trials keep every bird's own speed, so saved times and ghosts still count. The road courses are untouched.
+- `tools/test-fair.mjs` is part of `npm test`. It fails on the old speeds. Give it a number for a larger sample.
