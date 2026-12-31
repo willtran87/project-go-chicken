@@ -30,14 +30,15 @@ export class Sound {
   unlock() { if (this.ctx?.state === 'suspended') this.ctx.resume(); }
   get running() { return this.ctx?.state === 'running'; }
 
-  get(name) { return (this.buf[name] ??= retry(() => fetch(url(`audio/${name}.mp3`)).then((r) => { if (!r.ok) throw new Error(`${name}: ${r.status}`); return r.arrayBuffer(); })).then((b) => this.ctx.decodeAudioData(b)).then((b) => (this.buf[name].ready = b))); }
+  get(name) { return (this.buf[name] ??= retry(() => fetch(url(`audio/${name}.mp3`)).then((r) => { if (!r.ok) throw new Error(`${name}: ${r.status}`); return r.arrayBuffer(); })).then((b) => this.ctx.decodeAudioData(b)).then((b) => (this.buf[name].ready = b)).catch((e) => { delete this.buf[name]; throw e; })); } // so it can be asked for again
 
   async music(name, { fade = 0.5, rate = 1 } = {}) {
     if (!this.ctx || this.now?.name === name) return;
     const old = this.now, me = (this.now = { name }), c = this.ctx;
     if (old?.g) { old.g.gain.setTargetAtTime(0, c.currentTime, fade / 3); old.s.stop(c.currentTime + fade * 2); }
     if (!name) { this.now = null; return; }
-    const b = await this.get(name); if (this.now !== me) return;
+    const b = await this.get(name).catch(() => null); if (this.now !== me) return;
+    if (!b) { this.now = null; return; } // the connection dropped: the next screen asks again
     const s = c.createBufferSource(), g = c.createGain(), L = this.index.loops[name]; s.buffer = b; s.playbackRate.value = rate;
     if (L) { s.loop = true; s.loopStart = this.index.pad; s.loopEnd = this.index.pad + L; }
     g.gain.value = 0; g.gain.setTargetAtTime(1, c.currentTime, old ? fade / 3 : 0.01); s.connect(g).connect(this.mus); s.start(0, L ? this.index.pad : 0); Object.assign(me, { s, g, t0: c.currentTime });
@@ -50,7 +51,7 @@ export class Sound {
   muffle(on) { if (this.ctx) this.filter.frequency.setTargetAtTime(on ? 620 : 20000, this.ctx.currentTime, 0.08); }
 
   /** A short tune over the top of everything. */
-  async jingle(name) { if (!this.ctx) return; const b = await this.get(name), s = this.ctx.createBufferSource(); s.buffer = b; s.connect(this.fx); s.start(); }
+  async jingle(name) { if (!this.ctx) return; const b = await this.get(name).catch(() => null); if (!b) return; const s = this.ctx.createBufferSource(); s.buffer = b; s.connect(this.fx); s.start(); }
 
   /** The background sounds a scene wants, such as { crowd: 0.3 }. Every other one fades out. */
   ambience(want = {}) { for (const name of new Set([...Object.keys(this.beds), ...Object.keys(want)])) this.bed(name, want[name] ?? 0); }
@@ -58,7 +59,7 @@ export class Sound {
   bed(name, v = 0) { // crowds, crickets
     if (!this.ctx) return;
     let b = this.beds[name];
-    if (!b) { if (!v) return; b = this.beds[name] = { g: this.ctx.createGain() }; b.g.gain.value = 0; b.g.connect(this.fx); this.get(name).then((buf) => { b.s = this.ctx.createBufferSource(); b.s.buffer = buf; b.s.loop = true; b.s.loopStart = this.index.pad; b.s.loopEnd = this.index.pad + this.index.loops[name]; b.s.connect(b.g); b.s.start(0, this.index.pad); }); }
+    if (!b) { if (!v) return; b = this.beds[name] = { g: this.ctx.createGain() }; b.g.gain.value = 0; b.g.connect(this.fx); this.get(name).then((buf) => { b.s = this.ctx.createBufferSource(); b.s.buffer = buf; b.s.loop = true; b.s.loopStart = this.index.pad; b.s.loopEnd = this.index.pad + this.index.loops[name]; b.s.connect(b.g); b.s.start(0, this.index.pad); }).catch(() => setTimeout(() => { b.g.disconnect(); delete this.beds[name]; }, 10000)); }
     if (b.v !== v) { b.v = v; b.g.gain.setTargetAtTime(v, this.ctx.currentTime, 0.4); }
   }
 

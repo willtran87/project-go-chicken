@@ -1,6 +1,6 @@
 // Checks every signature move against the race rules, with no graphics, and that saved controls get a key for it.
 import { Controls } from '../src/core/controls.js';
-import { MOVES, kickable } from '../src/race/moves.js';
+import { MOVES, kickable, whyNot } from '../src/race/moves.js';
 import { Track } from '../src/race/path.js';
 import { Race } from '../src/race/race.js';
 import { CAST, GALE } from '../src/race/racer.js';
@@ -37,6 +37,12 @@ for (const { id } of CAST) {
 { const p = pair('scorch', { gap: 6 }); p.race.spawn(p.it, 'fried', { yaw: 0, off: -3, v: 0, life: 60, r: 1.15 }); p.tap(); p.run(0.1); ok(p.it.state !== 'run' && p.saw('hit')[0]?.kind === 'roast', 'Dragon Breath roasts the bird ahead'); ok(p.race.things.length === 0, 'and burns an egg in the way'); const q = pair('scorch', { gap: -5 }); q.tap(); q.run(0.5); ok(q.it.state === 'run', 'but not one behind'); }
 // the four newcomers
 { const p = pair('stilts', { gap: 60 }); p.tap(); ok(p.me.kernels === 10 && p.saw('nomove').length === 1, 'Leapfrog keeps the corn with nobody to jump'); }
+{ // a move that can't be used says what is really in the way
+  const s = pair('stilts', { gap: 60 }), d = pair('duchess', { gap: 60 }), m = pair('marigold', { gap: 60 }), a = pair('ace', { gap: 60 }), say = (p) => whyNot(p.race, p.me); s.run(DT); d.run(DT);
+  ok(/close enough/.test(say(s)) && /just ahead/.test(say(d)) && /in a slide/.test(say(m)) && !say(a), 'nobody near, nothing to take, not in a slide');
+  s.me.grounded = false; d.me.roll = 1; m.me.drift = 1; ok(/ground/.test(say(s)) && /still coming/.test(say(d)) && /full charge/.test(say(m)), 'in the air, own item on its way, slide already full');
+  for (const p of [s, d, m]) p.me.moveT = 1; ok(![s, d, m].some(say), 'and nothing while the move is still going');
+}
 { const p = pair('stilts', { gap: 5 }), v = p.it.v; p.tap(); ok(!p.me.grounded && p.me.boostT > 0 && p.saw('ducked')[0]?.r === p.it && p.it.scare > 0 && p.it.v < v, 'Leapfrog goes up, and the bird below ducks'); let over = false; for (let t = 0; t < 2.5; t += DT) { p.run(DT); if (p.me.s > p.it.s && !p.me.grounded) over = true; } ok(over && p.me.s > p.it.s + 1 && p.me.grounded && p.me.over === null, `and comes down in front (${(p.me.s - p.it.s).toFixed(1)} ahead)`); ok(!p.saw('hit').length && !p.saw('bump').length, 'without anyone being knocked over'); }
 { const p = pair('clomp', { gap: -4 }); p.tap(); p.run(0.3); ok(p.saw('hit')[0]?.kind === 'kick' && p.it.state !== 'run', 'Donkey Kick boots the bird right behind'); ok(p.me.boostT > 0 && p.saw('boost').some((e) => e.kind === 'kick'), 'and the recoil shoves Clomp on'); const q = pair('clomp', { gap: 4 }); q.tap(); q.run(0.3); ok(!q.saw('hit').length && q.me.boostT <= 0, 'but not one in front, and a miss gets no shove'); }
 { // the camera sits about nine metres back when a kick lands, so the bird has to be up, off to one side and closer than that

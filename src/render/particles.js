@@ -21,6 +21,8 @@ export class Particles {
           mv.xy += p;
           gl_Position = projectionMatrix * mv;
           float i = iMisc.y;
+          // Dust is round, not a flat card: bring it forward by its radius so the ground doesn't slice it off.
+          if (i < 0.5) { vec4 near = projectionMatrix * vec4(mv.xy, mv.z + min(iPos.w * 0.5, depth * 0.5), 1.0); gl_Position.z = near.z / near.w * gl_Position.w; }
           vUv = (uv + vec2(mod(i, 4.0), 1.0 - floor(i / 4.0))) * vec2(0.25, 0.5);
           vC = vec4(iCol.rgb, iCol.a * fade);
           vAdd = iMisc.z;

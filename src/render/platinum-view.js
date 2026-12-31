@@ -9,7 +9,7 @@ export { PlatinumWorld } from './platinum-world.js';
 import { frameAt, orbitEye } from './platinum-world.js';
 import { outfit } from './platinum-suits.js';
 import { moveSize } from '../race/moves.js';
-import { smooth } from '../race/path.js';
+import { clamp, smooth } from '../race/path.js';
 import { boostSize, FEELS, Knock, landSize } from '../race/chase-cam.js';
 import { FEATHERS } from '../race/view.js';
 import { BUMPERS, CHUTE, FLIGHT, PEAK, PIER, DROP, diveStart, KICKERS, paddleLine, circuit, nest, weave } from '../tracks/platinum.js';
@@ -26,6 +26,12 @@ const USED = { crow: 'crow', golden: 'golden', shell: 'helmet' },
   MOVED = { scorch: 'roar', bertha: 'stomp', squeaks: 'boing', pip: 'pop', cotton: 'whoosh', disco: 'trick', stilts: 'boing', clomp: 'stomp', duchess: 'golden', vane: 'whoosh' };
 const DAZZLE = [[1.5, 0.6, 1.4], [0.6, 1.2, 1.7], [1.6, 1.3, 0.5]];
 const offset = (x, y, z) => vec.set(x, y, z).applyQuaternion(basis).add(anchor);
+
+/** Move the camera left without turning it, so what it looks at sits right of the middle. */
+function aside(cam, k) {
+  cam.updateMatrix();
+  cam.position.addScaledVector(vec.setFromMatrixColumn(cam.matrix, 0), -k);
+}
 
 function setCamera(cam, eye, target, fov) {
   cam.position.copy(offset(...eye));
@@ -605,8 +611,10 @@ export class PlatinumView {
     const u = smooth(0, 3.3, t),
       a = smooth(3.3, 6.4, t);
     frameAt(this.id, r.z, r.d, 0, anchor, basis);
-    if (t < 3.3) setCamera(cam, [-2.1 + 4.2 * u, 1.75, 4.15 + u], [0, 0.66, 0], 40);
-    else if (this.id === 'fall') {
+    if (t < 3.3) {
+      setCamera(cam, [-2.1 + 4.2 * u, 1.75, 4.15 + u], [0, 0.66, 0], 40);
+      aside(cam, 1.15 * clamp(innerWidth / innerHeight - 1, 0, 1)); // the course's name is on the left
+    } else if (this.id === 'fall') {
       const turn = a * 0.83 - 0.5;
       cam.position.set(PEAK - 505 * Math.cos(turn), 735 - DROP - 115 * a, 505 * Math.sin(turn));
       cam.up.set(0, 1, 0);

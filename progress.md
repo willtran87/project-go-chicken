@@ -195,3 +195,15 @@ Original prompt: can you do both cups, and make sure to make them interesting an
 - The glow round a full corn purse animated a blur, and the browser stopped again for every new size of it (three or four times 0.1 s, on the moon course right after GO). It is now a soft circle that only fades and grows. Don't animate `filter` in the race display. Reduced motion now really stops this glow.
 - three.js shares one shadow material and picks its version by the order things are drawn in, so `shadeKinds` in `src/render/pipeline.js` draws one of each kind.
 - `node tools/test-tracks.mjs` now also fails if a course needs a new shader or several new pictures after its loading screen (`late` in `src/core/debug.js`). Anything new that appears mid-race belongs in `spares()`.
+
+## Carrying on, and clearer close-ups
+
+- A cup is saved after each race (`src/core/saves.js`, key `cuprun`) and offered again under Championships with its points, birds and class. Leaving, refreshing or closing the page used to lose it, and the "would not open" page itself suggested a refresh. The save goes when the cup is finished or a new one begins. One that doesn't fit the game, such as after a new bird joins, is ignored.
+- Automatic picture quality could only go down, so one busy day left the game on low for good. It now goes back up one step after a day. Each drop doubles that wait, up to two weeks, so a slow computer is not asked every day. Choosing Automatic again in Settings starts from high.
+- `whyNot` in `src/race/moves.js` says why a move can't be used. Stilts in the air was told nobody was close enough, and Duchess with an egg on its way that nobody had an item.
+- A sound that can't be fetched is let go and asked for again later. It used to stay silent until the page was reloaded.
+- Scenery between the camera and the bird (`softenCloseup` in `src/render/tour-kit.js`) dissolves in fine dots instead of going see-through. See-through parts cut jagged holes in each other, most visibly in the dinosaur's feet at the museum. `shared.samples` keeps the dots finer than a pixel, except on low quality.
+- Dust is no longer cut off in a straight line where it meets the ground. At the jumps on Sunrise Acres and Foxwood Hollow the dirt wears away into the grass instead of ending in a ruler line (`worn` in `src/render/world.js`).
+- "Slipstream!" is written out twice a race at most. With twelve birds it was in the way most of the time.
+- The Platinum fly-overs keep the bird beside the course name, the "Pick your bird" sign clears the tall birds, "th" no longer touches 10 and 12, and the hoop count lines up with the results.
+- `tools/test-saves.mjs` covers the saved cup and the automatic quality, and is part of `npm test`.

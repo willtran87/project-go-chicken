@@ -51,6 +51,16 @@ function nextAhead(race, r, reach, across, fits = () => true) {
 export const vaultable = (race, r) => (race.platinum || r.grounded ? nextAhead(race, r, VAULT.reach, VAULT.across) : null);
 export const taxable = (race, r) => (r.roll > 0 ? null : nextAhead(race, r, ...TAX[race.platinum ? 'platinum' : 'road'], (q) => q.item));
 
+/** Why a bird with enough corn can't use its move, when there is something the player can do about it. */
+export function whyNot(race, r) {
+  if (race.phase !== 'race' || r.done || r.state !== 'run' || r.recovery > 0 || r.squash > 0 || r.moveT > 0) return '';
+  const road = !race.platinum;
+  if (r.spec.id === 'marigold' && road) return r.drift ? 'This slide is at full charge' : 'Use it in a slide';
+  if (r.spec.id === 'stilts') return road && !r.grounded ? 'Use it from the ground' : 'Nobody close enough to jump';
+  if (r.spec.id === 'duchess') return r.roll > 0 ? 'Your own item is still coming' : 'Nobody just ahead has an item';
+  return '';
+}
+
 const bootable = (x, r) => (x.t === 'chick' || x.t === 'bowling') && Math.cos(x.yaw - r.dir) > 0; // on its way here, not running off
 function behind(race, r, o, reach) { const [ahead, side] = from(race, r, o); return ahead < 0.3 && ahead > -reach && side < KICK.across && Math.abs(o.y - r.y) < 2.5; }
 /** Is there anything back there worth kicking? */

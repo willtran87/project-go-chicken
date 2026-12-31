@@ -1,4 +1,4 @@
-import { MOVES, taxable, vaultable } from '../race/moves.js';
+import { MOVES, taxable, vaultable, whyNot } from '../race/moves.js';
 import { clamp } from '../race/path.js';
 import { goesAhead, ITEMS } from '../race/items.js';
 import { ARC, LEG, planAt } from '../tracks/platinum.js';
@@ -218,12 +218,12 @@ export class Hud {
     else if (t === 'nomove' && race.phase === 'race' && !this.r.done && this.sig) {
       const p = this.e.purse; p.classList.remove('no'); void p.offsetWidth; p.classList.add('no');
       if (this.r.kernels < this.sig.corn) this.say(`${this.sig.name}<small>Needs ${this.sig.corn} corn</small>`, 'note', 900); else {
-        const id = this.r.spec.id, why = id === 'marigold' && !this.r.drift ? 'Use it in a slide' : id === 'stilts' && !vaultable(race, this.r) ? 'Nobody close enough to jump' : id === 'duchess' && !taxable(race, this.r) ? 'Nobody just ahead has an item' : '';
+        const why = whyNot(race, this.r);
         if (why) this.say(`${this.sig.name}<small>${why}</small>`, 'note', 900);
       }
     }
     else if (t === 'boost' && e.kind === 'start') this.say('Flying start!', 'note', 1100);
-    else if (t === 'boost' && e.kind === 'draft') this.say('Slipstream!', 'note', 1000);
+    else if (t === 'boost' && e.kind === 'draft') { if ((this.tows = (this.tows ?? 0) + 1) < 3) this.say('Slipstream!', 'note', 1000); } // after that the wind and the sound say it, and the road stays clear
     else if (t === 'chain') this.say(`Slide chain ×${e.n}`, 'note', 1000);
     else if (t === 'launch' && e.bump) this.bumped = (this.bumped ?? 0) + 1; // did they know what it was for?
     else if (t === 'trick') knowsBumps.add(this.i);
