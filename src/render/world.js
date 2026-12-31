@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, lerp, rng, smooth } from '../race/path.js';
 import { loadProps, loadTexture, makeProp, propMaterial, propParts, Scatter, release } from './assets.js';
+import { PALETTE } from '../ui/palette.js';
 import { grassMaterial, groundMaterial, padMaterial, puddleMaterial, skyMaterial, waterMaterial } from './materials.js';
 import { spectators } from './crowd.js';
 import { THEMES } from './themes.js';
@@ -265,7 +266,7 @@ export class World {
   zone(z) {
     const T = this.theme;
     if (T.zone?.(this, z)) return;
-    if (z.t === 'boost') this.patch(z.path, z.s0, z.len, z.d, z.w, (this.padMat ??= padMaterial(...(T.pad ?? []))), { lift: 0.09 });
+    if (z.t === 'boost') this.patch(z.path, z.s0, z.len, z.d, z.w, (this.padMat ??= padMaterial()), { lift: 0.09 });
     else if (z.t === 'mud') this.patch(z.path, z.s0, z.len, z.d, z.w, ((this.mudMats ??= {})[!!z.round] ??= puddleMaterial(T.mud ?? '#5a3a22', 0.42, 0.95, 0.86, z.round ? 2 : 7)), { lift: 0.06 });
     else if (z.t === 'oil') this.patch(z.path, z.s0, z.len, z.d, z.w, (this.oilMat ??= puddleMaterial(T.oil ?? '#e8c060', 0.05, 0.62)), { lift: 0.06 });
     else if (z.t === 'ramp') {
@@ -287,7 +288,7 @@ export class World {
   }
 
   startLine() {
-    const t = canvasTexture(256, 64, (c) => { for (let i = 0; i < 16; i++) for (let j = 0; j < 4; j++) { c.fillStyle = (i + j) % 2 ? '#fff8ea' : '#1d1722'; c.fillRect(i * 16, j * 16, 16, 16); } });
+    const t = canvasTexture(256, 64, (c) => { for (let i = 0; i < 16; i++) for (let j = 0; j < 4; j++) { c.fillStyle = (i + j) % 2 ? PALETTE.cream : PALETTE.ink; c.fillRect(i * 16, j * 16, 16, 16); } });
     const M = this.track.main;
     this.patch(M, -1.4, 2.8, 0, M.val(M.w, 0), new THREE.MeshStandardMaterial({ map: t, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), { lift: 0.05, nx: 8, ns: 2 });
   }

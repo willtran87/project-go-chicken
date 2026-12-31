@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { PALETTE } from '../ui/palette.js';
 import { shared } from './assets.js';
 
 const NOISE = `
@@ -75,7 +76,7 @@ export function skyMaterial(o) {
 }
 
 /** Glowing chevrons that race along a boost pad. */
-export const padMaterial = (c1 = '#ffb020', c2 = '#ff4a1c') => new THREE.ShaderMaterial({
+export const padMaterial = (c1 = PALETTE.yolk, c2 = '#ff4a1c') => new THREE.ShaderMaterial({
   transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, uniforms: { uTime: shared.time, a: { value: new THREE.Color(c1) }, b: { value: new THREE.Color(c2) } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   fragmentShader: `varying vec2 vUv; uniform float uTime; uniform vec3 a, b; void main(){

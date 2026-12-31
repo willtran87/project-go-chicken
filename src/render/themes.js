@@ -115,7 +115,7 @@ const kitchen = {
   sky: { top: '#d8e4e6', mid: '#e8ebe2', low: '#c9b79c', ground: '#8a6a50', sunColor: '#fff0cc', sunSize: 0.001, sunPower: 1, glow: 0.35, clouds: 0 },
   look: { exposure: 0.98, bloom: 0.075, rays: 0.4, sat: 1.12, lift: [0.004, 0.006, 0.012], gain: [1.01, 1.0, 0.985], vig: 0.34, tilt: 0.55 },
   surfaces: [{ a: 'cloth', b: 'wood', rag: 0, sharp: 0.05, scaleA: 11, scaleB: 34, trim: '#b8232a', wear: 0, bump: 0.5, rough: 0.95, roughB: 0.42 }, { a: 'wood', b: 'wood', rag: 0, sharp: 0.1, scaleA: 14, scaleB: 14, rough: 0.5, roughB: 0.5, bump: 0.6, wear: 0 }, { a: 'wood', b: 'wood', rag: 0, sharp: 0.1, scaleA: 40, scaleB: 40, rough: 0.24, roughB: 0.24, bump: 0.12, wear: 0, tintA: '#2b2d38', tintB: '#23242e' }],
-  mud: '#8a3c0c', oil: '#f0c65a', under: '#8a5a34', ramp: ['#e9b868', '#fff3dc', '#b5622a'], pad: ['#ffb020', '#ff4a1c'],
+  mud: '#8a3c0c', oil: '#f0c65a', under: '#8a5a34', ramp: ['#e9b868', '#fff3dc', '#b5622a'],
   batter: 0.35,
   wall(w, p, side) {
     const straw = (w.straw ??= new THREE.MeshStandardMaterial({ map: candy('#ff4b3e', '#fff6ea'), roughness: 0.28 })), thin = (w.straw2 ??= new THREE.MeshStandardMaterial({ map: candy('#ffc52e', '#fff6ea'), roughness: 0.28 })), is = (m, s) => (s > 0 ? m.r : m.l) === 'wall' && !m.gap;
@@ -208,7 +208,7 @@ const forest = {
   sky: { top: '#11153f', mid: '#40408f', low: '#8a66b4', ground: '#2a2450', sunColor: '#cfdcff', sunSize: 0.075, sunPower: 2.6, moon: true, glow: 0.8, clouds: 0.42, cloudLight: '#8d8fd8', cloudDark: '#2a2a62', stars: 1.4 },
   look: { exposure: 1.42, bloom: 0.13, rays: 0.5, sat: 1.12, lift: [0.012, 0.012, 0.035], gain: [0.98, 1.0, 1.05], vig: 0.5 },
   surfaces: [{ a: 'soil', b: 'moss', rag: 1.9, sharp: 0.6, scaleA: 10, scaleB: 9, bump: 1.0, tintA: '#d9c8e6' }, { a: 'wood', b: 'wood', rag: 0, sharp: 0.1, scaleA: 9, scaleB: 9, tintA: '#9d86a8', tintB: '#8d7698', wear: 0 }],
-  mud: '#2a1f3a', water: ['#3f8f9c', { deep: '#142f4a' }], under: '#3a2c40', ramp: ['#7a5a68', '#bffcf0', '#4fe8d0'], pad: ['#3ff0d8', '#6a3cff'],
+  mud: '#2a1f3a', water: ['#3f8f9c', { deep: '#142f4a' }], under: '#3a2c40', ramp: ['#7a5a68', '#bffcf0', '#4fe8d0'],
   grass: { root: '#1c3a40', tip: '#7fc09a', count: 24000, h: 0.95 },
   terrain: {
     flat: 4, blend: 32,
@@ -265,7 +265,7 @@ const stadium = {
   sky: { top: '#17123f', mid: '#7a4198', low: '#ffa078', ground: '#7a3f86', sunColor: '#ffb27a', sunSize: 0.001, sunPower: 1, glow: 0.2, clouds: 0.5, cloudLight: '#ff9a86', cloudDark: '#4a2f78', stars: 1.2 },
   look: { exposure: 1.04, bloom: 0.115, rays: 0, sat: 1.13, lift: [0.010, 0.004, 0.024], gain: [1.02, 1.0, 0.99], vig: 0.42 },
   surfaces: [{ a: 'clay', b: 'grass', rag: 0.5, sharp: 0.18, scaleA: 9, scaleB: 8, lines: '#fff6e6', wear: 0.1 }, { a: 'stone', b: 'stone', rag: 0, sharp: 0.2, scaleA: 17, scaleB: 17, lines: '#ffd25a', wear: 0.06, rough: 0.75, roughB: 0.75, tintA: '#fff0dc', tintB: '#fff0dc' }],
-  under: '#4a3f70', ramp: ['#7a5fc0', '#fff3dc', '#ffc53a'], pad: ['#ffd23f', '#ff3f7a'], shadowR: 64, batter: 0.9,
+  under: '#4a3f70', ramp: ['#7a5fc0', '#fff3dc', '#ffc53a'], shadowR: 64, batter: 0.9,
   wall(w, p, side) {
     const m = (w.board ??= new THREE.MeshStandardMaterial({ map: boards(), roughness: 0.6 })), st = (w.para ??= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }));
     w.extrude(p, side, 0.2, [[0, 0], [0, 1.7], [0.45, 1.7], [0.45, -0.3]], m, { step: 2, uvS: 1 / 12, where: (q, s) => (s > 0 ? q.r : q.l) === 'wall' && !q.gap && q.surf === 0 });

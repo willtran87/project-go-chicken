@@ -52,6 +52,9 @@ export class Sound {
   /** A short tune over the top of everything. */
   async jingle(name) { if (!this.ctx) return; const b = await this.get(name), s = this.ctx.createBufferSource(); s.buffer = b; s.connect(this.fx); s.start(); }
 
+  /** The background sounds a scene wants, such as { crowd: 0.3 }. Every other one fades out. */
+  ambience(want = {}) { for (const name of new Set([...Object.keys(this.beds), ...Object.keys(want)])) this.bed(name, want[name] ?? 0); }
+
   bed(name, v = 0) { // crowds, crickets
     if (!this.ctx) return;
     let b = this.beds[name];

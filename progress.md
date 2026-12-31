@@ -93,3 +93,11 @@ Original prompt: can you do both cups, and make sure to make them interesting an
 - The train's cranks and rods follow its travel, steam curls out of the stack and the train loops behind portals. The museum flyers, pirate captain and tractor beams have new articulated or animated details.
 - Added rotating cloud bands, flowing waterfalls, current-following fish and mantas with continuous fins. Reworked the lighting in both Cluckworld and Multibawk to keep the hazards visible in the turns.
 - Ran npm test, the production build and all 16 course checks, rerunning affected courses after fixes. The audit still checks clearance on moving parts and requires launched toast to be over its toaster. Checked all four cup flows through the podium in Chromium, four-camera visibility, direct keyboard input on farm and reef, and close views of the moving landmarks.
+
+## One palette and menu consistency
+
+- The interface now uses only the colours in src/ui/palette.js, repeated as variables in style.css. Lap boards, hoops, landing marker and boost pads use the same list, so each colour has one meaning on every course. Scenery keeps its own colours. tools/test-palette.mjs is part of npm test and fails on a stray colour or a mismatch between the two files.
+- Item and move messages have a dark backing on road courses too. The item slot stays hidden until there is an item, keeping signs and starting lights clear. Eighth place is cream instead of grey, and warnings stay on one line in split screen. Dust matches the ground at the museum, pier, carnival and train.
+- Course music and crickets no longer follow the player into the menus. Sound.ambience() takes everything a scene should sound like and fades out the rest. The other courses with spectators now have crowd noise.
+- Menu hints and the signature move label follow the device in use and any remapped key. Hiding the tab after finishing no longer opens the pause menu. Estimated finish times use each bird's own pace.
+- Ran npm test, the build, all 16 course audits and every browser flow, including the new labels flow. Road time trials gave the same times in 256 seeded runs, so saved ghosts stay fair.

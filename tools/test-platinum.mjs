@@ -144,6 +144,12 @@ for (const { id } of courses) {
   trailing.r.total = 3 * length - 25;
   trailing.race.finishAll();
   assert.equal(trailing.r.time, 1);
+
+  // Later in a race the estimate carries on at the bird's own pace.
+  const steady = start(id);
+  Object.assign(steady.r, { time: 60, total: 2.5 * length });
+  steady.race.finishAll();
+  assert.ok(steady.r.estimated && Math.abs(steady.r.time - 72) < 0.01);
 }
 {
   const { r, play } = start('orbit');

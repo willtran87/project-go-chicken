@@ -26,18 +26,18 @@ export function mapSvg(race, runner = null) {
   const k = 84 / Math.max(x1 - x0, z1 - z0);
   const at = (x, z) => [(50 - (x - (x0 + x1) / 2) * k).toFixed(1), (50 - (z - (z0 + z1) / 2) * k).toFixed(1)];
   const route = (list, stroke, width) => `<path d="M${list.map((p) => at(p.x, p.z)).join('L')}" stroke="${stroke}" stroke-width="${width}"/>`;
-  const gate = (p, color, width) => `<rect x="-${width / 2}" y="-1.25" width="${width}" height="2.5" rx=".7" fill="${color}" stroke="#1d1631" stroke-width="1.2" transform="translate(${at(p.x, p.z)}) rotate(${-p.yaw * 180 / Math.PI})"/>`;
+  const gate = (p, color, width) => `<rect x="-${width / 2}" y="-1.25" width="${width}" height="2.5" rx=".7" fill="${color}" stroke="var(--ink)" stroke-width="1.2" transform="translate(${at(p.x, p.z)}) rotate(${-p.yaw * 180 / Math.PI})"/>`;
   const finish = main.at(-1);
   const flag = `<g transform="translate(${at(finish.x, finish.z)})">
-    <rect x="-5.4" y="-3.6" width="10.8" height="7.2" rx=".8" fill="#fff" stroke="#1d1631" stroke-width="1.4"/>
+    <rect x="-5.4" y="-3.6" width="10.8" height="7.2" rx=".8" fill="var(--cream)" stroke="var(--ink)" stroke-width="1.4"/>
     <rect x="-5.4" y="-3.6" width="3.6" height="3.6"/><rect x="1.8" y="-3.6" width="3.6" height="3.6"/><rect x="-1.8" width="3.6" height="3.6"/>
   </g>`;
   const map = el(`<svg class="map" viewBox="0 0 100 100" aria-label="Course map">
-    ${branches.map((b) => route(b, '#231a36', 5.4)).join('')}${route(main, '#231a36', 7.6)}
-    ${branches.map((b) => route(b, '#56e3d1', 2.5)).join('')}${route(main, '#fff2d8', 4)}
-    ${sectors ? gate(main[0], '#f55340', 9) + sectors.slice(0, -1).map((d) => gate(M.pos(d), '#5bd6ff', 8)).join('') : ''}
+    ${branches.map((b) => route(b, 'var(--ink)', 5.4)).join('')}${route(main, 'var(--ink)', 7.6)}
+    ${branches.map((b) => route(b, 'var(--aqua)', 2.5)).join('')}${route(main, 'var(--cream)', 4)}
+    ${sectors ? gate(main[0], 'var(--comb)', 9) + sectors.slice(0, -1).map((d) => gate(M.pos(d), 'var(--aqua)', 8)).join('') : ''}
     ${flag}
-    ${race.hoops.map((h) => `<g class="map-hoop" transform="translate(${at(h.x, h.z)})"><circle r="4" fill="#271835"/><circle r="2.6" stroke="#ffc52d" stroke-width="1.8" fill="none"/></g>`).join('')}
+    ${race.hoops.map((h) => `<g class="map-hoop" transform="translate(${at(h.x, h.z)})"><circle r="4" fill="var(--ink)"/><circle r="2.6" stroke="var(--yolk)" stroke-width="1.8" fill="none"/></g>`).join('')}
     <g class="runners"></g>
   </svg>`);
   map.at = at;
@@ -64,7 +64,7 @@ export class Hud {
     const stars = race.hazards.filter((h) => h.kind === 'star').length;
     if (stars || race.hazards.some((h) => h.kind === 'letter')) {
       const star = '<svg viewBox="0 0 20 20"><path d="M10 1 13 7 19 8 14.5 12.5 16 19 10 16 4 19 5.5 12.5 1 8 7 7Z"/></svg>';
-      const mail = '<svg viewBox="0 0 24 18"><rect x="1" y="1" width="22" height="16" rx="2" fill="currentColor"/><path d="M2 3 12 11 22 3" stroke="#c93437" stroke-width="2.4" fill="none"/></svg>';
+      const mail = '<svg viewBox="0 0 24 18"><rect x="1" y="1" width="22" height="16" rx="2" fill="currentColor"/><path d="M2 3 12 11 22 3" stroke="var(--comb)" stroke-width="2.4" fill="none"/></svg>';
       this.task = el(stars ? '<span class="task stars" aria-label="Jackpot stars">' + star.repeat(stars) + '</span>' : '<span class="task mail" hidden>' + mail + ' Mail</span>');
       q('.lap').append(this.task);
     }
@@ -107,7 +107,7 @@ export class Hud {
         icon.setAttribute('r', 2.75);
         icon.setAttribute('fill', r.spec.color);
       }
-      icon.setAttribute('stroke', '#1d1631');
+      icon.setAttribute('stroke', 'var(--ink)');
       icon.setAttribute('stroke-width', human ? 1.5 : 1);
       return [r, icon];
     };
@@ -229,9 +229,8 @@ export class Hud {
         this.set('flow', current > 0.25 ? 'with' : current < -0.25 ? 'against' : 'turn', v => this.guide.dataset.flow = v);
         this.set('strength', Math.round(Math.abs(current) * 100), v => this.guide.style.setProperty('--strength', v / 100));
       }
-      const input = this.s.game.input;
-      this.set('guide', r.done ? '' : guide + ' ' + (input.touch.on ? 'touch' : input.used), () => {
-        const control = this.s.game.moveKey(this.i, 'hop');
+      const control = this.s.game.moveKey(this.i, 'hop');
+      this.set('guide', r.done ? '' : guide + ' ' + control, () => {
         const text = this.guide.dataset.flow ? '<strong>' + guide.replace(' · ', '</strong>') : guide;
         this.guide.innerHTML = r.done ? '' : text.replace('Hop', control || 'Hop');
       });
@@ -240,7 +239,8 @@ export class Hud {
     this.set('t', clock(r.time), (v) => (this.e.t.textContent = v));
     this.set('corn', r.kernels, (v) => (this.e.corn.textContent = v));
     if (this.sig) {
-      this.set('sig', r.kernels >= this.sig.corn && !r.done, (v) => { this.e.purse.classList.toggle('ready', v); if (v) { this.e.sig.innerHTML = this.moveKey() + this.sig.name; if (!this.told && race.phase === 'race' && !race.platinum) { this.told = true; this.say(`${this.sig.name}<small>${this.sig.tip}</small>`, 'note', 1700); } } });
+      this.set('sig', r.kernels >= this.sig.corn && !r.done, (v) => { this.e.purse.classList.toggle('ready', v); if (v && !this.told && race.phase === 'race' && !race.platinum) { this.told = true; this.say(`${this.sig.name}<small>${this.sig.tip}</small>`, 'note', 1700); } });
+      this.set('key', this.moveKey(), (key) => (this.e.sig.innerHTML = key + this.sig.name)); // it can change mid-race, by picking up a gamepad or from Settings
       this.set('live', r.moveT > 0, (v) => this.e.purse.classList.toggle('live', v));
       if (this.sig.time) this.set('left', Math.ceil((r.moveT / this.sig.time) * 40) / 40, (v) => this.e.purse.style.setProperty('--left', v)); // how much of the move is left
     }
