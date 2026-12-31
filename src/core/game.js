@@ -7,7 +7,7 @@ import { MOVES } from '../race/moves.js';
 import { ITEMS } from '../race/items.js';
 import { CLASSES, POINTS } from '../race/race.js';
 import { CAST } from '../race/racer.js';
-import { shared, url } from '../render/assets.js';
+import { release, shared, url } from '../render/assets.js';
 import { Character } from '../render/character.js';
 import { trophyFor } from '../render/tour-trophy.js';
 import { Pipeline } from '../render/pipeline.js';
@@ -28,6 +28,8 @@ const AMBIENCE = {
 // Keep previous bests and ghosts intact when a course changes its route.
 const recordKey = (track) => track.recordId ?? track.id;
 const el = (h) => { const t = document.createElement('template'); t.innerHTML = h.trim(); return t.content.firstChild; }, wait = (ms) => new Promise((r) => setTimeout(r, ms)), esc = (s) => String(s);
+/** Long enough for the browser to have really drawn something, even on a busy computer. A hidden tab draws nothing, so don't wait for ever. */
+const seen = (ms) => Promise.race([wait(1500), Promise.all([wait(ms), (async () => { for (let i = 0; i < 6; i++) await new Promise(requestAnimationFrame); })()])]);
 const TIPS = ['Hold hop through a corner to slide. The longer the slide, the bigger the boost.', 'Hold hop in the air to flap. It will carry you over most mistakes.', 'Hop off a ramp for a trick, and a boost when you land.', 'Corn makes you faster. Ten kernels is the most you can carry.', 'Press run just before GO for a flying start. Too early and you will fluster.', 'Tap run as your egg cracks to hatch at full speed.', 'Boosting? You can run straight over the grass and the mud.'];
 const RACE_TIPS = ['Every bird has a signature move, paid for in corn. The counter glows when you have enough.', 'Corn makes you faster until you spend it. Pick your moment.', 'A fried egg dropped behind you also stops a bowling egg.', 'The fox only wants whoever is in first. Consider second.']; // no use against the clock
 const ROAD_TIPS = ['Tuck in behind another bird. Their slipstream pulls you along, then throws you past.', 'Tap hop as you go over a bump for a trick and a boost.', 'Let go of one slide, then start another right away. Each one in a chain gives a longer boost.']; // Platinum courses have none of these
@@ -200,14 +202,32 @@ export class Game {
       this.endRace(); this.show(''); this.audio.ambience(); const trial = this.mode === 'trial';
       this.session = await RaceSession.create(this, { track: track.id, entries: this.entries, cls: trial ? 'rooster' : this.cls, items: !trial, mode: trial ? 'trial' : 'race', rivals: this.mode === 'cup' ? Object.values(this.cup.pts).filter((p) => p.human === null).sort((a, b) => b.pts - a.pts).map((p) => p.id) : [], seed: (Math.random() * 1e9) | 0 });
       const s = this.session, V = s.view; if (trial) { for (const r of s.race.racers) { r.item = 'pepper3'; r.itemN = 3; } await this.loadGhost(track); s.best = this.records.trial?.[recordKey(track)]; }
-      s.race.on((t, e) => this.raceEvent(t, e)); s.views(0); s.t = 0; s.update(0.001, []); await this.pipe.warm(s.world.scene, V.cams[0].cam); s.startRace(); V.cams.forEach((c) => c.update(0.001, c.r.view.p)); this.pipe.render(s.views(0), 0.001); s.stage = 'intro'; this.pipe.render(s.views(0), 0.001); s.t = 0;
+      s.race.on((t, e) => this.raceEvent(t, e)); s.views(0); s.t = 0; s.update(0.001, []); await this.rehearse(s); s.stage = 'intro'; this.pipe.render(s.views(0), 0.001); s.t = 0; await this.pipe.settle();
       this.state = 'race'; this.paused = false; this.over = 0; this.audio.music(null); this.audio.music(track.music, { fade: 0.4 }); this.audio.ambience(AMBIENCE[track.id]);
       this.show(`<div class="layer"><div class="intro"><div class="intro-meta">${this.tour?.name ?? CUPS[0].name} Cup &nbsp; / &nbsp; ${track.format ?? (track.sectors ? 'Downhill' : track.laps + ' laps')}</div><h1>${track.name}</h1><p>${this.mode === 'cup' ? `Race ${this.cup.n + 1} of ${this.cup.tour.tracks.length}. ` : ''}${track.tag}</p></div></div>`);
+      await seen(60); await this.pipe.settle(); s.t = 0; // the title is up and drawn: now lift the cover
     });
   }
 
-  hudUp() {
-    const s = this.session, n = s.view.cams.length, rects = layout(n, this.settings.split === 'side'); this.show(''); this.heard = {}; this.huds = s.view.cams.map((c, i) => new Hud(this.hudLayer, s, i, rects[i], this.icons, n, (action) => this.moveKey(i, action)));
+  /** Do everything slow while the cover is still up. The first time the browser or the graphics card draws something it can stop for a tenth of a second, and that must not land on the countdown. */
+  async rehearse(s) {
+    const V = s.view, spare = V.spares(); s.world.scene.add(spare);
+    await Promise.all([this.pipe.warm(s.world.scene, V.cams[0].cam), this.rehearseHud()]);
+    s.startRace(); V.cams.forEach((c) => c.update(0.001, c.r.view.p)); this.pipe.meet(s.views(0)[0]); s.world.scene.remove(spare); release(spare); this.pipe.render(s.views(0), 0.001);
+    await this.pipe.settle();
+  }
+
+  /** The race display runs through its big moments behind the cover, then waits out of sight for the countdown. */
+  async rehearseHud() {
+    this.buildHuds();
+    for (const [text, cls] of [['3', 'count'], ['GO!', 'count go'], ['Ready', 'note']]) { this.huds.forEach((h) => h.rehearse(text, cls)); await seen(250); }
+    this.huds.forEach((h) => h.rest()); this.hudLayer.classList.add('wait');
+  }
+
+  hudUp() { this.show(''); this.heard = {}; if (!this.huds) this.buildHuds(); this.hudLayer.classList.remove('wait'); }
+
+  buildHuds() {
+    const s = this.session, n = s.view.cams.length, rects = layout(n, this.settings.split === 'side'); this.huds = s.view.cams.map((c, i) => new Hud(this.hudLayer, s, i, rects[i], this.icons, n, (action) => this.moveKey(i, action)));
     if (n === 4 || (n === 3 && !s.race.platinum)) { const h = n === 3 ? el('<div class="shared" style="left:50%;top:50%;width:50%;height:50%"></div>') : el('<div class="hub"></div>'); this.bigMap = mapSvg(s.race); this.huds[0].mapDots(this.bigMap, s.race); h.append(this.bigMap); this.hudLayer.append(h); }
     s.view.hud = { event: (t, e) => this.huds?.forEach((h) => h.event(t, e)) };
   }
@@ -265,7 +285,7 @@ export class Game {
   }
 
   leave() { this.cover('', '', async () => { this.endRace(); this.toTitle(); }); }
-  endRace() { this.huds?.forEach((h) => h.remove()); this.huds = null; this.bigMap = null; this.hudLayer.replaceChildren(); this.ghost?.dispose(); this.ghost = null; this.jingled = false; this.session?.dispose(); this.session = null; }
+  endRace() { this.huds?.forEach((h) => h.remove()); this.huds = null; this.bigMap = null; this.hudLayer.replaceChildren(); this.hudLayer.classList.remove('wait'); this.ghost?.dispose(); this.ghost = null; this.jingled = false; this.session?.dispose(); this.session = null; }
 
   // ------------------------------------------------------------ ghosts
   async loadGhost(track) { const g = load('ghost.' + recordKey(track), null); this.ghost = null; if (!g || !CAST.some((x) => x.id === g.id) || !Array.isArray(g.d) || g.d.length % 5 || !g.d.every(Number.isFinite)) return; const c = await Character.create(CAST.find((x) => x.id === g.id), { rich: false, shadow: false, rim: '#9fe8ff', rimPower: 2.2 }); for (const m of Object.values(c.mats)) { m.transparent = true; m.opacity = 0.32; m.depthWrite = false; } this.session.world.scene.add(c.root); c.data = g.d; this.ghost = c; c.setLod(false); }

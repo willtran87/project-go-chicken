@@ -19,7 +19,7 @@ class Player {
   }
   /** Let the autopilot finish the race without drawing it. */
   async finish() { await this.ev(`(() => { const s = game.session, R = s.race; let n = 0; while (!s.view.humans.every((r) => r.done) && n++ < 120 * 400) R.step(1 / 120, []); return n / 120; })()`); }
-  async green() { await this.until("game.state === 'race' && !game.busy", 'course loads', 25000); await this.p.waitForTimeout(700); await this.key('Enter'); await this.until("game.session.stage === 'race'", 'fly-over can be skipped'); }
+  async green() { const shown = (v) => this.ev(`game.huds.length > 0 && getComputedStyle(game.hudLayer).visibility === '${v}'`); await this.until("game.state === 'race' && !game.busy", 'course loads', 25000); await this.p.waitForTimeout(700); this.ok(await shown('hidden'), 'the race display waits for the fly-over'); await this.key('Enter'); await this.until("game.session.stage === 'race'", 'fly-over can be skipped'); this.ok(await shown('visible'), 'then it is there'); }
   /** Lock the bird in, then take the first course, however long its page needs to open. */
   async course() { await this.key('Enter'); await this.chosen(); }
   async chosen() { await this.until("game.state === 'tracks' && !game.busy && game.fresh <= 0", 'courses are ready'); await this.key('Enter', 700); }

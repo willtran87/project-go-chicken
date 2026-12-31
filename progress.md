@@ -187,3 +187,11 @@ Original prompt: can you do both cups, and make sure to make them interesting an
 - Item and bird pictures are fetched when the game starts. The item circle could be empty for a moment the first time a picture was needed.
 - All twelve birds are in the opening film, behind the title and at the podium. Fourth place and down cheer from hay bales beside the winners. On an upright phone the podium camera steps back to show all three winners.
 - On Platinum courses everyone lines up behind the start line (`gridSpot` in `src/tracks/platinum.js`), and Multibawk paints a slot for every bird. The front row used to stand on the line. Time trials still start on it, so saved times count.
+
+## No freezes at the start of a race
+
+- The first race after opening the page froze several times, on every course: about 0.1 s when the race display appeared, up to 0.19 s when the "3" appeared, and 0.03 to 0.05 s when a bird first caught a slipstream. The browser and the graphics card were each meeting those things for the first time.
+- Everything is now met under the loading cover (`rehearse` in `src/core/game.js`). `Pipeline.meet` draws the whole course once, hidden and out-of-view parts included, with one of everything that only turns up mid-race (`spares()` in both views). The race display is built there too, runs through its number, GO! and a note, then waits out of sight. The cover lifts once the graphics card has caught up (`Pipeline.settle`).
+- The glow round a full corn purse animated a blur, and the browser stopped again for every new size of it (three or four times 0.1 s, on the moon course right after GO). It is now a soft circle that only fades and grows. Don't animate `filter` in the race display. Reduced motion now really stops this glow.
+- three.js shares one shadow material and picks its version by the order things are drawn in, so `shadeKinds` in `src/render/pipeline.js` draws one of each kind.
+- `node tools/test-tracks.mjs` now also fails if a course needs a new shader or several new pictures after its loading screen (`late` in `src/core/debug.js`). Anything new that appears mid-race belongs in `spares()`.

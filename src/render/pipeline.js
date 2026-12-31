@@ -70,6 +70,19 @@ void main(){
 }`;
 
 /** Draws one or more views. Each view gets the full film treatment at its own size. */
+/**
+ * One of each kind of shadow in a scene. three.js shares a single shadow material and only looks for the right
+ * version of it when an object differs enough from the one before, so each kind follows a stand-in that does.
+ */
+function shadeKinds(scene) {
+  const g = new THREE.Group(), kinds = new Map(), dot = new THREE.PlaneGeometry(0.01, 0.01), plain = new THREE.MeshBasicMaterial(), mine = [];
+  const add = (geo, mat, many, tint) => { const m = many ? new THREE.InstancedMesh(geo, mat, 1) : new THREE.Mesh(geo, mat); if (many) { mine.push(m); if (tint) m.setColorAt(0, new THREE.Color()); } m.castShadow = true; g.add(m); };
+  scene.traverse((o) => { if (o.isMesh && o.castShadow && !o.isSkinnedMesh && !Array.isArray(o.material)) { const m = o.material; kinds.set([!!o.isInstancedMesh, !!o.instanceColor, m.shadowSide ?? m.side, !!m.map, m.alphaTest > 0].join(), o); } });
+  for (const o of kinds.values()) { add(dot, plain, !o.isInstancedMesh); add(o.geometry, o.material, o.isInstancedMesh, !!o.instanceColor); }
+  g.userData.done = () => { mine.forEach((m) => m.dispose()); dot.dispose(); plain.dispose(); };
+  return g;
+}
+
 export class Pipeline {
   constructor(canvas) {
     const r = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false, depth: false }));
@@ -123,6 +136,24 @@ export class Pipeline {
 
   /** Compile everything a scene needs, all at once and off the main thread. Programs differ by render target, so aim at ours first. */
   warm(scene, camera) { const R = this.renderer; R.setRenderTarget(this.set(this.w, this.h).scene); const p = R.compileAsync(scene, camera); R.setRenderTarget(null); return p.catch(() => {}); }
+
+  /** Draw a whole scene once, even what is hidden or out of view. Shapes, pictures and effects are slowest the first time, so that belongs under a loading screen. */
+  meet(v) {
+    const was = [], shades = shadeKinds(v.scene); v.scene.add(shades);
+    this.render([{ ...v, before: (w) => {
+      v.before?.(w);
+      v.scene.traverse((o) => { if (!o.isLight && (!o.visible || o.frustumCulled)) { was.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; } });
+    } }], 0.001);
+    for (const [o, visible, culled] of was) { o.visible = visible; o.frustumCulled = culled; }
+    v.scene.remove(shades); shades.userData.done();
+  }
+
+  /** Resolves once the graphics card has drawn everything it was sent. */
+  async settle() {
+    const gl = this.renderer.getContext(), sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); if (!sync) return; gl.flush(); // null if the graphics card has just been reset
+    for (let i = 0; i < 500 && gl.clientWaitSync(sync, 0, 0) === gl.TIMEOUT_EXPIRED; i++) await new Promise((r) => setTimeout(r, 8));
+    gl.deleteSync(sync);
+  }
 
   /** views: [{ scene, camera, rect: [x, y, w, h], fx, before }] with rect in 0..1, origin top left. */
   render(views, dt) {

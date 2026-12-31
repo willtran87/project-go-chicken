@@ -214,6 +214,15 @@ export class PlatinumView {
     this.update(0.01);
   }
 
+  /** One of everything that only turns up in mid-race. The loading screen draws it once and throws it away. */
+  spares() {
+    const g = new T.Group(), ripple = new T.Mesh(new T.PlaneGeometry(1, 1), softCircle(0, 0.16));
+    ripple.material.blending = T.AdditiveBlending;
+    g.add(ripple);
+    windLane(g, { len: 5, d: 0, half: 1 }, (a, d, out) => out.set(d, 0, a));
+    return g;
+  }
+
   // Heard by the nearest player, even when one of them is a lap ahead.
   sound(name, r, o) {
     const { platinum } = this.race;

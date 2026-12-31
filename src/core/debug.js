@@ -35,6 +35,15 @@ export function install(game, q) {
   w.look = (x, y, z, dist = 60, up = 40, round = 0, fov = 50) => { const a = (up * Math.PI) / 180, b = (round * Math.PI) / 180, c = new THREE.PerspectiveCamera(fov, 1, 0.1, 1500); c.position.set(x + Math.sin(b) * Math.cos(a) * dist, y + Math.sin(a) * dist, z + Math.cos(b) * Math.cos(a) * dist); c.lookAt(x, y, z); w.s.free = c; };
   w.film = (t) => { w.hold = true; if (game.state !== 'film') { game.state = 'film'; game.show(''); } const f = game.film; f.live = false; if (t < f.t) f.play(), (f.live = false); f.t = t - 0.4; f.fired = new Set(); for (let i = 0; i < 24; i++) game.frame(1 / 60); };
   w.bench = async (n = 60) => { const gl = game.pipe.renderer.getContext(), px = new Uint8Array(4), t = performance.now(); for (let i = 0; i < n; i++) { game.frame(1 / 60); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); } return +((performance.now() - t) / n).toFixed(2); };
+  /** Lists the shaders and pictures a course first needs after its loading screen, from the fly-over to 12 s into the race. Each one is a freeze. Only counts on a page that has not opened a course yet. */
+  w.late = async (id) => {
+    const run = w.run; w.run = () => {}; await w.race(id, { skip: -1 }); w.run = run;
+    const R = game.pipe.renderer, I = R.info, draw = R.renderBufferDirect, out = []; let when = 'the fly-over', pics = I.memory.textures;
+    R.renderBufferDirect = (...a) => { const n = I.programs.length; draw(...a); if (I.programs.length > n) out.push(`${a[3].type} for ${a[4].name || a[4].type} in ${when}`); };
+    const go = (sec, name) => { when = name; for (let i = 0; i < sec * 10; i++) { game.frame(0.1); if (I.memory.textures > pics + 3) out.push(`${I.memory.textures - pics} pictures in ${when}`); pics = Math.max(pics, I.memory.textures); } };
+    const s = game.session, u = s.update.bind(s); s.update = (dt) => u(dt, []);
+    go(8, 'the fly-over'); if (s.stage === 'intro') { s.startRace(); game.hudUp(); } go(4.5, 'the countdown'); go(12, 'the race'); R.renderBufferDirect = draw; return out;
+  };
   /** Checks a course for blocked, buried or floating pieces. Run by tools/test-tracks.mjs. */
   w.audit = async (id) => { w.hold = true; while (game.busy) await wait(30); return (await import('./audit.js')).audit(id, game); };
   void q;

@@ -437,16 +437,26 @@ export class RaceView {
     else if (r.drafting && this.camFor(r) && Math.random() < dt * 50) { const a = rand(0, TAU); fx.emit({ cell: 'spark', x: p.x + Math.sin(p.dir) * 5 + Math.cos(a) * 1.7, y: p.y + 1 + Math.sin(a) * 1.4, z: p.z + Math.cos(p.dir) * 5 + Math.cos(a), vx: -Math.sin(p.dir) * 24, vz: -Math.cos(p.dir) * 24, size: 0.3, life: 0.26, color: [1.3, 1.5, 1.7], add: 1, alpha: 0.6 }); }
   }
 
+  /** One of everything that only turns up in mid-race. The loading screen draws it once and throws it away. */
+  spares() {
+    const g = new THREE.Group(), lane = { len: 5, d: 0, half: 1 };
+    g.add(...['fried', 'bowling', 'chick', 'scarecrow', 'cloud', 'magnet', 'shell_top', 'shell_bottom'].map((k) => itemProp(k)), foxRig(), this.gusts());
+    ringMesh(g, 0, 0, 0, '#ffffff', 1, 1); windLane(g, lane, (a, d, out) => out.set(d, 0, a));
+    return g;
+  }
+
+  gusts() {
+    const pale = PALE.includes(this.race.track.def.id), m = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: pale ? '#0d3a63' : '#effdff', transparent: true, depthWrite: false }), STREAKS);
+    m.frustumCulled = false; return m;
+  }
+
   /** Streaks of wind round a bird that has tucked in behind another. They thicken and quicken until it is thrown past. */
   slipstream(dt, c, p, r) {
     const full = clamp(r.draft / DRAFT.time, 0, 1), on = r.drafting && r.boostT <= 0 && this.camFor(r) ? 0.4 + 0.6 * full : 0;
     c.pull = (c.pull ?? 0) + (on - (c.pull ?? 0)) * (1 - Math.exp(-dt * 9));
     if (c.pull < 0.02) { if (c.streaks) c.streaks.visible = false; return; }
     const pale = PALE.includes(this.race.track.def.id);
-    if (!c.streaks) {
-      c.streaks = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: pale ? '#0d3a63' : '#effdff', transparent: true, depthWrite: false }), STREAKS);
-      c.streaks.frustumCulled = false; this.scene.add(c.streaks);
-    }
+    if (!c.streaks) this.scene.add(c.streaks = this.gusts());
     const m = c.streaks; m.visible = true; m.position.set(p.x, p.y + 1, p.z); m.rotation.y = p.dir; m.material.opacity = c.pull * (pale ? 0.85 : 0.6);
     c.gust = (c.gust ?? 0) + dt * (1.5 + 1.6 * full);
     for (let i = 0; i < STREAKS; i++) {
