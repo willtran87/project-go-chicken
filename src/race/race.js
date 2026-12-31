@@ -174,13 +174,14 @@ export class Race {
       r.lap = lap + 1;
       if (!first) { r.laps.push(r.lapT); r.lapT = 0; }
       if (r.lap > this.laps) {
-        r.lap = this.laps; r.done = true;
-        r.moveT = 0;
-        empty(r); this.order.push(r); r.place_ = this.order.length;
+        r.lap = this.laps; this.place(r);
         this.emit('finish', { r, place: this.order.length });
       } else if (!first) this.emit('lap', { r, lap: r.lap, last: r.lap === this.laps });
     }
   }
+
+  /** Out of the race, one way or the other: it has its place, and nothing it was holding matters any more. */
+  place(r) { r.done = true; r.moveT = 0; empty(r); this.order.push(r); r.place_ = this.order.length; }
 
   rank() {
     const live = this.racers.filter((r) => !r.done).sort((a, b) => b.total - a.total);
@@ -194,7 +195,7 @@ export class Race {
     const end = this.sectors?.at(-1) ?? this.laps * this.track.len; let last = Math.max(0, ...this.order.map((r) => r.time));
     for (const r of rest) { // each carries on at its own pace, but never past a bird that is ahead now
       const pace = r.time > 5 ? Math.max(12, r.total / r.time) : 25;
-      last = r.time = Math.max(last + 0.01, r.time + Math.max(0.3, (end - r.total) / pace)); r.estimated = true; r.done = true; this.order.push(r);
+      last = r.time = Math.max(last + 0.01, r.time + Math.max(0.3, (end - r.total) / pace)); r.estimated = true; this.place(r);
     }
     return this.order;
   }

@@ -40,6 +40,9 @@ function setCamera(cam, eye, target, fov) {
   cam.fov = fov;
 }
 
+// How far from the middle of the nest the birds stand once they have landed.
+const DECK = 2.62;
+
 // How far a wingsuit has got from standing on the launch pier (0) to flying (1).
 const leapt = (s) => smooth(PIER - 1.5, PIER + 9, s);
 
@@ -398,13 +401,15 @@ export class PlatinumView {
     }
     for (const b of this.birds) {
       const { r, gear, root } = b,
-        landed = (r.done || r.recovery > 0) && id === 'fall';
+        // Anyone still in the air when the results come up lands a little later.
+        home = r.done && !(r.recovery > 0) && (!r.estimated || r.down !== undefined),
+        landed = (home || r.recovery > 0) && id === 'fall';
       b.waiting = id === 'fall' && r.z < PIER;
       // Give each bird on the landing deck its own spot without moving the recorded finish.
-      const t = r.done && landed ? smooth(0, 0.94, race.time - r.time) : 0;
+      const since = r.down ?? r.time, t = home && landed ? smooth(0, 0.94, race.time - since) : 0;
       const slot = (r.place_ ?? 1) - 1;
       const heading = r.dir;
-      const d = t || (r.done && landed) ? nest(race.time) + (r.d - nest(r.time)) * (1 - t) : r.d;
+      const d = home && landed ? nest(race.time) + (r.d - nest(since)) * (1 - t) : r.d;
       pose(root, id, r.z, d, r.y, heading, r.chute || landed);
       b.size += (moveSize(r) - b.size) * (1 - Math.exp(-dt * 13));
       root.scale.setScalar(b.base * b.size);
@@ -415,9 +420,9 @@ export class PlatinumView {
           const u = 1 - r.recovery / r.landingTime;
           root.position.y += -2.05 * (1 - smooth(0.12, 0.36, u)) + 3.95 * Math.sin(PI * smooth(0.15, 0.94, u));
         } else if (r.done) {
-          const a = (slot * PI) / 4;
-          root.position.x += 2.38 * Math.sin(a) * t;
-          root.position.z += 2.38 * Math.cos(a) * t;
+          const a = (slot * 2 * PI) / this.birds.length;
+          root.position.x += DECK * Math.sin(a) * t;
+          root.position.z += DECK * Math.cos(a) * t;
           root.position.y += 0.26 * Math.sin(PI * t);
           const turn = PI + a - heading;
           root.rotation.y = heading + Math.atan2(Math.sin(turn), Math.cos(turn)) * t;

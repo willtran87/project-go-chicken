@@ -487,4 +487,21 @@ for (const id of ['orbit', 'reef', 'multibawk']) {
   assert.ok(!r.golden && !r.shell && r.state === 'run', 'finishers recover');
   assert.ok(r.total === total && r.time === time, 'without moving or running up the clock');
 }
+// The results come up as soon as the last player is home, with most of the field still racing. Nobody may vanish, and the wingsuits have to land.
+for (const { id } of courses) {
+  const race = new Race(new Track(courses.find((c) => c.id === id)), { entries: CAST.map((s, i) => ({ id: s.id, human: i === 0 ? 0 : null })), cls: 'hen', seed: 3, laps: 3 });
+  for (let n = 0; race.order.length < 3 && n < 120 * 300; n++) race.step(1 / 120, []);
+  const flying = race.racers.filter((r) => !r.done), high = flying.map((r) => r.z);
+  race.finishAll();
+  assert.deepEqual(race.racers.map((r) => r.place_).sort((a, b) => a - b), CAST.map((_, i) => i + 1), 'everyone has a place on ' + id);
+  let jump = 0;
+  for (let n = 0; n < 120 * 60; n++) {
+    const was = race.racers.map((r) => r.z);
+    race.step(1 / 120, []);
+    race.racers.forEach((r, i) => { jump = Math.max(jump, Math.abs(r.z - was[i])); });
+    assert.ok(race.racers.every((r) => [r.x, r.y, r.z, r.d, r.s].every(Number.isFinite)), 'nobody vanishes on ' + id);
+  }
+  assert.ok(jump < 1, `or leaps ahead on ${id}: ${jump.toFixed(2)} m in one step`);
+  if (id === 'fall') flying.forEach((r, i) => assert.ok(high[i] < FLIGHT && r.z === FLIGHT && Math.abs(r.down - r.time) < 4 && Math.abs(r.d) < 11, r.spec.id + ' lands when the table says'));
+}
 console.log('Platinum course frames, launch, landing, currents, controls and pinball circuit passed.');

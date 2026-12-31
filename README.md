@@ -10,9 +10,9 @@ Twelve birds, sixteen courses, four cups. A 3D arcade racer for one to four play
 
 | | |
 |---|---|
-| ![Chickens sliding round a dirt corner on the farm](docs/screenshots/sunrise-acres.webp) | ![A chicken sliding across a checked tablecloth in a giant kitchen](docs/screenshots/breakfast-rush.webp) |
+| ![Birds running past a rolling hay bale in the barn](docs/screenshots/sunrise-acres.webp) | ![A pack of birds on a checked tablecloth in a giant kitchen](docs/screenshots/breakfast-rush.webp) |
 | **Sunrise Acres.** Mind the windmill. | **Breakfast Rush.** You are not on the menu. |
-| ![A chick running at a boost pad in a glowing mushroom forest at night](docs/screenshots/foxwood-hollow.webp) | ![Chickens on the starting grid of a packed stadium at sunset](docs/screenshots/cluckosseum.webp) |
+| ![Birds sliding round a bend in a glowing mushroom forest at night](docs/screenshots/foxwood-hollow.webp) | ![Twelve birds on the starting grid of a packed stadium at sunset](docs/screenshots/cluckosseum.webp) |
 | **Foxwood Hollow.** The house has legs. | **The Cluckosseum.** Ten thousand fans, no handrails. |
 
 ## Silver Egg Cup
@@ -64,7 +64,7 @@ Rivals come in three speeds: Chick (a gentle trot), Hen (proper racing) and Roos
 
 | | |
 |---|---|
-| ![Four-player split screen in the stadium](docs/screenshots/four-players.webp) | ![The bird selection screen, showing stats for Ace](docs/screenshots/pick-your-bird.webp) |
+| ![Four-player split screen in the stadium](docs/screenshots/four-players.webp) | ![The bird selection screen, showing stats for Stilts](docs/screenshots/pick-your-bird.webp) |
 
 ## Controls
 

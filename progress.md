@@ -207,3 +207,14 @@ Original prompt: can you do both cups, and make sure to make them interesting an
 - "Slipstream!" is written out twice a race at most. With twelve birds it was in the way most of the time.
 - The Platinum fly-overs keep the bird beside the course name, the "Pick your bird" sign clears the tall birds, "th" no longer touches 10 and 12, and the hoop count lines up with the results.
 - `tools/test-saves.mjs` covers the saved cup and the automatic quality, and is part of `npm test`.
+
+## Finishing properly
+
+- The results come up as soon as the last player is home, with most rivals still racing. On One Small Flap, Clucklantis and Multibawk those rivals vanished from the picture: `rest` in `src/race/platinum.js` picks a lane from a bird's place, and only birds that had crossed the line had one. `Race.place` now gives a place to everyone, however they finish.
+- On Free-Range Fall the same birds snapped from mid-air to sea level, and all headed for the winner's spot. They now glide down and land when the table says (`descend`), and a rescue under way is seen through. The nest had eight spots for twelve birds. There is now one each, whatever the number.
+- The last race decides a cup there and then (`settle` in `src/core/game.js`). The finish used to be recorded on the way to the podium, so closing the page before that lost it, and the last race was offered again.
+- The big crow's rings stop while the race is paused.
+- The results covered half of the bird you had just raced with. The picture now slides over so that the birds run beside the table, below it on an upright phone, and in both halves of a stacked two-player screen (`beside` in `src/core/game.js`). `slide` in `src/core/session.js` shifts the picture and not the camera, so it can't end up inside the scenery. It also lifts the grid clear of the course's name in the fly-over.
+- Fires are ragged orange and gold instead of a cream-coloured cone, and fade out right in front of the camera. In `flameMaterial`, four layers of very bright colour were adding up to white.
+- The README pictures show twelve birds and the current title menu.
+- A throwaway script that pressed keys at random for a few minutes, and checked the state of the game after each press, is a cheap way to look for dead ends. The published game had none, and memory stayed level after the first few races. It did catch a slip in this round's own work: `paused` was cleared in `endRace`, but it is what stops a race that has been cleared away from taking another step. `leave` clears it once the title is up.
