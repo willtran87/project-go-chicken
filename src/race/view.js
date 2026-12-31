@@ -7,12 +7,13 @@ import { alignToRoad, forkChef, hurdle, movingProp, pumpkin, rollingEgg, tractor
 import { walkingCow } from '../render/cow.js';
 import { flameMaterial } from '../render/materials.js';
 import { Particles } from '../render/particles.js';
+import { windLane } from '../render/wind.js';
 import { moveSize } from './moves.js';
 import { clamp, lerp, smooth, wrapPi } from './path.js';
 
 const TAU = Math.PI * 2, rand = (a, b) => a + Math.random() * (b - a), pick = (a) => a[Math.floor(Math.random() * a.length)];
 const TIER = [[1, 1, 1], [0.35, 1.5, 2.4], [2.6, 1.3, 0.2], [2.6, 0.35, 2.2]];
-export const FEATHERS = { ace: [1, 0.98, 0.94], marigold: [0.95, 0.55, 0.16], scorch: [0.12, 0.62, 0.3], pip: [1, 0.84, 0.3], disco: [0.5, 0.3, 0.9], bertha: [0.4, 0.45, 0.55], cotton: [0.95, 0.9, 1], squeaks: [1, 0.82, 0.12] };
+export const FEATHERS = { ace: [1, 0.98, 0.94], marigold: [0.95, 0.55, 0.16], scorch: [0.12, 0.62, 0.3], pip: [1, 0.84, 0.3], disco: [0.5, 0.3, 0.9], bertha: [0.4, 0.45, 0.55], cotton: [0.95, 0.9, 1], squeaks: [1, 0.82, 0.12], stilts: [0.78, 0.82, 0.88], clomp: [0.66, 0.38, 0.22], duchess: [0.25, 0.4, 0.95], vane: [0.34, 0.37, 0.43] };
 
 /** Follows one racer. */
 export class ChaseCam {
@@ -269,6 +270,11 @@ export class RaceView {
       case 'move': this.showMove(r, e.id); break;
       case 'nomove': if (me) this.sound('clack', r, { v: 0.5, rate: 0.7 }); break;
       case 'dazzled': b.dazzle = 1.5; this.voice(r, 'bawk'); if (me) this.jolt(r, 0.2); break;
+      case 'ducked': this.plume(r, 6); b.impulse(-7); this.sound('squash', r, { v: 0.5 }); this.voice(r, 'bawk'); if (me) this.jolt(r, 0.3); break;
+      case 'taxed': { const o = e.by, dx = o.x - r.x, dz = o.z - r.z; this.voice(r, 'bawk'); this.sound('corn', o, { rate: 0.8 }); if (me) this.jolt(r, 0.2);
+        fx.burst(16, () => ({ cell: 'star', x: r.x, y: r.y + 1.1, z: r.z, vx: dx * 2.2 + Math.sin(o.dir) * o.v + rand(-2, 2), vy: rand(2, 5), vz: dz * 2.2 + Math.cos(o.dir) * o.v + rand(-2, 2), size: rand(0.3, 0.5), life: 0.5, color: [2.4, 1.7, 0.4], add: 0.8, drag: 0.4, grav: 9, spin: 6 })); break; }
+      case 'booted': this.sound('bump', r, { rate: 1.3 }); this.ring(e.x.x, e.x.y + 0.7, e.x.z, '#fff1d8', 4, 0.3); break;
+      case 'gale': { const w = e.w; this.temps.push(windLane(this.scene, w, (a, d, out) => { const q = w.path.pos(w.path.wrap(w.s + a), d); out.set(q.x, q.y + 0.12, q.z); })); break; }
       case 'shove': this.plume(r, 9); b.impulse(-3); this.sound('bump', r, { rate: 0.7 }); this.voice(r, 'bawk'); this.jolt(r, 0.4); this.jolt(e.by, 0.15); break;
       case 'spring': b.impulse(9); this.sound('boing', r, { rate: 1.25 }); this.voice(r, 'bawk'); if (me) this.jolt(r, 0.3); fx.burst(18, () => ({ cell: 'spark', x: r.x, y: r.y + 0.4, z: r.z, vx: rand(-7, 7), vy: rand(1, 8), vz: rand(-7, 7), size: 0.5, life: 0.6, color: [0.5, 2.4, 2], add: 1, drag: 2 })); break;
       case 'spawn': this.addThing(e.x); break;
@@ -294,6 +300,10 @@ export class RaceView {
       case 'bertha': b.impulse(-4); this.sound('stomp', r, { v: 0.8, rate: 1.2 }); this.voice(r, 'bawk', 1); all(16, () => ({ size: 0.8, grow: 2.4, life: 0.6, color: this.dustColor(r), alpha: 0.7 }), 7, [0.2, 1.5]); this.jolt(r, 0.3); break;
       case 'cotton': b.impulse(6); this.sound('whoosh', r); this.voice(r, 'cluck'); this.plume(r, 24, 0.9); break;
       case 'squeaks': b.impulse(6); this.sound('boing', r, { v: 0.5, rate: 1.7 }); this.voice(r, 'cluck'); break;
+      case 'stilts': b.impulse(8); this.sound('boing', r, { v: 0.7, rate: 0.85 }); this.voice(r, 'cluck'); break;
+      case 'clomp': b.buck = 1; this.sound('stomp', r, { v: 0.7, rate: 1.4 }); this.voice(r, 'bawk', 1); fx.burst(16, () => ({ x: r.x - Math.sin(r.dir), y: r.y + 0.5, z: r.z - Math.cos(r.dir), vx: Math.sin(r.dir) * (r.v - rand(12, 22)) + rand(-3, 3), vy: rand(0.5, 3), vz: Math.cos(r.dir) * (r.v - rand(12, 22)) + rand(-3, 3), size: 0.7, grow: 2.4, life: 0.5, color: this.dustColor(r), alpha: 0.7, drag: 1.5 })); if (this.camFor(r)) this.jolt(r, 0.25); break;
+      case 'duchess': b.impulse(3); this.sound('golden', r, { v: 0.45, rate: 1.3 }); this.voice(r, 'cluck'); break;
+      case 'vane': b.impulse(4); this.sound('whoosh', r, { rate: 1.15 }); this.voice(r, 'cluck'); break;
     }
   }
 
@@ -396,6 +406,7 @@ export class RaceView {
     if (c.dazzle > 0) { c.dazzle -= dt; if (Math.random() < dt * 26) { const a = this.t * 5 + rand(0, 1); fx.emit({ cell: 'star', x: p.x + Math.cos(a) * 0.7, y: p.y + 1.7, z: p.z + Math.sin(a) * 0.7, vx: Math.sin(p.dir) * r.v, vz: Math.cos(p.dir) * r.v, size: rand(0.16, 0.3), life: 0.4, color: pick([[1.5, 0.6, 1.4], [0.6, 1.2, 1.7], [1.6, 1.3, 0.5]]), add: 0.5, drag: 0, spin: 4 }); } }
     if (r.moveT > 0 && r.spec.id === 'scorch') { c.breath = (c.breath ?? 0) + dt * 190; while (c.breath > 1) { c.breath--; const a = p.yaw + rand(-0.22, 0.22), v = Math.max(0, r.v) + rand(20, 28); fx.emit({ cell: rand(0, 1) < 0.85 ? 'flame' : 'spark', x: p.x + Math.sin(p.yaw) * 0.9, y: p.y + 1.15, z: p.z + Math.cos(p.yaw) * 0.9, vx: Math.sin(a) * v, vy: rand(-1.6, 1.4), vz: Math.cos(a) * v, size: rand(0.4, 0.7), grow: 3.4, life: rand(0.28, 0.42), color: pick([[2.8, 0.7, 0.08], [2.6, 1.4, 0.3]]), alpha: 0.8, add: 1, drag: 0.4, rot: rand(-0.6, 0.6), spin: rand(-4, 4) }); } }
     if (r.bouncy && Math.random() < dt * 34) { const a = rand(0, TAU); fx.emit({ cell: 'spark', x: p.x + Math.cos(a) * 0.8, y: p.y + rand(0.1, 0.5), z: p.z + Math.sin(a) * 0.8, vx: Math.sin(p.dir) * r.v, vy: rand(2, 4), vz: Math.cos(p.dir) * r.v, size: 0.32, life: 0.4, color: [0.5, 2.2, 1.8], add: 1, drag: 0 }); }
+    if (r.tail && Math.random() < dt * 45) fx.emit({ cell: 'spark', x: p.x + rand(-1.6, 1.6), y: p.y + rand(0.2, 1.9), z: p.z + rand(-1.6, 1.6), vx: Math.sin(p.dir) * (r.v + 16), vz: Math.cos(p.dir) * (r.v + 16), size: 0.28, life: 0.35, color: [0.8, 1.6, 1.9], add: 1, alpha: 0.7, drag: 0 });
     if (r.mighty && r.grounded && Math.random() < dt * 40) this.puff(bx + rand(-0.8, 0.8), p.y + 0.2, bz + rand(-0.8, 0.8), col, 0.7, 0.5, 2.2);
     if (r.drafting && this.camFor(r) && Math.random() < dt * 50) { const a = rand(0, TAU); fx.emit({ cell: 'spark', x: p.x + Math.sin(p.dir) * 5 + Math.cos(a) * 1.7, y: p.y + 1 + Math.sin(a) * 1.4, z: p.z + Math.cos(p.dir) * 5 + Math.cos(a), vx: -Math.sin(p.dir) * 24, vz: -Math.cos(p.dir) * 24, size: 0.3, life: 0.26, color: [1.3, 1.5, 1.7], add: 1, alpha: 0.6 }); }
   }

@@ -18,9 +18,9 @@ for (const def of TRACKS.filter((t) => !only || t.id === only)) {
     race.on((t, e) => { n[t] = (n[t] ?? 0) + 1; if (t === 'fall') { const k = `${e.r.path.id}:${Math.round(e.r.s / 20) * 20}`; falls[k] = (falls[k] ?? 0) + 1; } if (t === 'hit') by[e.kind] = (by[e.kind] ?? 0) + 1; });
     const t0 = performance.now();
     let t = 0, stuck = 0;
-    while (race.order.length < 8 && t < 330) { race.step(DT, {}); t += DT; for (const r of race.racers) if (!Number.isFinite(r.x + r.y + r.v)) { fail(`${r.spec.id} went NaN`); t = 999; break; } }
+    while (race.order.length < CAST.length && t < 330) { race.step(DT, {}); t += DT; for (const r of race.racers) if (!Number.isFinite(r.x + r.y + r.v)) { fail(`${r.spec.id} went NaN`); t = 999; break; } }
     const o = race.order, laps = o.flatMap((r) => r.laps);
-    if (o.length < 8) fail(`${cls}: only ${o.length} of 8 finished: ${race.racers.filter((r) => !r.done).map((r) => `${r.spec.id}@${r.path.id}:${r.s.toFixed(0)} lap ${r.lap}`).join(' ')}`);
+    if (o.length < CAST.length) fail(`${cls}: only ${o.length} of ${CAST.length} finished: ${race.racers.filter((r) => !r.done).map((r) => `${r.spec.id}@${r.path.id}:${r.s.toFixed(0)} lap ${r.lap}`).join(' ')}`);
     console.log(` ${cls.padEnd(8)} ${o.map((r) => `${r.spec.id} ${r.time.toFixed(1)}`).join(' ')}`);
     console.log(`   best lap ${Math.min(...laps).toFixed(1)}  drifts ${race.racers.reduce((a, r) => a + r.stat.drifts, 0)}  hits ${JSON.stringify(by)}  walls ${n.wall ?? 0}  falls ${JSON.stringify(falls)}  ${(performance.now() - t0).toFixed(0)}ms`);
   }

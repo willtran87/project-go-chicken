@@ -11,6 +11,11 @@ const fits = {
   bertha: [0.45, 0.21, '#aec9ef', 'bars', 3],
   cotton: [0.39, 0.215, '#fff7ff', 'cloud', 2],
   squeaks: [0.24, 0.15, '#fa4040', 'ring', 1],
+  // Stand-ins: sized for the bird whose body they borrow.
+  stilts: [0.35, 0.222, '#9fe8ff', 'ring', 2],
+  clomp: [0.45, 0.21, '#ff9423', 'bars', 3],
+  duchess: [0.36, 0.222, '#ffc53a', 'star', 2],
+  vane: [0.35, 0.222, '#d8a24a', 'wings', 2],
 };
 
 export function glass(parent, x, y, z, radius, color) {

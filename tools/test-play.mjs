@@ -26,7 +26,7 @@ const flows = {
   async cup(n) {
     const g = new Player(n, await page()); await g.open(); await g.key('Enter', 900); g.ok((await g.state()) === 'film', 'any key starts the film'); await g.key('Enter', 400); g.ok((await g.state()) === 'title', 'film can be skipped to the title');
     await g.key('Enter', 400); g.ok((await g.state()) === 'players', 'cup asks for players'); await g.key('Enter', 400); g.ok((await g.state()) === 'roster', 'then for a bird'); g.ok((await g.ev("(() => { const p = game.players[0], b = p.bird, at = (k) => { p.bird = k; game.card(0); return game.cardEls[0].querySelector('.stat i').style.getPropertyValue('--v'); }, v = at(2); at(b); return v; })()")) === '4.5', "Scorch's card shows the top speed for races");
-    const a = await g.ev('game.players[0].bird'); await g.key('ArrowRight'); g.ok((await g.ev('game.players[0].bird')) === (a + 1) % 8, 'right arrow changes bird'); await g.key('Enter', 1300); g.ok((await g.state()) === 'tracks', 'then for a class');
+    const a = await g.ev('game.players[0].bird'); await g.key('ArrowRight'); g.ok((await g.ev('game.players[0].bird')) === (a + 1) % 12, 'right arrow changes bird'); await g.key('Enter', 1300); g.ok((await g.state()) === 'tracks', 'then for a class');
     const courses = {cup:['farm','kitchen','forest','stadium'],silver:['golf','wash','snow','park'],feather:['museum','pirate','ufo','express'],platinum:['orbit','fall','reef','multibawk']}[n];
     if (n !== 'cup') {
       await g.p.locator('[data-k=' + n + ']').click();
@@ -62,13 +62,13 @@ const flows = {
       // The two menus share a game state. Each ignores Enter until its own
       // timer expires, which can take longer when several cups run at once.
       await g.until("game.state === 'results' && game.fresh <= 0 && document.querySelector('[data-k=next]')", `race ${i + 1} gives results`);
-      g.ok((await g.p.locator('.table .r').count()) === 8, 'eight rows in the results');
+      g.ok((await g.p.locator('.table .r').count()) === 12, 'twelve rows in the results');
       await g.key('Enter');
       await g.until("game.fresh <= 0 && document.querySelector('[data-k=go]') && /standings|After race/i.test(document.querySelector('.side h1')?.innerText)", 'standings follow');
       await g.key('Enter', 900);
       if (n === 'platinum') {
         await g.until("game.state === 'handoff'", 'the birds appear in the handoff');
-        g.ok(await g.ev("game.session.view.birds.every(b => b.root.visible && b.gear)"), 'all eight suited birds in the scene');
+        g.ok(await g.ev("game.session.view.birds.every(b => b.root.visible && b.gear)"), 'every suited bird in the scene');
         await g.key('Enter', 480);
       }
     }
@@ -112,7 +112,7 @@ const flows = {
     await g.open('?test&skip'); await g.until("game.state === 'title'", 'title'); await g.p.locator('[data-k=race]').click(); await g.p.waitForTimeout(300); await g.p.locator('[data-k="1"]').click(); await g.p.waitForTimeout(500); g.ok(/early bird/i.test(await g.p.locator('.bird .sig').innerText()), 'the bird picker names the move'); await shot('bird'); await g.key('Enter', 1300); await g.key('Enter', 700); await g.green(); await g.until("game.session.race.phase === 'race'", 'GO', 20000);
     g.ok(!(await glows(0)), 'no corn, no glow'); await g.key('KeyR', 100); g.ok((await man(0, 'stat.moves')) === 0 && /needs 3 corn/i.test(await g.p.locator('.msg').innerText()), 'R says what it costs'); await corn(0, 2); g.ok(!(await glows(0)), 'nor with too little'); await corn(0, 3); g.ok((await glows(0)) && /R\s*early bird/i.test(await purse(0).innerText()), 'three kernels light it up, with its key'); await shot('ready');
     await g.key('KeyR', 100); g.ok((await man(0, 'stat.moves')) === 1 && (await man(0, 'boostT')) > 0, 'R sets it off'); g.ok(!(await glows(0)), 'and the glow goes out'); await g.p.mouse.move(4, 4); await g.key('Escape', 400); await g.key('ArrowDown'); await g.key('ArrowDown'); await g.key('Enter', 400); g.ok((await g.p.locator('.sheet h1').innerText()) === 'Settings', 'settings open from the pause menu'); await g.key('Escape', 400); g.ok((await g.ev('game.items[game.focus].dataset.k')) === 'settings', 'and lead back to Settings, not Start again'); await g.p.locator('[data-k=quit]').click(); await g.until("game.state === 'title' && !game.busy", 'back to the title');
-    await g.p.locator('[data-k=race]').click(); await g.p.waitForTimeout(300); await g.p.locator('[data-k="2"]').click(); await g.p.waitForTimeout(500); await g.key('ArrowLeft'); g.ok((await g.ev('game.players.map((p) => p.bird).join()')) === '0,7', 'Ace and Mr. Squeaks'); await g.key('KeyE', 200); await g.key('Enter', 1300); await g.key('Enter', 700); await g.green(); await g.until("game.session.race.phase === 'race'", 'GO', 20000);
+    await g.p.locator('[data-k=race]').click(); await g.p.waitForTimeout(300); await g.p.locator('[data-k="2"]').click(); await g.p.waitForTimeout(500); for (let k = 0; k < 5; k++) await g.key('ArrowLeft'); g.ok((await g.ev('game.players.map((p) => p.bird).join()')) === '0,7', 'Ace and Mr. Squeaks'); await g.key('KeyE', 200); await g.key('Enter', 1300); await g.key('Enter', 700); await g.green(); await g.until("game.session.race.phase === 'race'", 'GO', 20000);
     await corn(0, 10); await corn(1, 10); await shot('two'); await g.key('KeyM', 100); g.ok((await man(0, 'stat.moves')) === 0 && (await man(1, 'stat.moves')) === 1 && (await man(1, 'bouncy')), 'M is player 2 only'); await g.key('KeyR', 100); g.ok((await man(0, 'stat.moves')) === 1 && (await man(1, 'stat.moves')) === 1, 'R is player 1 only'); await g.done();
   },
   async menus(n) {

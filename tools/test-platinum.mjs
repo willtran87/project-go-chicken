@@ -371,11 +371,33 @@ for (const side of [-1, 1]) {
   assert.ok(a.x === -a.d && b.x === -b.d);
 }
 for (const seed of [12, 71, 302]) {
-  const entries = CAST.map((_, i) => ({ id: CAST[(i + seed) % 8].id }));
+  const entries = CAST.map((_, i) => ({ id: CAST[(i + seed) % CAST.length].id }));
   const race = new Race(new Track(courses.at(-1)), { entries, seed, cls: 'rooster' });
-  for (let i = 0; i < 120 * 145 && race.order.length < 8; i++) race.step(dt, []);
-  assert.equal(race.order.length, 8, 'pinball finish seed ' + seed);
+  for (let i = 0; i < 120 * 145 && race.order.length < CAST.length; i++) race.step(dt, []);
+  assert.equal(race.order.length, CAST.length, 'pinball finish seed ' + seed);
   assert.ok(race.order.every((r) => r.total >= race.track.len * 3 && r.laps.length === 3 && !r.estimated));
+}
+// The four newcomers' moves on all four Platinum courses.
+for (const { id } of courses) {
+  const duel = (bird, gap, ready = () => {}) => {
+    const race = new Race(new Track(courses.find((c) => c.id === id)), { entries: [{ id: bird, human: 0 }, { id: 'ace', human: 1 }], seed: 5, cls: 'hen' }), seen = [];
+    race.phase = 'race';
+    race.on((t, e) => seen.push([t, e]));
+    const [r, q] = race.racers;
+    for (const [b, s] of [[r, 60], [q, 60 + gap]]) Object.assign(b, { s, z: s, total: s, d: 0, x: 0, y: 0, v: 20, safe: 0, kernels: 10 });
+    ready(r, q);
+    race.step(dt, [{ go: 1, steer: 0, move: true }, { go: 1, steer: 0 }]);
+    return { race, r, q, saw: (t) => seen.filter(([k]) => k === t).map(([, e]) => e) };
+  };
+  const leap = duel('stilts', 5);
+  assert.ok(leap.r.boostT > 0 && leap.saw('ducked')[0]?.r === leap.q && leap.q.scare > 0, id + ': Leapfrog');
+  const boot = duel('clomp', -4);
+  assert.ok(boot.saw('hit')[0]?.kind === 'kick' && boot.q.busy, id + ': Donkey Kick');
+  const levy = duel('duchess', 8, (r, q) => { q.item = 'golden'; q.itemN = 1; });
+  assert.ok(levy.r.item === 'golden' && !levy.q.item, id + ': Royal Tax');
+  const blow = duel('vane', 20);
+  for (let i = 0; i < 12; i++) blow.race.step(dt, [{ go: 1, steer: 0 }, { go: 1, steer: 0 }]);
+  assert.ok(blow.race.winds.length === 1 && blow.q.tail, id + ': Tailwind');
 }
 // A lapped bird can be right alongside: distance runs on from lap to lap, but the course does not.
 for (const id of ['orbit', 'reef', 'multibawk']) for (const [bird, act] of [['ace', { item: true }], ['scorch', { move: true }]]) {

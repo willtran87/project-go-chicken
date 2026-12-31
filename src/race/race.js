@@ -1,6 +1,6 @@
 import { Platinum } from './platinum.js';
 import { AI } from './ai.js';
-import { breathe, useMove } from './moves.js';
+import { blow, breathe, kick, useMove } from './moves.js';
 import { clamp, lerp, rng, wrapPi } from './path.js';
 import { CAST, Racer } from './racer.js';
 
@@ -9,7 +9,7 @@ export const CLASSES = {
   hen: { name: 'Hen', pace: 1, skill: 0.62, note: 'Proper racing' },
   rooster: { name: 'Rooster', pace: 1.14, skill: 1, note: 'Fast and unforgiving' },
 };
-export const POINTS = [15, 12, 10, 8, 6, 4, 2, 1];
+export const POINTS = [15, 12, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
 export const ITEMS = {
   pepper: { name: 'Hot Pepper', tip: 'A burst of speed' },
   pepper3: { name: 'Pepper Trio', tip: 'Three bursts of speed' },
@@ -33,7 +33,7 @@ export class Race {
   constructor(track, { entries, cls = 'hen', laps, seed = 1, items = true, mode = 'race', moves = mode !== 'trial', below = null }) {
     this.track = track; this.laps = laps ?? track.def.laps ?? 3; this.cls = CLASSES[cls]; this.pace = this.cls.pace; this.rnd = rng(seed);
     this.mode = mode; this.useItems = items; this.useMoves = moves; this.below = below; this.listeners = []; this._p = {}; this._g = {};
-    this.time = 0; this.phase = 'count'; this.countT = 4.2; this.lastBeep = 4; this.order = []; this.things = []; this.uid = 0;
+    this.time = 0; this.phase = 'count'; this.countT = 4.2; this.lastBeep = 4; this.order = []; this.things = []; this.winds = []; this.uid = 0;
     this.racers = entries.map((e, i) => {
       const r = new Racer(this, i, CAST.find((c) => c.id === e.id));
       r.human = e.human ?? null;
@@ -130,7 +130,7 @@ export class Race {
     if (this.platinum) return this.platinum.step(dt, inputs);
     this.time += dt;
     for (const h of this.hazards) this.placeHazard(h, this.time);
-    this.rubber();
+    this.rubber(); blow(this, dt);
     for (const r of this.racers) {
       const human = r.human !== null && !r.done && inputs[r.human];
       const inp = human ? inputs[r.human] : r.ai.drive(dt);
@@ -141,6 +141,7 @@ export class Race {
       if (inp.item && this.phase === 'race') this.useItem(r, inp.back);
       if (inp.move) useMove(this, r);
       if (r.moveT > 0 && r.spec.id === 'scorch') breathe(this, r);
+      if (r.moveT > 0 && r.spec.id === 'clomp') kick(this, r);
       if (r.roll > 0 && (r.roll -= dt) <= 0) { r.roll = 0; r.item = r.nextItem; r.itemN = r.item === 'pepper3' ? 3 : 1; this.emit('itemready', { r }); }
       this.pickups(r);
       for (const h of this.hoops) {
@@ -219,7 +220,7 @@ export class Race {
         b.off = 4; r.nextItem = this.draw(r); r.roll = 1.5;
         this.emit('box', { r, b });
       } else {
-        b.off = 14; r.kernels = Math.min(10, r.kernels + 1);
+        b.off = 14 * Math.min(1, 8 / this.racers.length); r.kernels = Math.min(10, r.kernels + 1);
         const cap = r.top * this.pace * 1.35;
         if (r.v < cap) r.v = Math.min(r.v + 0.8, cap);
         this.emit('corn', { r, b });
@@ -283,6 +284,7 @@ export class Race {
           const near = t ? Math.hypot(t.x - x.x, t.z - x.z) : Infinity, gap = t ? t.total - this.totalOf(x) : 0;
           let want;
           if (near < (x.t === 'fox' ? 16 : 20) && Math.abs(gap) < 40) want = Math.atan2(t.x - x.x, t.z - x.z);
+          else if (x.back) { const q = p.id && x.s < 9 ? T.main.pos(p.branch.sIn - 6, 0, this._p) : p.pos(x.s - 9, clamp(x.d * 0.8, -4, 4), this._p); want = Math.atan2(q.x - x.x, q.z - x.z); } // booted back by Clomp
           else { const q = p.id && x.s + 9 > p.len ? T.main.pos(p.branch.sOut + 6, 0, this._p) : p.pos(x.s + 9, clamp(x.d * 0.8, -4, 4), this._p); want = Math.atan2(q.x - x.x, q.z - x.z); }
           x.yaw += clamp(wrapPi(want - x.yaw), -dt * 7, dt * 7);
           if (x.t === 'fox') { x.near = near; if (near < 30 && !x.howl) { x.howl = true; this.emit('foxnear', { x, r: t }); } x.v = near < 22 ? Math.max(t.v + 13, 34) : 52 * this.pace; }
@@ -327,7 +329,7 @@ export class Race {
     const R = this.racers;
     for (let i = 0; i < R.length; i++) for (let j = i + 1; j < R.length; j++) {
       const a = R[i], b = R[j];
-      if (a.done || b.done || a.state === 'respawn' || b.state === 'respawn' || a.tiny || b.tiny) continue;
+      if (a.done || b.done || a.state === 'respawn' || b.state === 'respawn' || a.tiny || b.tiny || a.over === b || b.over === a) continue;
       let dx = b.x - a.x, dz = b.z - a.z;
       const rr = a.rad + b.rad, q = dx * dx + dz * dz;
       if (q > rr * rr || Math.abs(a.y - b.y) > 1.5) continue;

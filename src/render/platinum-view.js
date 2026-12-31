@@ -4,6 +4,7 @@ import { loadTexture } from './assets.js';
 import { spectators } from './crowd.js';
 import { Character } from './character.js';
 import { Particles } from './particles.js';
+import { windLane } from './wind.js';
 export { PlatinumWorld } from './platinum-world.js';
 import { frameAt, orbitEye } from './platinum-world.js';
 import { outfit } from './platinum-suits.js';
@@ -21,7 +22,7 @@ const rand = (a, b) => a + Math.random() * (b - a),
 // The same sounds as on the road courses. A pepper is heard through its boost.
 const USED = { crow: 'crow', golden: 'golden', shell: 'helmet' },
   BOOSTS = { pepper: 'pepper', pad: 'pad', jet: 'jet' },
-  MOVED = { scorch: 'roar', bertha: 'stomp', squeaks: 'boing', pip: 'pop', cotton: 'whoosh', disco: 'trick' };
+  MOVED = { scorch: 'roar', bertha: 'stomp', squeaks: 'boing', pip: 'pop', cotton: 'whoosh', disco: 'trick', stilts: 'boing', clomp: 'stomp', duchess: 'golden', vane: 'whoosh' };
 const DAZZLE = [[1.5, 0.6, 1.4], [0.6, 1.2, 1.7], [1.6, 1.3, 0.5]];
 const offset = (x, y, z) => vec.set(x, y, z).applyQuaternion(basis).add(anchor);
 
@@ -148,6 +149,7 @@ export class PlatinumView {
     this.hoops = [];
     this.hz = [];
     this.waves = [];
+    this.lanes = [];
   }
   async init() {
     const { scene, race, world, id } = this;
@@ -272,6 +274,8 @@ export class PlatinumView {
       lamp: 'bumper',
       hit: e.kind === 'roast' ? 'roast' : 'hit',
       shellbreak: 'crack',
+      ducked: 'squash',
+      taxed: 'corn',
       nomove: r.human !== null && 'clack',
       wall: 'clack',
       corn: 'corn',
@@ -284,7 +288,7 @@ export class PlatinumView {
     if (sounds[type])
       this.sound(sounds[type], r, { v: r.human !== null ? 0.78 : 0.19, rate: type === 'lamp' ? 0.92 + Math.min(5, r.lamps) * 0.1 : type === 'ring' ? 0.9 + Math.min(6, e.streak) * 0.09 : type === 'corn' ? 1 + r.kernels * 0.045 : 1 });
     const loud = r.human !== null ? 0.8 : 0.2;
-    if (type === 'hit' || type === 'flustered' || type === 'dazzled') this.voice(r, 'bawk', loud);
+    if (type === 'hit' || type === 'flustered' || type === 'dazzled' || type === 'taxed') this.voice(r, 'bawk', loud);
     else if ((type === 'hop' && Math.random() < 0.3) || type === 'move') this.voice(r, 'cluck', loud);
     if (type === 'hit') {
       this.plume(r, 18);
@@ -304,6 +308,13 @@ export class PlatinumView {
         this.wave(r, e.item === 'shell' ? PALETTE.cream : PALETTE.gold, loud ? 11 : 4.5, i * 0.13);
     }
     if (type === 'move' && e.id === 'scorch') b.gawp = 0.9;
+    if (type === 'move' && e.id === 'clomp') b.buck = 1;
+    if (type === 'ducked') b.impulse(-7);
+    if (type === 'taxed') this.wave(e.by, PALETTE.gold, 4.5);
+    if (type === 'gale') {
+      const { w } = e, h = r.y + 0.12, spin = new T.Quaternion();
+      this.lanes.push(windLane(this.scene, w, (a, d, out) => frameAt(this.id, w.s + a, d, h, out, spin)));
+    }
     if (type === 'dazzled') b.dazzle = 1.5;
     if (type === 'shellbreak') {
       const cam = this.cams.find((c) => c.r === r);
@@ -336,6 +347,7 @@ export class PlatinumView {
 
   update(dt) {
     this.t += dt;
+    this.lanes = this.lanes.filter((lane) => lane.step(dt));
     const { id, race } = this;
     if (this.updateFans) {
       const { cheer } = this.world;

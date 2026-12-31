@@ -7,31 +7,32 @@ const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new TH
 const q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), e1 = new THREE.Euler();
 
 /** Feathers get a soft velvety rim; everything can be scorched, gilded or flashed. */
-function dress(src, kind, fx, rich) {
+function dress(src, kind, fx, rich, tint) {
   const C = rich && kind === 'feather' ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial;
   const m = new C({ vertexColors: true, side: kind === 'feather' || kind === 'cloth' ? THREE.DoubleSide : THREE.FrontSide, roughness: { feather: 0.78, skin: src.roughness, eye: 0.06, cloth: 0.88 }[kind] ?? 0.7, envMapIntensity: kind === 'eye' ? 1.6 : 0.9 });
   if (m.isMeshPhysicalMaterial) { m.sheen = 0.55; m.sheenRoughness = 0.5; m.sheenColor.set('#fff3e6'); }
   m.name = kind;
   m.onBeforeCompile = (s) => {
-    s.uniforms.uFx = fx.v; s.uniforms.uRim = fx.rim;
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 uFx; uniform vec3 uRim;')
+    s.uniforms.uFx = fx.v; s.uniforms.uRim = fx.rim; if (tint) s.uniforms.uTint = { value: new THREE.Color(tint) };
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 uFx; uniform vec3 uRim;' + (tint ? ' uniform vec3 uTint;' : ''))
       .replace('#include <color_fragment>', `#include <color_fragment>
+        ${tint ? 'diffuseColor.rgb = uTint * (0.3 + 0.85 * dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)));' : ''}
         { float l = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.018, 0.014, 0.016) + l * 0.05, uFx.x); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.50, 0.045) * (0.45 + l * 0.75), uFx.y); }`)
       .replace('#include <opaque_fragment>', `{ float r = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 3.2) * (gl_FrontFacing ? 1.0 : 0.0); outgoingLight += uRim * r * (0.25 + 0.75 * clamp(normal.y * 0.5 + 0.5, 0.0, 1.0)) * (0.35 + diffuseColor.rgb);
         outgoingLight += vec3(1.0, 0.56, 0.08) * uFx.y * (0.10 + r * 1.5); outgoingLight = mix(outgoingLight, vec3(2.4), uFx.z); }
         #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => 'bird' + kind + (m.isMeshPhysicalMaterial ? 'p' : 's');
+  m.customProgramCacheKey = () => 'bird' + kind + (m.isMeshPhysicalMaterial ? 'p' : 's') + (tint ? 't' : '');
   return m;
 }
 
 const SPRUNG = { tail1: [0.5, 1], tail2: [0.8, 1], tail3: [1.1, 1], comb: [1.0, 1], wattle: [1.5, -1], scarf1: [0.7, 1], scarf2: [1.0, 1], scarf3: [1.3, 1] };
 
 export class Character {
-  static async create(spec, opts) { return new Character(spec, await loadModel(spec.id), opts); }
+  static async create(spec, opts) { return new Character(spec, await loadModel(spec.model ?? spec.id), opts); }
 
   constructor(spec, gltf, { rich = true, shadow = true, rim = '#ffffff', rimPower = 0.35 } = {}) {
-    this.spec = spec;
+    this.spec = spec; this.kin = spec.model ?? spec.id; // whose body this is
     this.fx = { v: { value: new THREE.Vector4(0, 0, 0, 0) }, rim: { value: new THREE.Color(rim).multiplyScalar(rimPower) } };
     this.root = new THREE.Group(); // world position and heading
     this.tilt = new THREE.Group(); this.body = new THREE.Group();
@@ -44,13 +45,14 @@ export class Character {
       if (o.isBone) this.bones[o.name] = o;
       if (o.isSkinnedMesh) {
         const lod = (o.name.startsWith('lo') || o.parent.name === 'lo') ? 'lo' : 'hi', kind = o.material.name;
-        o.material = this.mats[kind] ??= dress(o.material, kind, this.fx, rich);
+        o.material = this.mats[kind] ??= dress(o.material, kind, this.fx, rich, kind === 'feather' ? spec.tint : null);
         o.castShadow = shadow; o.receiveShadow = true; o.frustumCulled = false;
         this.lods[lod].push(o);
       }
     });
     this.rest = {}; this.clipRotations = new Map();
     for (const [n, b] of Object.entries(this.bones)) { const q = b.getWorldQuaternion(new THREE.Quaternion()); this.rest[n] = [q, q.clone().invert()]; }
+    if (spec.shape) this.model.scale.set(...spec.shape); // only once the resting pose has been measured
     this.mixer = new THREE.AnimationMixer(this.model);
     this.act = {};
     for (const c of gltf.animations) { const a = this.mixer.clipAction(c); a.play(); a.paused = true; a.weight = 0; this.act[c.name] = { a, w: 0, to: 0, dur: c.duration }; }
@@ -63,8 +65,8 @@ export class Character {
 
   fitHelmet() { // the helmet lives in head-bone space, so undo the bone's own rotation
     const b = this.bones.head, inv = this.rest.head[1]; this.helmet.quaternion.copy(inv);
-    const s = { pip: 0.42, bertha: 0.42, squeaks: 0.3, disco: 0.42 }[this.spec.id] ?? 0.38;
-    this.helmet.scale.setScalar(s); this.helmet.position.copy(new THREE.Vector3(0, { squeaks: 0.16, disco: 0.42 }[this.spec.id] ?? 0.2, 0.02).applyQuaternion(inv)); void b;
+    const s = { pip: 0.42, bertha: 0.42, squeaks: 0.3, disco: 0.42 }[this.kin] ?? 0.38;
+    this.helmet.scale.setScalar(s); this.helmet.position.copy(new THREE.Vector3(0, { squeaks: 0.16, disco: 0.42 }[this.kin] ?? 0.2, 0.02).applyQuaternion(inv)); void b;
   }
 
   setLod(hi) { if (this.hi === hi) return; this.hi = hi; for (const m of this.lods.hi) m.visible = hi; for (const m of this.lods.lo) m.visible = !hi; }
@@ -88,7 +90,7 @@ export class Character {
    */
   update(dt, s) {
     this.t += dt;
-    const A = this.act, speed = Math.abs(s.speed ?? 0), g = this.gait ??= { pip: 1.15, bertha: 2.1, squeaks: 2.0, cotton: 1.5, scorch: 2.0 }[this.spec.id] ?? 1.75;
+    const A = this.act, speed = Math.abs(s.speed ?? 0), g = this.gait ??= { pip: 1.15, bertha: 2.1, squeaks: 2.0, cotton: 1.5, scorch: 2.0, stilts: 2.3 }[this.spec.id] ?? 1.75;
     for (const k in A) A[k].to = 0;
     if (this.pose) { A[this.pose].to = 1; this.poseT += dt * (this.poseSpeed ?? 1); }
     else if (s.state === 'tumble') A.tumble.to = 1;
@@ -143,6 +145,7 @@ export class Character {
     this.lean += (lean - this.lean) * (1 - Math.exp(-dt * 10));
     this.pitch += (clamp(-acc * 0.0055, -0.16, 0.24) * (s.grounded ? 1 : 0) + (s.grounded ? 0 : clamp(-vy * 0.022, -0.25, 0.3)) - this.pitch) * (1 - Math.exp(-dt * 8));
     this.tilt.rotation.set((s.slope ?? 0) + this.pitch, 0, -(this.lean) + (s.bank ?? 0), 'YXZ'); this.tilt.rotation.z = -this.lean + (s.bank ?? 0);
+    if (this.buck > 0) { this.buck = Math.max(0, this.buck - dt * 2.4); this.tilt.rotation.x += Math.sin(this.buck * Math.PI) * 0.75; } // both feet out behind
     this.body.rotation.set(0, 0, 0); this.body.position.set(0, 0, 0);
     if (s.trick) { const t = clamp(s.trickT / 0.55, 0, 1), k = t * t * (3 - 2 * t) * Math.PI * 2; if (s.trick === 1) this.body.rotation.x = -k; else this.body.rotation.y = s.trick === 2 ? -k : k; if (s.trick === 1) this.body.position.y = Math.sin(t * Math.PI) * 0.5; }
     if (s.state === 'tumble') { const t = clamp(s.stateT / (s.stateLen * 0.82), 0, 1), k = 1 - (1 - t) ** 2; this.body.rotation.x = k * s.spin * Math.PI * 2 * 0.5 * 2; this.body.position.y = 0.55 * Math.sin(Math.min(1, t * 1.05) * Math.PI); if (t < 1) { const c = Math.cos(this.body.rotation.x), n = Math.sin(this.body.rotation.x); this.body.position.y += 0.65 * (1 - c); this.body.position.z -= 0.65 * n; } }

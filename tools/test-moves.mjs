@@ -1,9 +1,9 @@
 // Checks every signature move against the race rules, with no graphics, and that saved controls get a key for it.
 import { Controls } from '../src/core/controls.js';
-import { MOVES } from '../src/race/moves.js';
+import { MOVES, kickable } from '../src/race/moves.js';
 import { Track } from '../src/race/path.js';
 import { Race } from '../src/race/race.js';
-import { CAST } from '../src/race/racer.js';
+import { CAST, GALE } from '../src/race/racer.js';
 import { TRACKS } from '../src/tracks/index.js';
 
 let bad = 0; const ok = (c, t) => { if (!c) bad++; console.log(`${c ? '  ok  ' : ' FAIL '} ${t}`); };
@@ -20,7 +20,7 @@ function pair(id, { gap = 5, side = 0, corn = 10, ...cfg } = {}) {
 
 ok(CAST.every((c) => MOVES[c.id]?.name && MOVES[c.id].tip && MOVES[c.id].corn > 0 && MOVES[c.id].corn <= 10), 'every bird has a move it can afford');
 for (const { id } of CAST) {
-  const need = MOVES[id].corn, slide = (p) => { if (id === 'marigold') { p.me.drift = 1; p.me.charge = 0.1; } };
+  const need = MOVES[id].corn, slide = (p) => { if (id === 'marigold') { p.me.drift = 1; p.me.charge = 0.1; } if (id === 'stilts' || id === 'duchess') { p.it.place(66, 0); p.it.total = p.it.s; p.it.v = 20; p.it.item = 'crow'; p.it.itemN = 1; } }; // two of them need somebody to use it on
   const p = pair(id, { gap: 60, corn: need }); slide(p); p.tap({ hop: true, steer: 1 }); ok(p.me.kernels === 0 && p.saw('move').length === 1, `${MOVES[id].name} costs ${need} corn`);
   const q = pair(id, { gap: 60, corn: need - 1 }); slide(q); q.tap({ hop: true, steer: 1 }); ok(q.me.kernels === need - 1 && !q.saw('move').length && q.saw('nomove').length === 1, `${MOVES[id].name} needs all of it`);
 }
@@ -35,6 +35,14 @@ for (const { id } of CAST) {
 { const p = pair('bertha', { gap: 1, side: 0.6 }); p.tap(); p.run(0.4); ok(p.saw('shove').length > 0 && Math.abs(p.it.d) > 1.5, `Right of Way shoves a bird aside (${p.it.d.toFixed(1)} across)`); ok(p.me.hit('bowling', p.it, 1) === false && p.me.state === 'run', 'and nothing knocks her over'); ok(p.me.boostT <= 0, 'with no extra speed'); }
 { const p = pair('cotton', { gap: 60 }), up = (q) => { let h = 0, t = 0; q.run(DT); while (!q.me.grounded && t < 6) { h = Math.max(h, q.me.y - q.me.g.y); q.run(DT); t += DT; } return [h, t]; }; p.tap(); const [h, t] = up(p); ok(h > 3 && t > 1.2 && t < 4, `Fluff Up clears ${h.toFixed(1)} high for ${t.toFixed(1)}s`); }
 { const p = pair('scorch', { gap: 6 }); p.race.spawn(p.it, 'fried', { yaw: 0, off: -3, v: 0, life: 60, r: 1.15 }); p.tap(); p.run(0.1); ok(p.it.state !== 'run' && p.saw('hit')[0]?.kind === 'roast', 'Dragon Breath roasts the bird ahead'); ok(p.race.things.length === 0, 'and burns an egg in the way'); const q = pair('scorch', { gap: -5 }); q.tap(); q.run(0.5); ok(q.it.state === 'run', 'but not one behind'); }
+// the four newcomers
+{ const p = pair('stilts', { gap: 60 }); p.tap(); ok(p.me.kernels === 10 && p.saw('nomove').length === 1, 'Leapfrog keeps the corn with nobody to jump'); }
+{ const p = pair('stilts', { gap: 5 }), v = p.it.v; p.tap(); ok(!p.me.grounded && p.me.boostT > 0 && p.saw('ducked')[0]?.r === p.it && p.it.scare > 0 && p.it.v < v, 'Leapfrog goes up, and the bird below ducks'); let over = false; for (let t = 0; t < 2.5; t += DT) { p.run(DT); if (p.me.s > p.it.s && !p.me.grounded) over = true; } ok(over && p.me.s > p.it.s + 1 && p.me.grounded && p.me.over === null, `and comes down in front (${(p.me.s - p.it.s).toFixed(1)} ahead)`); ok(!p.saw('hit').length && !p.saw('bump').length, 'without anyone being knocked over'); }
+{ const p = pair('clomp', { gap: -4 }); p.tap(); p.run(0.3); ok(p.saw('hit')[0]?.kind === 'kick' && p.it.state !== 'run', 'Donkey Kick boots the bird right behind'); const q = pair('clomp', { gap: 4 }); q.tap(); q.run(0.3); ok(!q.saw('hit').length, 'but not one in front'); }
+{ const p = pair('clomp', { gap: -20 }); p.race.spawn(p.it, 'bowling', { yaw: p.it.dir, off: 14, v: 30, life: 6, r: 0.75 }); const x = p.race.things[0]; ok(kickable(p.race, p.me), 'an egg behind is worth kicking'); p.tap(); p.run(0.3); ok(p.me.state === 'run' && x.owner === p.me && Math.cos(x.yaw - p.me.dir) < -0.9, 'and it is sent back where it came from'); p.run(1.2); ok(p.saw('hit').some((e) => e.r === p.it && e.kind === 'bowling'), 'to bowl over whoever threw it'); }
+{ const p = pair('clomp', { gap: -20 }); p.race.spawn(p.it, 'chick', { yaw: p.it.dir, off: 14, v: 34, life: 9, r: 0.7, target: p.me }); p.tap(); p.run(2.5); ok(p.me.state === 'run' && p.saw('hit').some((e) => e.r === p.it && e.kind === 'chick'), 'an Angry Chick changes its mind too'); }
+{ const p = pair('duchess', { gap: 10 }); p.tap(); ok(p.me.kernels === 10, 'Royal Tax keeps the corn when there is nothing to take'); p.it.item = 'pepper3'; p.it.itemN = 2; p.tap(); ok(p.me.item === 'pepper3' && p.me.itemN === 2 && !p.it.item && p.me.kernels === 7, 'and takes the whole item when there is'); const q = pair('duchess', { gap: 10 }); q.me.item = 'fried'; q.me.itemN = 1; q.it.item = 'golden'; q.it.itemN = 1; q.tap(); ok(q.me.item === 'golden' && q.it.item === 'fried', 'or swaps, with her claws full'); const s = pair('duchess', { gap: 10 }); s.it.item = 'golden'; s.it.safe = 1; s.tap(); ok(!s.me.item, 'but not from a bird that is safe'); }
+{ const p = pair('vane', { gap: 20 }); p.tap(); const w = p.race.winds[0]; ok(p.race.winds.length === 1 && w.len === GALE.length, 'Tailwind lays a lane'); p.run(0.6); const [a, b] = [p.me.v, p.it.v], q = pair('vane', { gap: 20 }); q.run(0.6 + DT); ok(a > q.me.v * 1.1 && b > q.it.v * 1.1, `and it carries everyone in it (${q.it.v.toFixed(0)} to ${b.toFixed(0)})`); const o = pair('vane', { gap: 30, side: 6 }); o.tap(); o.run(0.4); ok(!o.it.tail, 'but only in it'); p.run(GALE.time); ok(!p.race.winds.length && !p.me.tail && !p.it.tail, 'until it blows itself out'); }
 { const top = (id, mode) => pair(id, { mode }).me.top, slower = CAST.filter((c) => top(c.id, 'race') !== top(c.id, 'trial')).map((c) => c.id); ok(slower.join() === 'scorch' && top('scorch', 'race') < top('scorch', 'trial') && top('scorch', 'trial') === 25.4 + 5 * 0.42, 'only Scorch is slower in races, and is as fast as ever against the clock'); }
 
 { // the flying start is timed by what a player presses, not by a bird that runs by itself

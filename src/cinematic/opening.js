@@ -3,6 +3,7 @@ import { clamp, lerp, smooth } from '../race/path.js';
 import { foxRig } from '../race/view.js';
 import { makeProp, propParts } from '../render/assets.js';
 import { RaceSession } from '../core/session.js';
+import { CAST } from '../race/racer.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), rand = (a, b) => a + Math.random() * (b - a), ease = (u) => u * u * (3 - 2 * u), out = (u) => 1 - (1 - u) ** 3;
 const NAMES = ['ace', 'marigold', 'scorch', 'pip', 'disco', 'bertha', 'cotton', 'squeaks'];
@@ -16,8 +17,8 @@ export function run(r, s, d, o = {}) { const p = r.track.main, S = p.wrap(s), q 
 /** The opening film. Cut to the music, played by the same birds on the same track you race on, and it ends on the title. */
 export class Opening {
   static async create(game) {
-    const o = new Opening(game), entries = NAMES.map((id) => ({ id, human: null })), mk = (track) => RaceSession.create(game, { track, entries, cls: 'hen', moves: false, intro: false });
-    o.yard = await mk('yard'); o.arena = await mk('stadium');
+    const o = new Opening(game), mk = (track, ids) => RaceSession.create(game, { track, entries: ids.map((id) => ({ id, human: null })), cls: 'hen', moves: false, intro: false });
+    o.yard = await mk('yard', [...NAMES, ...CAST.map((c) => c.id).filter((id) => !NAMES.includes(id))]); o.arena = await mk('stadium', NAMES); // the yard is also where you pick a bird, so everyone lives there
     for (const s of [o.yard, o.arena]) { s.stage = 'film'; s.free = new THREE.PerspectiveCamera(40, 1, 0.08, 1500); s.view.cams = [{ r: { x: 0, y: 0, z: 0, dir: 0 } }]; s.birds = Object.fromEntries(s.race.racers.map((r) => [r.spec.id, r])); }
     o.setup(); return o;
   }
@@ -73,7 +74,7 @@ export class Opening {
     if (this.now !== now) { this.now = now; now.applyLook(); } this.rate = 1; now.birdsHidden = false;
     const race = A.race; race.phase = 'count'; race.countT = t < 12 ? 12 - t : -1; if (t >= 12 && t < 14) { race.phase = 'race'; race.time = t - 12; } else if (t >= 14) { race.phase = 'race'; race.time = 20 + t; }
     const char = (id) => b[id].view, all = NAMES.map((n) => b[n]);
-    if (i < 2) all.forEach((r, k) => { if (k) stand(r, -60 + k * 3, 0, 60, 0); });
+    if (i < 2) Y.race.racers.forEach((r, k) => { if (k) stand(r, -60 + (k % 8) * 3, 0, 60 + Math.floor(k / 8) * 3, 0); });
 
     if (i === 0) { // dawn: one rooster, one roof, the whole valley to wake up
       const [x, y, z] = this.roof, r = b.ace; stand(r, x, y - 0.12, z, 0.5); if (t < 1.1) char('ace').play('idle'); else char('ace').play('crow');

@@ -144,7 +144,8 @@ export function handoff(session, champion) {
     if (plunger) plunger.position.y = Math.min(lift, 0.37);
     birds.forEach((b, i) => {
       const x = ((i % 4) - 1.5) * 1.85,
-        z = i < 4 ? 1 : -1.06;
+        row = Math.floor(i / 4),
+        z = 1 - row * 2.06;
       const u = smooth(1.21 + i * 0.067, 2.8 + i * 0.067, t);
       const y = orbit || fall ? down - 2 * u + 0.09 * Math.sin(i + t * 4) : 0;
       const root = b.root;
@@ -154,15 +155,15 @@ export function handoff(session, champion) {
           root.rotation.set(0, drop * PI * 2, 0.32 * Math.sin(t * 6) * open);
         } else {
           // Each spectator gets a place in the arc behind the plunger.
-          const a = (i - 4) * 0.39;
-          root.position.set(6.2 * Math.sin(a), (i === 4 ? 1.62 : -1) + 0.16 * Math.sin(4 * t + i), -6.2 * Math.cos(a));
+          const mid = birds.length / 2, a = (i - mid) * (2.73 / (birds.length - 1));
+          root.position.set(6.2 * Math.sin(a), (i === mid ? 1.62 : -1) + 0.16 * Math.sin(4 * t + i), -6.2 * Math.cos(a));
           root.rotation.set(0, -a, 0);
         }
       } else if (reef) {
         // Swim through the opening in two rows. Send the row nearest the
         // shell first so the slower birds never pass through their neighbours.
-        const dive = smooth(1.26 + (i < 4 ? 0.42 : 0) + (i % 4) * 0.07, 2.82 + (i < 4 ? 0.46 : 0), t);
-        const level = i < 4 ? 1.32 : 3.34;
+        const dive = smooth(1.26 + (row ? 0 : 0.42) + (i % 4) * 0.07, 2.82 + (row ? 0 : 0.46), t);
+        const level = 1.32 + row * 2.02;
         root.position.set(x, level + 0.19 * Math.sin(t * 3 + i), 4 + z - dive * 9);
         root.rotation.set(0.72, PI + 0.06 * x, 0);
       } else {

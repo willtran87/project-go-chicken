@@ -1,5 +1,6 @@
 import { clamp, lerp } from './path.js';
-import { useMove, breathe, MOVES } from './moves.js';
+import { useMove, blow, breathe, kick, kickable, taxable, vaultable, MOVES } from './moves.js';
+import { GALE } from './racer.js';
 import {
   gust,
   ARC,
@@ -23,6 +24,12 @@ import {
 
 const pull = (x, target, rate, dt) => lerp(x, target, 1 - Math.exp(-rate * dt));
 const items = ['shell', 'pepper', 'crow', 'pepper3', 'golden'];
+// Some moves need somebody in the right place. The rest are always worth it.
+const ripe = {
+  stilts: vaultable,
+  clomp: kickable,
+  duchess: (R, r) => !r.item && taxable(R, r),
+};
 // Decide once per approach, independent of frame rate and item RNG. Less
 // experienced rivals take the safe line more often and still race for rings.
 // How hard a bend on the moons throws a bird to the outside, in metres a second.
@@ -168,7 +175,8 @@ export class Platinum {
       hop: false,
       hopP: false,
       item: t > 3.25 && r.item && (r.item !== 'pepper3' || r.boostT < 0.12),
-      move: t > 3.3 + r.i * 0.12 && R.useMoves && r.kernels >= MOVES[r.spec.id].corn && r.moveT <= 0,
+      move: t > 3.3 + r.i * 0.12 && R.useMoves && r.kernels >= MOVES[r.spec.id].corn && r.moveT <= 0 &&
+        (!ripe[r.spec.id] || !!ripe[r.spec.id](R, r)),
     };
     if (this.pin) {
       const i = BUMPERS.findIndex(([, s0]) => s0 > s + 3);
@@ -214,6 +222,7 @@ export class Platinum {
     const R = this.race;
     R.time += dt;
     R.rubber();
+    blow(R, dt);
     for (const r of R.racers) {
       if (r.done) {
         this.rest(r, dt);
@@ -232,6 +241,7 @@ export class Platinum {
       if (c.item) R.useItem(r, c.back);
       if (c.move && R.useMoves) useMove(R, r);
       if (r.moveT > 0 && r.spec.id === 'scorch') breathe(R, r);
+      if (r.moveT > 0 && r.spec.id === 'clomp') kick(R, r);
       r.steer = r.busy ? 0 : c.steer || 0;
       this.fly(r, c, dt);
       // Only s wraps. The flight, race order and ghost use continuous distance.
@@ -436,7 +446,7 @@ export class Platinum {
     }
     if (c.brake) speed *= 0.6;
     if (r.busy || r.scare > 0) speed *= 0.43;
-    else speed *= 1 + Math.max(r.golden > 0 ? 0.47 : 0, r.boostT > 0 ? r.boostP : 0);
+    else speed *= 1 + Math.max(r.golden > 0 ? 0.47 : 0, r.boostT > 0 ? r.boostP : 0, r.tail ? GALE.push - 1 : 0);
     r.v = pull(r.v, speed, sky && r.chute ? 4.6 : 2.4 + r.spec.acc * 0.25, dt);
     // Even a last-second pepper must not turn a safe pull into a crash.
     if (sky && r.chute) r.v = Math.min(r.v, 20 + left);
