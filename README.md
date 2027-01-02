@@ -173,7 +173,9 @@ Each menu has its own arrangement in `audio/menus.py`. Three beats of the 162 bp
 
 Each racecourse plays a 40-bar loop named after the course ID. The Golden Egg scores are in `audio/build_audio.py` and the other three cups are in `audio/courses.py`. When the first human racer enters the last lap or sector, the music switches on beat to a 32-bar arrangement from `audio/final_laps.py`. Both recordings use the same tempo and play at natural pitch.
 
-`npm run audio -- reef multibawk` renders both versions of Clucklantis and Multibawk! and updates their loop points in `public/audio/index.json`. Use `npm run audio -- reef-final` for just one finale. With the dev server running, `npm run test:play -- music sound` checks the transitions and plays both arrangements on all 16 courses.
+`npm run audio -- reef multibawk` renders both versions of Clucklantis and Multibawk! and updates their loop points in `public/audio/index.json`. Use `npm run audio -- reef-final` for just one finale.
+
+With the dev server running, `npm run test:play -- music sound musicRecovery` checks menu fades, verifies the active recording and measures the music separately from effects on all 16 courses. The recovery checks simulate unreadable, incomplete and late downloads. If the regular score never loads, the finale can still start at the last lap. If the finale fails, the regular score keeps playing.
 
 ### Tuning the race
 
