@@ -162,7 +162,6 @@ export const courses = [
     'Cross all three moons on every lap',
     'Cut inside the bends and hop the rocks. Hop on the striped pad, then tap again in space to fire your jets. The high pink ring recharges them!',
     LEG * 3,
-    'neon',
     3,
   ],
   [
@@ -172,7 +171,6 @@ export const courses = [
     'Circle the mountain twice, then land on lap three',
     'Hold Hop to lift. Release to dive for speed. Fly through both lap gates, then tap Hop below 115 m on your final descent.',
     DROP,
-    'farm',
     3,
   ],
   [
@@ -182,7 +180,6 @@ export const courses = [
     'Dive through the ruins and climb back to the golden arch',
     'Follow the turquoise current for speed. Hold Hop to dive, release to rise. The fish turn just before the tide changes!',
     REEF,
-    'forest',
     4,
   ],
   [
@@ -192,16 +189,15 @@ export const courses = [
     'Race three laps through the neon hills',
     'Run inside your ball. Bounce off bumpers and let the paddles fling you forward. Tap Hop on the stripes for a power launch!',
     CIRCUIT,
-    'neon',
     4,
   ],
-].map(([id, name, format, tag, tip, length, music, difficulty]) => ({
+].map(([id, name, format, tag, tip, length, difficulty]) => ({
   id,
   name,
   format: format + ' · ' + laps + ' laps',
   tag,
   tip,
-  music,
+  music: id,
   difficulty,
   platinum: true,
   recordId: ({ orbit: 'orbit.bends', fall: 'fall.mountain', reef: 'reef.loop' }[id] ?? id) + '.' + laps + 'laps',

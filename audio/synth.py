@@ -119,6 +119,68 @@ def organ(m, d):
     return np.tanh(o * (1 + .12 * np.sin(2 * np.pi * r * t)) * .45) * adsr(len(t), .006, .03) * .42
 
 
+@lru_cache(None)
+def tine(n, d):
+    """A soft electric piano with a little bell in the attack."""
+    t = T(d + .22)
+    phase = 2 * np.pi * hz(n) * t
+    tone = np.sin(phase + 1.4 * np.exp(-t * 5) * np.sin(2 * phase))
+    tone += .35 * np.sin(phase * 1.004) + .12 * np.sin(phase * 2) * np.exp(-t * 3)
+    return .45 * tone * np.exp(-t * .95) * adsr(len(t), .006, .22)
+
+
+def vibes(n, d): return mallet(n, 0, 'vibes')
+def chime(n, d): return mallet(n, 0, 'celesta')
+def wood(n, d): return mallet(n, 0, 'xylo')
+
+
+@lru_cache(None)
+def strings(n, d):
+    """Soft bow attack, three slightly different vibrato rates."""
+    t = T(d + .19)
+    voices = sum(_saw(np.full(len(t), hz(n + det)), t, .12, rate, 12, 1.25)
+                 for det, rate in ((-.09, 4.7), (.01, 5.3), (.08, 5.8)))
+    return voices * adsr(len(t), min(d * .4, .15), .22) * .12
+
+
+@lru_cache(None)
+def glass(n, d):
+    """A struck, icy bell. The high partials die away before the note."""
+    t = T(d + .48)
+    p = 2 * np.pi * hz(n) * t
+    x = np.sin(p + 1.25 * np.exp(-t * 12) * np.sin(2.01 * p))
+    x += .36 * np.sin(p * 1.006) + .24 * np.sin(p * 3.97) * np.exp(-t * 7)
+    return x * np.exp(-t * 2.6) * adsr(len(t), .003, .48) * .38
+
+
+@lru_cache(None)
+def droplet(n, d):
+    """A small rising bubble with a resonant tail."""
+    t = T(d + .11)
+    p = 2 * np.pi * hz(n) * (t + .024 * np.exp(-t / .036))
+    return (np.sin(p) + .26 * np.sin(2 * p)) * np.exp(-t * 7) * adsr(len(t), .006, .1) * .6
+
+
+@lru_cache(None)
+def pulse(n, d):
+    """Arcade pulse wave with moving duty cycle and band-limited harmonics."""
+    t = T(d + .035)
+    p = 2 * np.pi * hz(n) * t
+    w = .32 + .12 * np.sin(2 * np.pi * 3.8 * t)
+    x = sum(np.sin(np.pi * k * w) * np.cos(k * p) / k
+            for k in range(1, min(18, int(13500 / hz(n))) + 1))
+    return x * adsr(len(t), .004, .04) * (.34 + .12 * np.exp(-t * 14))
+
+
+@lru_cache(None)
+def pan_drum(n, d):
+    """Curved steel, with a sharp octave and a pitch scoop on impact."""
+    t = T(d + .21)
+    p = 2 * np.pi * hz(n) * (t - .0013 * np.exp(-t / .025))
+    x = np.sin(p) + .7 * np.sin(2.012 * p) * np.exp(-t * 4) + .38 * np.sin(3 * p) * np.exp(-t * 9)
+    return x * adsr(len(t), .005, .22) * np.exp(-t * 3.3) * .42
+
+
 def theremin(seq, spb, glide=.09):
     """seq: [(midi or None, beats)], one continuous voice."""
     n = int(sum(b for _, b in seq) * spb * SR); p = np.zeros(n); a = np.zeros(n); i = 0; last = next(m for m, _ in seq if m)
@@ -233,7 +295,12 @@ class Mix:
         if loop:  # wrap the tail back to the start so it goes round without a seam
             for x in (L, R): tail = x[self.n:]; x[:len(tail)] += tail
             L, R = L[:self.n], R[:self.n]
-        X = np.stack([L, R], 1); X = filt(X.T, 'highpass', 32).T; X /= np.sqrt((X ** 2).mean()) * 5.6; X = np.tanh(X * drive * 1.15) / np.tanh(1.6); return X / np.abs(X).max() * level
+        X = np.stack([L, R], 1)
+        # Let the high-pass filter hear the tail before bar one. Starting the
+        # filter from silence puts a small step at the seam of sustained notes.
+        if loop: X = np.concatenate([X[-SR // 8:], X])
+        X = filt(X.T, 'highpass', 32).T[-len(L):]
+        X /= np.sqrt((X ** 2).mean()) * 5.6; X = np.tanh(X * drive * 1.15) / np.tanh(1.6); return X / np.abs(X).max() * level
 
 
 def seq(s, unit=.5):

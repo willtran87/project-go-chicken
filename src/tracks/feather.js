@@ -1,6 +1,6 @@
 import { boost, course, jump, pad, patrol, slam, slick } from './tour.js';
 
-const museum = course('museum', 'Jurassic Peck', 'After hours at the museum', 2, 'forest', {
+const museum = course('museum', 'Jurassic Peck', 'After hours at the museum', 2, {
   padTime: 1.2,
   tip: 'Watch for the footprints. On the final lap the tyrannosaur escapes and charges down the fossil hall.',
   points: [
@@ -75,7 +75,7 @@ const museum = course('museum', 'Jurassic Peck', 'After hours at the museum', 2,
   ],
 });
 
-const pirate = course('pirate', 'Pirates of the Caribhen', 'Run the kraken’s gauntlet', 3, 'farm', {
+const pirate = course('pirate', 'Pirates of the Caribhen', 'Run the kraken’s gauntlet', 3, {
   padTime: 1.3,
   tip: 'Take the narrow treasure pier to fill up on corn, then dodge the kraken’s slamming tentacles.',
   points: [
@@ -154,7 +154,7 @@ const pirate = course('pirate', 'Pirates of the Caribhen', 'Run the kraken’s g
   ],
 });
 
-const ufo = course('ufo', 'Unidentified Frying Objects', 'Mind the floating cows', 3, 'forest', {
+const ufo = course('ufo', 'Unidentified Frying Objects', 'Mind the floating cows', 3, {
   padTime: 1.55,
   tip: 'Ride a tractor beam and flap through the yellow hoops. Gravity is weaker inside the hangar.',
   points: [
@@ -234,7 +234,7 @@ const ufo = course('ufo', 'Unidentified Frying Objects', 'Mind the floating cows
   ],
 });
 
-const express = course('express', 'The Midnight Eggspress', 'Race the canyon mail train', 4, 'stadium', {
+const express = course('express', 'The Midnight Eggspress', 'Race the canyon mail train', 4, {
   padTime: 2,
   tip: 'Collect the flying letter on the left roof. Deliver it at the broken bridge for a double boost.',
   points: [

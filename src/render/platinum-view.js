@@ -23,7 +23,7 @@ const rand = (a, b) => a + Math.random() * (b - a),
 // The same sounds as on the road courses. A pepper is heard through its boost.
 const USED = { crow: 'crow', golden: 'golden', shell: 'helmet' },
   BOOSTS = { pepper: 'pepper', pad: 'pad', jet: 'jet' },
-  MOVED = { scorch: 'roar', bertha: 'stomp', squeaks: 'boing', pip: 'pop', cotton: 'whoosh', disco: 'trick', stilts: 'boing', clomp: 'stomp', duchess: 'golden', vane: 'whoosh' };
+  MOVED = { scorch: 'roar', bertha: 'stomp', squeaks: 'boing', pip: 'pop', cotton: 'whoosh', disco: 'trick', stilts: 'boing', clomp: 'stomp', duchess: 'golden', vane: 'whoosh', lucky: 'whoosh', tock: 'tick', dottie: 'cheep', houdini: 'pop' };
 const DAZZLE = [[1.5, 0.6, 1.4], [0.6, 1.2, 1.7], [1.6, 1.3, 0.5]];
 const offset = (x, y, z) => vec.set(x, y, z).applyQuaternion(basis).add(anchor);
 
@@ -354,6 +354,7 @@ export class PlatinumView {
     }
     if (type === 'move' && e.id === 'scorch') b.gawp = 0.9;
     if (type === 'move' && e.id === 'clomp') b.buck = 1;
+    if (type === 'move' && ['lucky', 'tock', 'dottie', 'houdini'].includes(e.id)) this.wave(r, r.spec.color, e.id === 'dottie' ? 14 : 5);
     if (type === 'ducked') b.impulse(-7);
     if (type === 'taxed') this.wave(e.by, PALETTE.gold, 4.5);
     if (type === 'gale') {
@@ -458,6 +459,7 @@ export class PlatinumView {
         roast: r.roast,
         safe: r.safe,
         shell: r.shell,
+        moveT: r.moveT,
         ready: race.phase === 'count',
         // Keep the runner's strides distinct even at launch speed.
         speed: (race.platinum.pin ? Math.min(25, Math.hypot(r.v, r.dx) * 0.52) : r.v) * (1 - t),

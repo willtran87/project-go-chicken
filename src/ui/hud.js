@@ -3,7 +3,7 @@ import { clamp } from '../race/path.js';
 import { goesAhead, ITEMS } from '../race/items.js';
 import { ARC, LEG, planAt } from '../tracks/platinum.js';
 
-export const ORD = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th', '10th', '11th', '12th'];
+export const ORD = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th', '10th', '11th', '12th', '13th', '14th', '15th', '16th'];
 export const clock = (t) => { if (t === null || t === undefined) return '--:--.--'; const c = Math.floor(t * 100 + 1e-6), two = (n) => String(n).padStart(2, '0'); return `${Math.floor(c / 6000)}:${two(Math.floor(c / 100) % 60)}.${two(c % 100)}`; }; // the tiny extra stops 31.22 showing as 31.21
 const el = (h) => { const t = document.createElement('template'); t.innerHTML = h.trim(); return t.content.firstChild; };
 
@@ -146,7 +146,7 @@ export class Hud {
     this.standings = race.racers.map(r => {
       const label = r.human === null ? '' : 'P' + (r.human + 1);
       const row = el(`<div class="runner"><strong></strong><img src="${this.icons.face[r.spec.id]}" alt="">
-        <span>${r.spec.name}</span><b>${label}</b><span></span></div>`);
+        <span>${(r.spec.id === 'houdini' ? 'Houdini' : r.spec.name)}</span><b>${label}</b><span></span></div>`);
       if (label) row.style.setProperty('--team', `var(--p${r.human})`);
       list.append(row);
       return {r, row};
@@ -222,6 +222,7 @@ export class Hud {
         if (why) this.say(`${this.sig.name}<small>${why}</small>`, 'note', 900);
       }
     }
+    else if (t === 'boost' && e.kind === 'pass') this.say('Close Shave!', 'note', 850);
     else if (t === 'boost' && e.kind === 'start') this.say('Flying start!', 'note', 1100);
     else if (t === 'boost' && e.kind === 'draft') { if ((this.tows = (this.tows ?? 0) + 1) < 3) this.say('Slipstream!', 'note', 1000); } // after that the wind and the sound say it, and the road stays clear
     else if (t === 'chain') this.say(`Slide chain ×${e.n}`, 'note', 1000);
@@ -285,7 +286,9 @@ export class Hud {
     if (this.sig) {
       this.set('sig', r.kernels >= this.sig.corn && !r.done, (v) => { this.e.purse.classList.toggle('ready', v); if (v && race.phase === 'race') this.s.game.audio.play('ready', { v: 0.32 }); if (v && !this.told && race.phase === 'race' && !race.platinum) { this.told = true; this.say(`${this.sig.name}<small>${this.sig.tip}</small>`, 'note', 1700); } });
       this.set('key', this.moveKey(), (key) => (this.e.sig.innerHTML = key + this.sig.name)); // it can change mid-race, by picking up a gamepad or from Settings
-      const id = r.spec.id; if (id === 'stilts' || id === 'duchess') this.set('alone', !(id === 'stilts' ? vaultable(race, r) : taxable(race, r)), (v) => this.e.purse.classList.toggle('alone', v)); // these two need somebody in reach
+      const id = r.spec.id;
+      if (id === 'houdini') this.set('alone', !r.item || !!r.spare || r.roll > 0, (v) => this.e.purse.classList.toggle('alone', v));
+      if (id === 'stilts' || id === 'duchess') this.set('alone', !(id === 'stilts' ? vaultable(race, r) : taxable(race, r)), (v) => this.e.purse.classList.toggle('alone', v)); // these two need somebody in reach
       this.set('live', r.moveT > 0, (v) => this.e.purse.classList.toggle('live', v));
       if (this.sig.time) this.set('left', Math.ceil((r.moveT / this.sig.time) * 40) / 40, (v) => this.e.purse.style.setProperty('--left', v)); // how much of the move is left
     }
@@ -296,7 +299,7 @@ export class Hud {
     this.set('spare', next ?? '', (v) => { this.e.spare.hidden = !v; if (v) this.e.spare.firstChild.src = this.icons.item[v]; });
     this.set('way', r.trail ? goesAhead(r.item, this.s.inputs[r.human]?.back) ? 'ahead' : 'behind' : '', (v) => { this.e.way.hidden = !v; this.e.way.className = 'way ' + v; this.e.slot.classList.toggle('held', !!v); });
     this.set('spin', r.roll > 0 && !r.item, (v) => this.e.slot.classList.toggle('spin', v)); this.set('has', !!r.item, (v) => this.e.slot.classList.toggle('has', v)); this.set('num', r.itemN > 1 && r.item ? `x${r.itemN}` : '', (v) => (this.e.num.textContent = v));
-    if (this.n === 1) for (const [q, d] of this.rows) if (d.rank !== q.rank) { d.rank = q.rank; d.style.transform = `translateY(${(q.rank - this.rows.size / 2) * Math.min(2.45, 21 / this.rows.size)}em)`; d.firstChild.textContent = q.rank + 1; }
+    if (this.n === 1) for (const [q, d] of this.rows) if (d.rank !== q.rank) { d.rank = q.rank; d.style.transform = `translateY(${(q.rank - this.rows.size / 2) * Math.min(2.45, 22 / this.rows.size)}em)`; d.firstChild.textContent = q.rank + 1; }
     const fox = race.things.find((x) => x.t === 'fox' && x.target === r && x.near < 70), ch = !fox && race.things.find((x) => (x.t === 'chick' && x.target === r && Math.hypot(x.x - r.x, x.z - r.z) < 34)), w = r.done ? '' : r.wrong > 1.2 ? 'wrong' : fox ? 'fox' : ch ? 'chick' : '';
     this.set('warn', w, (v) => { if (v === 'wrong') this.s.game.audio.play('wrong', { v: 0.45 }); this.e.warn.classList.toggle('on', !!v); this.e.warn.innerHTML = v === 'wrong' ? 'Wrong way!' : v ? `<img src="${this.icons.item[v]}" alt="">${v === 'fox' ? 'Fox behind you!' : 'Angry chick!'}` : ''; });
     if (this.map) Hud.moveDots(this.map); if (this.sharedMap) Hud.moveDots(this.sharedMap); void L;

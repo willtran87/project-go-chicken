@@ -2,7 +2,7 @@ import { Platinum } from './platinum.js';
 import { AI } from './ai.js';
 import { bumpAt, DRAFT, layBumps, pickRivals, rivalPace } from './feel.js';
 import { chase, draw, empty, full, lob, MAGNET, magnets, pocket, press, rain, spend, spook, throwItem, trails, turnTo } from './items.js';
-import { blow, breathe, kick, useMove } from './moves.js';
+import { blow, breathe, checkPasses, kick, useMove } from './moves.js';
 import { clamp, lerp, rng, wrapPi } from './path.js';
 import { CAST, Racer } from './racer.js';
 
@@ -11,7 +11,7 @@ export const CLASSES = {
   hen: { name: 'Hen', pace: 1, skill: 0.62, note: 'Proper racing' },
   rooster: { name: 'Rooster', pace: 1.14, skill: 1, note: 'Fast and unforgiving' },
 };
-export const POINTS = [15, 12, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
+export const POINTS = [19, 16, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
 /** One race: no graphics, no sound, just rules. Views listen for events. */
 export class Race {
   /** `below(x, y, z)` finds the scenery under a bird that has left the road: { y, water }, or null for thin air. */
@@ -19,12 +19,15 @@ export class Race {
     this.track = track; this.laps = laps ?? track.def.laps ?? 3; this.cls = CLASSES[cls]; this.pace = this.cls.pace; this.rnd = rng(seed);
     this.mode = mode; this.useItems = items; this.pockets = items && mode !== 'trial' ? 2 : 1; this.useMoves = moves; this.below = below; this.listeners = []; this._p = {}; this._g = {};
     this.time = 0; this.phase = 'count'; this.countT = 4.2; this.lastBeep = 4; this.order = []; this.things = []; this.winds = []; this.uid = 0;
+    // Keep the last starter within the original 39 m run-up, even with sixteen birds.
+    // Staggering the two lanes leaves at least 4.5 m between runners in each lane.
+    const spacing = Math.min(3.1, 34 / Math.max(1, entries.length - 1));
     this.racers = entries.map((e, i) => {
       const r = new Racer(this, i, CAST.find((c) => c.id === e.id));
       r.human = e.human ?? null;
       const k = entries.length - 1 - i;
-      r.place(track.len - 5 - i * 3.1, i % 2 ? 2.6 : -2.6);
-      r.total = -(5 + i * 3.1);
+      r.total = -(5 + i * spacing);
+      r.place(track.len + r.total, i % 2 ? 2.6 : -2.6);
       r.ai = new AI(r, clamp(this.cls.skill + (this.rnd() - 0.5) * 0.24 - (k ? 0 : 0.03), 0.1, 1), this.rnd);
       r.early = 0; r.goHeld = 0;
       return r;
@@ -184,6 +187,7 @@ export class Race {
   place(r) { r.done = true; r.moveT = 0; empty(r); this.order.push(r); r.place_ = this.order.length; }
 
   rank() {
+    checkPasses(this);
     const live = this.racers.filter((r) => !r.done).sort((a, b) => b.total - a.total);
     [...this.order, ...live].forEach((r, i) => { if (r.rank !== i) { const was = r.rank; r.rank = i; this.emit('rank', { r, was }); } });
   }

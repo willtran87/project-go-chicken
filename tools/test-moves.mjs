@@ -2,7 +2,7 @@
 import { Controls } from '../src/core/controls.js';
 import { MOVES, kickable, whyNot } from '../src/race/moves.js';
 import { Track } from '../src/race/path.js';
-import { Race } from '../src/race/race.js';
+import { Race, POINTS } from '../src/race/race.js';
 import { CAST, GALE } from '../src/race/racer.js';
 import { TRACKS } from '../src/tracks/index.js';
 
@@ -18,12 +18,30 @@ function pair(id, { gap = 5, side = 0, corn = 10, ...cfg } = {}) {
   return { race, me, it, run, tap, saw: (t) => seen.filter(([k]) => k === t).map(([, e]) => e) };
 }
 
+ok(CAST.length === 16 && new Set(CAST.map((b) => b.id)).size === 16 && POINTS.length === CAST.length && POINTS.every((n, i) => n > 0 && (!i || n < POINTS[i - 1])), 'all sixteen birds have distinct places and cup scores');
 ok(CAST.every((c) => MOVES[c.id]?.name && MOVES[c.id].tip && MOVES[c.id].corn > 0 && MOVES[c.id].corn <= 10), 'every bird has a move it can afford');
+{
+  const { racers } = new Race(track, { entries: CAST.map(({ id }) => ({ id })) });
+  ok(racers.at(-1).total >= -39.1 && racers.every((r, i) => !i || racers[i - 1].total > r.total), 'all sixteen road starters fit the same run-up');
+  ok(racers.every((r, i) => racers.slice(i + 1).every((q) => Math.hypot(q.x - r.x, q.z - r.z) > 3)), 'the starting grid leaves room between birds');
+}
 for (const { id } of CAST) {
-  const need = MOVES[id].corn, slide = (p) => { if (id === 'marigold') { p.me.drift = 1; p.me.charge = 0.1; } if (id === 'stilts' || id === 'duchess') { p.it.place(66, 0); p.it.total = p.it.s; p.it.v = 20; p.it.item = 'crow'; p.it.itemN = 1; } }; // two of them need somebody to use it on
+  const need = MOVES[id].corn, slide = (p) => { if (id === 'houdini') { p.me.item = 'crow'; p.me.itemN = 1; } if (id === 'marigold') { p.me.drift = 1; p.me.charge = 0.1; } if (id === 'stilts' || id === 'duchess') { p.it.place(66, 0); p.it.total = p.it.s; p.it.v = 20; p.it.item = 'crow'; p.it.itemN = 1; } }; // two of them need somebody to use it on
   const p = pair(id, { gap: 60, corn: need }); slide(p); p.tap({ hop: true, steer: 1 }); ok(p.me.kernels === 0 && p.saw('move').length === 1, `${MOVES[id].name} costs ${need} corn`);
   const q = pair(id, { gap: 60, corn: need - 1 }); slide(q); q.tap({ hop: true, steer: 1 }); ok(q.me.kernels === need - 1 && !q.saw('move').length && q.saw('nomove').length === 1, `${MOVES[id].name} needs all of it`);
 }
+{ const p = pair('lucky', { gap: 1, side: 2 }); p.me.v = 29; p.it.v = 10; p.tap(); p.run(0.17);
+  ok(p.saw('boost').filter((e) => e.kind === 'pass').length === 1 && p.me.moveT === 0, 'a close overtake pays out once');
+  const q = pair('lucky', { gap: 1, side: 5 }); q.me.v = 29; q.it.v = 10; q.tap(); q.run(0.17);
+  ok(q.me.moveT > 0 && !q.saw('boost').some((e) => e.kind === 'pass'), 'passing wide earns no extra boost'); }
+{ const p = pair('tock', { gap: 60 }); p.tap(); p.run(0.9); ok(!p.me.boostT, 'the key winds for a second'); p.run(0.2);
+  ok(p.me.boostT > 1.6 && p.saw('boost').filter((e) => e.kind === 'windup').length === 1, 'Wind Up releases one long boost');
+  const q = pair('tock', { gap: 60 }); q.tap(); q.me.hit('bowling', q.it, 1); q.run(1.2); ok(!q.saw('boost').some((e) => e.kind === 'windup'), 'getting hit interrupts the wind-up'); }
+{ const p = pair('dottie'); p.tap(); ok(p.it.scare > 0 && !p.me.hit('bowling', p.it, 1), 'Chicken Crossing slows traffic ahead and protects Dottie');
+  const q = pair('dottie', { gap: -5 }); q.tap(); ok(!q.it.scare, 'no stop signal behind'); }
+{ const p = pair('houdini'); p.tap(); ok(p.me.kernels === 10 && whyNot(p.race, p.me), 'nothing to copy costs nothing');
+  p.me.item = 'pepper3'; p.me.itemN = 2; p.tap(); p.tap();
+  ok(p.me.itemN === 2 && p.me.spare === 'pepper3' && p.me.spareN === 2 && p.saw('itemready').length === 1 && p.me.kernels === 5, 'Sleight of Wing copies remaining charges once into a free pocket'); }
 { const p = pair('ace', { mode: 'trial', items: false }); p.tap(); ok(p.me.kernels === 10 && !p.saw('move').length, 'no moves against the clock'); }
 { const p = pair('ace', { gap: 60 }); p.tap(); ok(p.me.boostT > 0 && p.me.boostT < 1.35 && p.me.boostP < 0.42, 'Early Bird is a boost, and less than a pepper'); }
 { const p = pair('marigold', { gap: 60 }); p.tap(); ok(p.me.kernels === 10, 'Hard Corner does nothing outside a slide'); p.me.drift = 1; p.me.charge = 0.1; p.tap({ hop: true, steer: 1 }); p.run(0.05, { hop: true, steer: 1 }); ok(p.me.level === 1, 'and goes up a colour in one'); }

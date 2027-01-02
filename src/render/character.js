@@ -9,9 +9,10 @@ const q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), e1 = new THREE.E
 /** Feathers get a soft velvety rim; everything can be scorched, gilded or flashed. */
 function dress(src, kind, fx, rich) {
   const C = rich && kind === 'feather' ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial;
-  const m = new C({ vertexColors: true, side: kind === 'feather' || kind === 'cloth' ? THREE.DoubleSide : THREE.FrontSide, roughness: { feather: 0.78, skin: src.roughness, eye: 0.06, cloth: 0.88 }[kind] ?? 0.7, metalness: kind === 'skin' ? src.metalness : 0, envMapIntensity: kind === 'eye' ? 1.6 : 0.9 });
+  const m = new C({ vertexColors: true, side: kind === 'feather' || kind === 'cloth' ? THREE.DoubleSide : THREE.FrontSide, roughness: { feather: 0.78, skin: src.roughness, eye: 0.06, cloth: 0.88 }[kind] ?? src.roughness, metalness: src.metalness, envMapIntensity: kind === 'eye' ? 1.6 : 0.9 });
   if (m.isMeshPhysicalMaterial) { m.sheen = 0.55; m.sheenRoughness = 0.5; m.sheenColor.set('#fff3e6'); }
   m.name = kind;
+  if (kind === 'ember') m.emissive.set('#ff4a12');
   m.onBeforeCompile = (s) => {
     s.uniforms.uFx = fx.v; s.uniforms.uRim = fx.rim;
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 uFx; uniform vec3 uRim;')
@@ -25,7 +26,7 @@ function dress(src, kind, fx, rich) {
   return m;
 }
 
-const TAIL_GIVE = { duchess: 0.5, vane: 0.2 };
+const TAIL_GIVE = { duchess: 0.5, vane: 0.2, lucky: 0.25, dottie: 0.45, houdini: 0.25 };
 const SPRUNG = { tail1: [0.5, 1], tail2: [0.8, 1], tail3: [1.1, 1], comb: [1.0, 1], wattle: [1.5, -1], scarf1: [0.7, 1], scarf2: [1.0, 1], scarf3: [1.3, 1] };
 
 export class Character {
@@ -52,6 +53,7 @@ export class Character {
     });
     this.rest = {}; this.clipRotations = new Map();
     for (const [n, b] of Object.entries(this.bones)) { const q = b.getWorldQuaternion(new THREE.Quaternion()); this.rest[n] = [q, q.clone().invert()]; }
+    if (this.bones.key) this.clipRotations.set(this.bones.key, this.bones.key.quaternion.clone());
     this.mixer = new THREE.AnimationMixer(this.model);
     this.act = {};
     for (const c of gltf.animations) { const a = this.mixer.clipAction(c); a.play(); a.paused = true; a.weight = 0; this.act[c.name] = { a, w: 0, to: 0, dur: c.duration }; }
@@ -64,8 +66,8 @@ export class Character {
 
   fitHelmet() { // the helmet lives in head-bone space, so undo the bone's own rotation
     const b = this.bones.head, inv = this.rest.head[1]; this.helmet.quaternion.copy(inv);
-    const s = { pip: 0.42, bertha: 0.42, squeaks: 0.3, disco: 0.42, stilts: 0.34, clomp: 0.41 }[this.spec.id] ?? 0.38;
-    this.helmet.scale.setScalar(s); this.helmet.position.copy(new THREE.Vector3(0, { squeaks: 0.16, disco: 0.42 }[this.spec.id] ?? 0.2, 0.02).applyQuaternion(inv)); void b;
+    const s = { pip: 0.42, bertha: 0.42, squeaks: 0.3, disco: 0.42, stilts: 0.34, clomp: 0.41, lucky: 0.42, tock: 0.4, houdini: 0.34 }[this.spec.id] ?? 0.38;
+    this.helmet.scale.setScalar(s); this.helmet.position.copy(new THREE.Vector3(0, { squeaks: 0.16, disco: 0.42, lucky: 0.27, tock: 0.24, houdini: 0.59 }[this.spec.id] ?? 0.2, 0.02).applyQuaternion(inv)); void b;
   }
 
   setLod(hi) { if (this.hi === hi) return; this.hi = hi; for (const m of this.lods.hi) m.visible = hi; for (const m of this.lods.lo) m.visible = !hi; }
@@ -117,6 +119,9 @@ export class Character {
     this.mixer.update(0);
     if (this.tuck) this.bones.tail1.scale.setScalar(this.tuck); // the clips set every bone's size, so this has to come after
     for (const [bone, q] of this.clipRotations) q.copy(bone.quaternion);
+
+    // The clockwork key turns once around its shaft during Wind Up.
+    if (this.bones.key && s.moveT > 0) this.bones.key.rotateY(-2 * Math.PI * s.moveT);
 
     // ---- secondary motion: feathers, comb and scarf trail behind what the body does
     const yawRate = s.yawRate ?? 0, vy = s.vy ?? 0, acc = clamp(s.accel ?? 0, -60, 60);

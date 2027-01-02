@@ -16,6 +16,10 @@ export const CAST = [
   { id: 'clomp', name: 'Clomp', line: 'Never skipped leg day. Never skipped lunch.', top: 3, acc: 4.5, turn: 2.5, drift: 2, mass: 4.5, scale: 1.05, voice: 0.75, color: '#9b5a34' },
   { id: 'duchess', name: 'Duchess', line: 'Does not race. Simply arrives first.', top: 3.5, acc: 3, turn: 4.5, drift: 1.5, mass: 3, scale: 1, voice: 0.9, color: '#2f55d4' },
   { id: 'vane', name: 'Vane', line: 'Flat out. Also, just flat.', top: 4, acc: 3, turn: 2, drift: 4.5, mass: 4, scale: 1, voice: 0.8, color: '#4a505c' },
+  { id: 'lucky', name: 'Lucky', line: 'Thirteen crashes. Thirteen finishes.', top: 4, acc: 2, turn: 2.5, drift: 4, mass: 2, scale: 1, voice: 0.94, color: '#e52b34' },
+  { id: 'tock', name: 'Tock', line: 'Built for speed. Wound by hand.', top: 2.5, acc: 4, turn: 3, drift: 2, mass: 4, scale: 1, voice: 1.42, color: '#109b91' },
+  { id: 'dottie', name: 'Dottie', line: 'Knows exactly why the chicken crossed.', top: 3, acc: 3, turn: 4, drift: 2.5, mass: 4, scale: 1, voice: 1.16, color: '#d1dc29' },
+  { id: 'houdini', name: 'The Great Houdini', line: 'Always has one more trick up his wing.', top: 3.5, acc: 3.5, turn: 3.5, drift: 3, mass: 1.5, scale: 1, voice: 0.84, color: '#8253de' },
 ];
 
 export const GRAVITY = 34;
@@ -61,6 +65,12 @@ export class Racer {
   get yaw() { return this.dir + this.slip; }
   get busy() { return this.state !== 'run'; }
   // signature moves that change what can happen to you while they last
+  tickMove(dt) {
+    if (this.moveT <= 0) return;
+    this.moveT = Math.max(0, this.moveT - dt);
+    if (!this.moveT && this.spec.id === 'tock') this.boost(1.85, 0.43, 'windup');
+  }
+
   get tiny() { return this.moveT > 0 && this.spec.id === 'pip'; }
   get mighty() { return this.moveT > 0 && this.spec.id === 'bertha'; }
   get bouncy() { return this.moveT > 0 && this.spec.id === 'squeaks'; }
@@ -174,7 +184,8 @@ export class Racer {
   step(dt, inp) {
     this.save();
     const R = this.race, T = this.track;
-    for (const k of ['safe', 'golden', 'squash', 'roast', 'wallT', 'scare', 'wet', 'magnet', 'hopBuf', 'moveT']) if (this[k] > 0) this[k] = Math.max(0, this[k] - dt);
+    this.tickMove(dt);
+    for (const k of ['safe', 'golden', 'squash', 'roast', 'wallT', 'scare', 'wet', 'magnet', 'hopBuf']) if (this[k] > 0) this[k] = Math.max(0, this[k] - dt);
     if (this.shell > 0) { this.shell -= dt; if (this.shell <= 0) { this.shell = 0; this.emit('shellend'); } }
     this.stateT += dt;
     this.tickBoost(dt);

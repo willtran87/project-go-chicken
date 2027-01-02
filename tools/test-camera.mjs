@@ -1,6 +1,7 @@
 // node tools/test-camera.mjs
 // The chase camera (src/race/chase-cam.js): lively where it should be, never lost, jumpy or sickening.
 import * as THREE from 'three';
+import { titlePack } from '../src/cinematic/title-race.js';
 import { boostSize, ChaseCam, FEELS, Knock, landSize } from '../src/race/chase-cam.js';
 import { Race } from '../src/race/race.js';
 import { Track } from '../src/race/path.js';
@@ -10,6 +11,28 @@ import { TRACKS } from '../src/tracks/index.js';
 const DT = 1 / 120, deg = 180 / Math.PI, wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 let bad = 0;
 const ok = (cond, text) => { if (!cond) { bad++; console.log('FAIL ', text); } };
+
+// The title follows a moving pack. Run across the start line and the jump
+// several times, measuring in world space so inside bends count too.
+{
+  const p = new Track(TRACKS.find((t) => t.id === 'stadium')).main;
+  const leaders = new Set();
+  let clearance = Infinity, margin = Infinity, last, changes = 0;
+  for (let frame = 0; frame < 90 * 30; frame++) {
+    const { s, runners } = titlePack(p, frame / 30);
+    const points = runners.map((r) => p.pos(r.s, r.d));
+    let leader = 0;
+    runners.forEach((r, i) => {
+      if (p.delta(r.s, s) > p.delta(runners[leader].s, s)) leader = i;
+      margin = Math.min(margin, p.val(p.w, r.s) - Math.abs(r.d));
+      for (let j = 0; j < i; j++) clearance = Math.min(clearance, Math.hypot(points[i].x - points[j].x, points[i].z - points[j].z));
+    });
+    if (last !== undefined && last !== leader) changes++;
+    leaders.add(leader); last = leader;
+  }
+  ok(leaders.size === CAST.length && changes >= 20, 'the whole cast trades the lead on the title screen');
+  ok(clearance > 1.6 && margin > 1, 'title overtakes leave room for both birds on the road');
+}
 
 // ---- the springs
 {

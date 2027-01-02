@@ -1,6 +1,6 @@
 import { boost, course, jump, pad, patrol, slick } from './tour.js';
 
-const golf = course('golf', 'Par for the Coop', 'Putt through the windmill', 1, 'farm', {
+const golf = course('golf', 'Par for the Coop', 'Putt through the windmill', 1, {
   tip: 'Aim for the black cup beneath the red flag. It spits you out further down the course.',
   points: [
     [0, 0, 0],
@@ -68,7 +68,7 @@ const golf = course('golf', 'Par for the Coop', 'Putt through the windmill', 1, 
   ],
 });
 
-const wash = course('wash', 'Spin Cycle', 'Surf the suds', 2, 'kitchen', {
+const wash = course('wash', 'Spin Cycle', 'Surf the suds', 2, {
   padTime: 1.25,
   tip: 'The spinning drum pushes you sideways. Steer against it, then take a bubble pad into the air.',
   points: [
@@ -147,7 +147,7 @@ const wash = course('wash', 'Spin Cycle', 'Surf the suds', 2, 'kitchen', {
 // The unscored chairlift return joins the run back to the starting grid.
 // The three timing sectors end down in the village, before the return.
 const ice = { surf: 1 };
-const snow = course('snow', 'Absolute Zero', 'One mountain, one descent', 3, 'forest', {
+const snow = course('snow', 'Absolute Zero', 'One mountain, one descent', 3, {
   tip: 'Three timed sectors, one downhill run. Cut inside the slalom flags and glide across the ice.',
   sectors: [9, 18, 27],
   points: [
@@ -242,7 +242,7 @@ const snow = course('snow', 'Absolute Zero', 'One mountain, one descent', 3, 'fo
   ],
 });
 
-const park = course('park', 'Cluckworld', 'The rides run after dark', 4, 'stadium', {
+const park = course('park', 'Cluckworld', 'The rides run after dark', 4, {
   padTime: 1.65,
   tip: 'Catch three moving stars in the neon tunnel to set off the jackpot boost.',
   points: [
