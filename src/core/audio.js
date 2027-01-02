@@ -1,3 +1,4 @@
+import audioIndex from '../../public/audio/index.json' with { type: 'json' };
 import { retry, url } from '../render/assets.js';
 
 const LIMIT = -2, HARD = 20, KNEE = 0.85, CEIL = 0.98; // limiter threshold (dB) and ratio, then where the soft ceiling starts and ends
@@ -34,11 +35,14 @@ export class Sound {
     this.ctx = new (window.AudioContext ?? window.webkitAudioContext)({ latencyHint: 'interactive' });
     const c = this.ctx, { mix, master } = output(c); this.master = master; // the last thing before the speakers
     this.mus = c.createGain(); this.duckG = c.createGain(); this.mus.connect(this.duckG).connect(mix); this.fx = c.createGain(); this.fx.connect(mix); this.volume();
-    this.index = await retry(() => fetch(url('audio/index.json')).then((r) => r.json())); await this.get('sfx');
+    // Ship loop points in the versioned game bundle. A separately cached
+    // index from an earlier release can turn a whole course into a one-shot.
+    this.index = audioIndex;
+    await this.get('sfx');
   }
 
   volume() { if (!this.ctx) return; this.mus.gain.value = (this.settings.music / 10) ** 1.5 * 1.25; this.fx.gain.value = (this.settings.sfx / 10) ** 1.5 * 0.95; }
-  unlock() { if (this.ctx?.state === 'suspended') this.ctx.resume(); }
+  unlock() { if (this.ctx?.state === 'suspended' || this.ctx?.state === 'interrupted') this.ctx.resume(); }
   get running() { return this.ctx?.state === 'running'; }
 
   get(name) {
@@ -61,11 +65,28 @@ export class Sound {
   menuMusic(name, paused = false) { return this.music(name, { menu: true, paused }); }
 
   musicSource(name, buffer, output, when, elapsed = 0) {
-    const s = this.ctx.createBufferSource(), level = this.ctx.createGain(), length = this.index.loops[name];
+    const s = this.ctx.createBufferSource(), level = this.ctx.createGain();
     s.buffer = buffer;
-    if (length) { s.loop = true; s.loopStart = this.index.pad; s.loopEnd = s.loopStart + length; }
+    // Only the film ends. Every other score has a copy of the opposite
+    // end at each edge, so the decoded duration also gives us a fallback.
+    const { pad, loops } = this.index;
+    const length = name === 'opening' ? 0 : loops[name] ?? buffer.duration - 2 * pad;
+    if (length > 0) {
+      s.loop = true; s.loopStart = pad; s.loopEnd = pad + length;
+      s.onended = () => {
+        // Fades and lap changes retire the old source before it ends.
+        // Only recover a source that still owns the active or paused mix.
+        const track = this.now?.s === s ? this.now : this.parked;
+        if (track?.s !== s || this.ctx.state === 'closed') return;
+        const origin = track.finalAt ?? track.t0, t = Math.max(origin, this.ctx.currentTime);
+        const next = this.musicSource(name, buffer, output, t, t - origin);
+        next.level.gain.value = 0;
+        fadeMusic(next.level.gain, 1, t, .025);
+        Object.assign(track, next);
+      };
+    }
     s.connect(level).connect(output);
-    s.start(when, length ? s.loopStart + elapsed % length : 0);
+    s.start(when, s.loop ? s.loopStart + elapsed % length : 0);
     return { s, level };
   }
 

@@ -175,7 +175,9 @@ Each racecourse plays a 40-bar loop named after the course ID. The Golden Egg sc
 
 `npm run audio -- reef multibawk` renders both versions of Clucklantis and Multibawk! and updates their loop points in `public/audio/index.json`. Use `npm run audio -- reef-final` for just one finale.
 
-With the dev server running, `npm run test:play -- music sound musicRecovery` checks menu fades, verifies the active recording and measures the music separately from effects on all 16 courses. The recovery checks simulate unreadable, incomplete and late downloads. If the regular score never loads, the finale can still start at the last lap. If the finale fails, the regular score keeps playing.
+Vite bundles the loop points with the game so a cached copy of the timing data from a previous release cannot interrupt a race. After regenerating audio, rebuild the game before publishing.
+
+With the dev server running, `npm run test:play -- music sound musicRecovery musicLoops` checks menu fades, verifies the active recording and measures the music separately from effects on all 16 courses. It renders past the end of every race recording, checks for silent gaps and tests recovery from interrupted playback and failed downloads. If the regular score never loads, the finale can still start at the last lap. If the finale fails, the regular score keeps playing.
 
 ### Tuning the race
 

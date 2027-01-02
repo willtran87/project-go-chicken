@@ -417,6 +417,63 @@ const flows = {
     await show('game.podium()', 'podium');
     await g.done();
   },
+  async musicLoops(n) {
+    const g = new Player(n, await page());
+    // Simulate the older site's cached lookup table. The game's own bundle
+    // must still contain the timing for every course and finale.
+    await g.p.route('**/audio/index.json', async route => {
+      const index = await (await route.fetch()).json();
+      index.loops = { title: index.loops.title };
+      await route.fulfill({ json: index });
+    });
+    await g.open('?test&skip'); await g.p.mouse.click(5, 5);
+    await g.ev('window.hold = true');
+    const checks = await g.ev(async () => {
+      const a = game.audio, checks = [];
+      // Render past the end of each file, including one case without a loop point.
+      for (const { music } of TRACKS) for (const name of [music, music + '-final']) {
+        const buffer = await a.get(name), rate = 22050;
+        const ctx = new OfflineAudioContext(1, Math.ceil((buffer.duration + 2) * rate), rate);
+        const index = name === 'snow' ? { ...a.index, loops: {} } : a.index;
+        const player = new a.constructor(game.settings);
+        player.ctx = ctx; player.index = index;
+        const { s } = player.musicSource(name, buffer, ctx.destination, 0);
+        const samples = (await ctx.startRendering()).getChannelData(0);
+        let min = Infinity;
+        for (let i = 0; i + 4410 <= samples.length; i += 4410) {
+          let sum = 0;
+          for (let j = i; j < i + 4410; j++) sum += samples[j] ** 2;
+          min = Math.min(min, Math.sqrt(sum / 4410));
+        }
+        const length = a.index.loops[name];
+        checks.push([name, s.loop && Math.abs(s.loopEnd - s.loopStart - length) < .001 && min > .001]);
+        delete a.buf[name];
+      }
+      return checks;
+    });
+    for (const [name, ok] of checks) g.ok(ok, name + ' plays continuously through the loop');
+    await g.ev('game.audio.music("snow", { restart: true })');
+    const interrupt = async key => {
+      await g.ev(() => {
+        const a = game.audio;
+        window.interrupted = { track: a.now, source: a.now.s, t: a.ctx.currentTime, meter: a.ctx.createAnalyser() };
+        a.now.g.connect(interrupted.meter);
+        a.now.s.stop();
+      });
+      await g.until(`(() => {
+        const { track, source, t, meter } = interrupted, a = game.audio;
+        if (a.ctx.currentTime < t + .2 || a.now !== track || track.s === source) return false;
+        const samples = new Float32Array(meter.fftSize);
+        meter.getFloatTimeDomainData(samples);
+        return track.s.buffer === a.buf['${key}'].ready && track.s.loop && samples.some(x => Math.abs(x) > .01);
+      })()`, key + ' recovers from an unexpected stop');
+    };
+    await interrupt('snow');
+    await g.ev('game.audio.finalLap("snow")');
+    await g.until('game.audio.ctx.currentTime > game.audio.now.finalAt + .25', 'final sector is playing');
+    await interrupt('snow-final');
+    await g.done();
+  },
   async musicRecovery(n) {
     const g = new Player(n, await page());
     await g.open('?test&skip'); await g.p.mouse.click(5, 5);
