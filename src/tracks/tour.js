@@ -11,7 +11,7 @@ export const slam = (kind, at, d, period, phase = 0) => ({
 });
 export const pad = (at, d, h, ds = 0) => ({ t: 'bounce', at, d, h, ds, w: 3.3, len: 7, round: true });
 
-export function course(id, name, tag, difficulty, music, data) {
+export function course(id, name, tag, difficulty, data) {
   const { points, fork, boxes, trails, hoops, zones, padTime, ...opts } = data;
   const route = (list, w, sh, surf) => list.map(([x, y, z, b = 0, extra]) => [x, y, z, { w, sh, b, bridge: id !== 'snow', surf, ...extra }]);
   const branches = fork ? [{ name: fork.name, ai: fork.ai ?? 0.32, mouth: 34, open: 64, points: route(fork.points, 4.5, 0.9, 1) }] : [];
@@ -23,7 +23,7 @@ export function course(id, name, tag, difficulty, music, data) {
     name,
     tag,
     difficulty,
-    music,
+    music: id,
     laps: 3,
     main: route(points, 7.8, 1.6, 0),
     branches,

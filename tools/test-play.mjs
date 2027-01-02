@@ -19,7 +19,7 @@ class Player {
   }
   /** Let the autopilot finish the race without drawing it. */
   async finish() { await this.ev(`(() => { const s = game.session, R = s.race; let n = 0; while (!s.view.humans.every((r) => r.done) && n++ < 120 * 400) R.step(1 / 120, []); return n / 120; })()`); }
-  async green() { const shown = (v) => this.ev(`game.huds.length > 0 && getComputedStyle(game.hudLayer).visibility === '${v}'`); await this.until("game.state === 'race' && !game.busy", 'course loads', 25000); await this.p.waitForTimeout(700); this.ok(await shown('hidden'), 'the race display waits for the fly-over'); await this.key('Enter'); await this.until("game.session.stage === 'race'", 'fly-over can be skipped'); this.ok(await shown('visible'), 'then it is there'); }
+  async green() { const shown = (v) => this.ev(`game.huds.length > 0 && getComputedStyle(game.hudLayer).visibility === '${v}'`); await this.until("game.state === 'race' && !game.busy", 'course loads', 25000); await this.until("game.session.stage === 'intro' && game.session.t > 0.6", 'fly-over ready for input'); this.ok(await shown('hidden'), 'the race display waits for the fly-over'); await this.key('Enter'); await this.until("game.session.stage === 'race' && !game.busy", 'fly-over can be skipped'); this.ok(await shown('visible'), 'then it is there'); }
   /** Lock the bird in, then take the first course, however long its page needs to open. */
   async course() { await this.key('Enter'); await this.chosen(); }
   async chosen() { await this.until("game.state === 'tracks' && !game.busy && game.fresh <= 0", 'courses are ready'); await this.key('Enter', 700); }
@@ -39,9 +39,10 @@ const flows = {
   async platinum(n) { await flows.cup(n); },
   async feather(n) { await flows.cup(n); },
   async cup(n) {
-    const g = new Player(n, await page()); await g.open(); await g.key('Enter', 900); g.ok((await g.state()) === 'film', 'any key starts the film'); await g.key('Enter', 400); g.ok((await g.state()) === 'title', 'film can be skipped to the title');
-    await g.key('Enter', 400); g.ok((await g.state()) === 'players', 'cup asks for players'); await g.key('Enter', 400); g.ok((await g.state()) === 'roster', 'then for a bird'); g.ok((await g.ev("(() => { const p = game.players[0], b = p.bird, at = (k) => { p.bird = k; game.card(0); return game.cardEls[0].querySelector('.stat i').style.getPropertyValue('--v'); }, v = at(2); at(b); return v; })()")) === '4.5', "Scorch's card shows the top speed for races");
-    const a = await g.ev('game.players[0].bird'); await g.key('ArrowRight'); g.ok((await g.ev('game.players[0].bird')) === (a + 1) % 12, 'right arrow changes bird'); await g.key('Enter', 1300); g.ok((await g.state()) === 'tracks', 'then for a class');
+    const g = new Player(n, await page()); await g.open(); await g.key('Enter'); await g.until("game.state === 'film' && game.shown > 0.3", 'any key starts the film');
+    await g.key('Enter'); await g.until("game.state === 'title' && !game.busy", 'film can be skipped to the title');
+    await g.key('Enter', 400); g.ok((await g.state()) === 'players', 'cup asks for players'); await g.key('Enter'); await g.until("game.state === 'roster' && !game.busy", 'then for a bird'); g.ok((await g.ev("(() => { const p = game.players[0], b = p.bird, at = (k) => { p.bird = k; game.card(0); return game.cardEls[0].querySelector('.stat i').style.getPropertyValue('--v'); }, v = at(2); at(b); return v; })()")) === '4.5', "Scorch's card shows the top speed for races");
+    const a = await g.ev('game.players[0].bird'); await g.key('ArrowRight'); g.ok((await g.ev('game.players[0].bird')) === (a + 1) % 16, 'right arrow changes bird'); await g.key('Enter'); await g.until("game.state === 'tracks' && !game.busy", 'then for a class');
     const courses = {cup:['farm','kitchen','forest','stadium'],silver:['golf','wash','snow','park'],feather:['museum','pirate','ufo','express'],platinum:['orbit','fall','reef','multibawk']}[n];
     if (n !== 'cup') {
       await g.p.locator('[data-k=' + n + ']').click();
@@ -77,7 +78,7 @@ const flows = {
       // The two menus share a game state. Each ignores Enter until its own
       // timer expires, which can take longer when several cups run at once.
       await g.until("game.state === 'results' && game.fresh <= 0 && document.querySelector('[data-k=next]')", `race ${i + 1} gives results`);
-      g.ok((await g.p.locator('.table .r').count()) === 12, 'twelve rows in the results');
+      g.ok((await g.p.locator('.table .r').count()) === 16, 'sixteen rows in the results');
       if (i === 3) g.ok(await g.ev(`localStorage.getItem('gochicken.cuprun') === 'null' && !!${n === 'cup' ? 'game.records.cup' : 'game.records.tours.' + n}[game.cls]`), 'the last race settles the cup, before the podium');
       if (n === 'platinum' && i === 1) await g.until("(() => { const at = game.session.view.birds.map((b) => b.root.position), R = game.session.race; return R.racers.every((r) => r.z >= game.session.race.track.len * 3 - 1) && at.every((p, i) => at.every((q, j) => i === j || p.distanceTo(q) > 0.9)); })()", 'every bird lands and has its own spot in the nest', 60000);
       await g.key('Enter');
@@ -87,17 +88,17 @@ const flows = {
         await g.open('?test&skip'); await g.until("game.state === 'title' && game.fresh <= 0", 'back at the title');
         g.ok(/race 3 is next/i.test(await g.p.locator('[data-k=cup]').innerText()), 'the title offers the unfinished cup');
         await g.key('Enter', 400); g.ok(/race 3 of 4/i.test(await g.p.locator('.why').innerText()), 'and says how far it got'); await g.key('Enter', 700);
-        g.ok((await g.ev('JSON.stringify([game.cup.pts, game.players[0].bird, game.cls])')) === was && await g.ev('game.cup.n === 2 && game.entries.length === 12 && game.entries[11].human === 0'), 'with the same points, bird and class');
+        g.ok((await g.ev('JSON.stringify([game.cup.pts, game.players[0].bird, game.cls])')) === was && await g.ev('game.cup.n === 2 && game.entries.length === 16 && game.entries[15].human === 0'), 'with the same points, bird and class');
         continue;
       }
       await g.key('Enter', 900);
       if (n === 'platinum') {
-        await g.until("game.state === 'handoff'", 'the birds appear in the handoff');
+        await g.until("game.state === 'handoff' && !game.busy", 'the birds appear in the handoff');
         g.ok(await g.ev("game.session.view.birds.every(b => b.root.visible && b.gear)"), 'every suited bird in the scene');
         await g.key('Enter', 480);
       }
     }
-    await g.until("game.state === 'podium' && !game.busy", 'the podium follows race 4'); const h = await g.p.locator('.podium h1').innerText(); g.ok(h.includes({cup:'Golden Egg',silver:'Silver Egg',feather:'Golden Feather',platinum:'Platinum'}[n]), h); g.ok(await g.ev(n==='cup'?'game.records.cup[game.cls]':'game.records.tours.'+n+'[game.cls]'), 'finish recorded'); g.ok(await g.ev("localStorage.getItem('gochicken.cuprun') === 'null'"), 'a finished cup is not offered again'); if (process.env.SHOTS) { await g.p.waitForTimeout(1500); await g.p.screenshot({ path: `${process.env.SHOTS}/${n}-podium.png` }); } await g.p.waitForTimeout(1200); const gaps = await g.ev(`(${HAY})()`), lost = gaps.filter(([, d]) => !(d > -0.2 && d < 0.1)); g.ok(gaps.length === 12 && !lost.length, 'every bird stands on the hay, not above it' + (lost.length ? ': ' + lost.join(' ') : '')); g.ok(await g.ev('game.cup.list.length === 12 && game.cup.list.every((p, i) => { const Y = game.film.yard, r = Y.race.racers.find((q) => q.spec.id === p.id), at = Y.world.podium[i]; return Math.abs(r.x - at[0]) < 0.1 && r.y > Y.world.height(r.x, r.z) + 1; })'), 'all twelve birds have a bale to stand on'); await g.key('Enter', 1500); g.ok((await g.state()) === 'title', 'and back to the title'); await g.done();
+    await g.until("game.state === 'podium' && !game.busy", 'the podium follows race 4'); const h = await g.p.locator('.podium h1').innerText(); g.ok(h.includes({cup:'Golden Egg',silver:'Silver Egg',feather:'Golden Feather',platinum:'Platinum'}[n]), h); g.ok(await g.ev(n==='cup'?'game.records.cup[game.cls]':'game.records.tours.'+n+'[game.cls]'), 'finish recorded'); g.ok(await g.ev("localStorage.getItem('gochicken.cuprun') === 'null'"), 'a finished cup is not offered again'); if (process.env.SHOTS) { await g.p.waitForTimeout(1500); await g.p.screenshot({ path: `${process.env.SHOTS}/${n}-podium.png` }); } await g.p.waitForTimeout(1200); const gaps = await g.ev(`(${HAY})()`), lost = gaps.filter(([, d]) => !(d > -0.2 && d < 0.1)); g.ok(gaps.length === 16 && !lost.length, 'every bird stands on the hay, not above it' + (lost.length ? ': ' + lost.join(' ') : '')); g.ok(await g.ev('game.cup.list.length === 16 && game.cup.list.every((p, i) => { const Y = game.film.yard, r = Y.race.racers.find((q) => q.spec.id === p.id), at = Y.world.podium[i]; return Math.abs(r.x - at[0]) < 0.1 && r.y > Y.world.height(r.x, r.z) + 1; })'), 'all sixteen birds have a bale to stand on'); await g.key('Enter', 1500); g.ok((await g.state()) === 'title', 'and back to the title'); await g.done();
   },
   async two(n) {
     const g = new Player(n, await page()); await g.open('?test&skip'); await g.until("game.state === 'title'", 'title'); await g.key('ArrowRight'); await g.key('Enter', 400); g.ok((await g.state()) === 'players', 'single race asks for players'); await g.key('ArrowRight'); await g.key('Enter', 500); g.ok((await g.ev('game.players.length')) === 2, 'two players on one keyboard');
@@ -135,12 +136,73 @@ const flows = {
       else { g.ok(await g.ev('game.ghost.root.visible'), 'ghost runs along'); if (process.env.SHOTS) await g.p.screenshot({ path: `${process.env.SHOTS}/trial.png` }); }
     } g.ok(!(await g.ev('game.session.race.useMoves')) && (await g.p.locator('.corn .sig').innerText()) === '', 'no signature moves against the clock'); await g.done();
   },
+  async fullflock(n) {
+    const g = new Player(n, await page({ viewport: { width: 1440, height: 810 } }));
+    const shot = async (id) => { if (process.env.SHOTS) await g.p.screenshot({ path: process.env.SHOTS + '/' + id + '.png' }); };
+    await g.open('?test&skip');
+    await g.until("game.state === 'title' && !game.busy", 'title');
+    await g.ev("game.mode = 'race'; game.players = ['wasd','arrows','pad0','pad1'].map((dev,i) => ({dev,bird:12+i})); game.toRoster()");
+    await g.p.waitForTimeout(1500);
+    await shot('four-birds');
+    g.ok(await g.ev("[...document.querySelectorAll('.roster .tag,.roster .bird')].every(e => { const b = e.getBoundingClientRect(); return b.top > 0 && b.left > 0 && b.right < innerWidth && b.bottom < innerHeight })"), 'all four tags and cards on screen');
+    await g.ev("race('farm', { players: 4, bird: [12,13,14,15], skip: 7 })");
+    g.ok(await g.ev("s.view.humans.map(r => r.spec.id).sort().join() === 'dottie,houdini,lucky,tock' && game.huds.length === 4 && s.race.racers.length === 16"), 'four players race together');
+    await shot('four-race');
+    await g.ev("race('orbit', { players: 3, bird: [13,14,15], skip: 7 })");
+    g.ok((await g.p.locator('.platinum-board .runner').count()) === 16, 'three players see all sixteen places');
+    await shot('three-race');
+    await g.done();
+  },
+  async newcomers(n) {
+    const g = new Player(n, await page({ viewport: { width: 1440, height: 810 } }));
+    const shot = async (id) => { if (process.env.SHOTS) await g.p.screenshot({ path: process.env.SHOTS + '/' + id + '.png' }); };
+    await g.open('?test&skip');
+    await g.until("game.state === 'title' && !game.busy", 'title');
+    await g.p.locator('[data-k=race]').click();
+    await g.p.locator('[data-k="1"]').click();
+    await g.until("game.state === 'roster' && game.fresh <= 0", 'picker');
+    const birds = ['lucky', 'tock', 'dottie', 'houdini'];
+    for (const id of birds.toReversed()) {
+      await g.key('ArrowLeft');
+      await g.until('Math.abs(game.camX - ((CAST.length - 1) / 2 - game.players[0].bird) * game.film.yard.world.perch.gap) < 0.02', 'camera settles');
+      const [picked, name] = await g.ev('(() => { const b = CAST[game.players[0].bird]; return [b.id, b.name] })()');
+      g.ok(picked === id && (await g.p.locator('.bird h2').innerText()).toLowerCase() === name.toLowerCase(), id + ' is selectable');
+      await shot(id);
+    }
+    await g.course(); await g.green();
+    await g.until("game.session.race.phase === 'race'", 'GO');
+    g.ok(await g.ev("game.session.view.humans[0].spec.id === 'lucky' && new Set(game.entries.map(e => e.id)).size === 16"), 'Lucky and fifteen opponents');
+    await g.ev('game.session.view.humans[0].kernels = 8');
+    await g.key('KeyR');
+    g.ok(await g.ev('game.session.view.humans[0].stat.moves === 1'), 'Close Shave on the road');
+    await shot('road');
+    await g.ev('game.results()'); await g.p.waitForTimeout(1450);
+    g.ok(await g.ev("document.querySelectorAll('.table .r').length === 16 && [...document.querySelectorAll('.table img')].every(i => i.naturalWidth > 0)"), 'a portrait at every finish position');
+    await shot('results');
+    for (const [i, track] of ['fall', 'orbit', 'reef', 'multibawk'].entries()) {
+      await g.ev("race('" + track + "', { bird: " + (12 + i) + ", skip: 5 })");
+      const rider = await g.ev(`(() => {
+        const r = s.view.humans[0], R = s.race;
+        if (r.spec.id === 'houdini') Object.assign(r, { item: 'pepper', itemN: 1, spare: null, spareN: 0, roll: 0 });
+        r.kernels = 10;
+        const before = r.stat.moves;
+        R.step(1 / 120, [{ go: 1, steer: 0, move: true }]); run(3);
+        const key = r.view.bones.key, turning = !key || key.quaternion.angleTo(r.view.clipRotations.get(key)) > 0.05;
+        return { id: r.spec.id, used: r.stat.moves > before && turning, count: R.racers.length, valid: R.racers.every(q => isFinite(q.x + q.y + q.z)) };
+      })()`);
+      g.ok(rider.id === birds[i] && rider.used && rider.valid && rider.count === 16, track + ' with ' + rider.id);
+      await shot(track);
+    }
+    await g.ev("race('farm', { mode: 'trial', bird: 15, skip: 5 })");
+    g.ok(await g.ev("s.race.racers.length === 1 && !s.race.useMoves && s.view.humans[0].spec.id === 'houdini'"), 'Houdini runs a solo time trial');
+    await g.done();
+  },
   async moves(n) {
     const g = new Player(n, await page()), man = (i, f) => g.ev(`game.session.race.racers.find((r) => r.human === ${i}).${f}`), corn = async (i, k) => { await man(i, `kernels = ${k}`); await g.p.waitForTimeout(120); }, purse = (i) => g.p.locator('.corn').nth(i), glows = async (i) => /ready/.test(await purse(i).getAttribute('class')), shot = async (t) => { if (process.env.SHOTS) await g.p.screenshot({ path: `${process.env.SHOTS}/moves-${t}.png` }); };
     await g.open('?test&skip'); await g.until("game.state === 'title'", 'title'); await g.p.locator('[data-k=race]').click(); await g.p.waitForTimeout(300); await g.p.locator('[data-k="1"]').click(); await g.p.waitForTimeout(500); g.ok(/early bird/i.test(await g.p.locator('.bird .sig').innerText()), 'the bird picker names the move'); await shot('bird'); await g.course(); await g.green(); await g.until("game.session.race.phase === 'race'", 'GO', 20000);
     g.ok(!(await glows(0)), 'no corn, no glow'); await g.key('KeyR', 100); g.ok((await man(0, 'stat.moves')) === 0 && /needs 3 corn/i.test(await g.p.locator('.msg').innerText()), 'R says what it costs'); await corn(0, 2); g.ok(!(await glows(0)), 'nor with too little'); await corn(0, 3); g.ok((await glows(0)) && /R\s*early bird/i.test(await purse(0).innerText()), 'three kernels light it up, with its key'); await shot('ready');
     await g.key('KeyR', 100); g.ok((await man(0, 'stat.moves')) === 1 && (await man(0, 'boostT')) > 0, 'R sets it off'); g.ok(!(await glows(0)), 'and the glow goes out'); await g.p.mouse.move(4, 4); await g.key('Escape', 400); await g.key('ArrowDown'); await g.key('ArrowDown'); await g.key('Enter', 400); g.ok((await g.p.locator('.sheet h1').innerText()) === 'Settings', 'settings open from the pause menu'); await g.key('Escape', 400); g.ok((await g.ev('game.items[game.focus].dataset.k')) === 'settings', 'and lead back to Settings, not Start again'); await g.p.locator('[data-k=quit]').click(); await g.until("game.state === 'title' && !game.busy", 'back to the title');
-    await g.p.locator('[data-k=race]').click(); await g.p.waitForTimeout(300); await g.p.locator('[data-k="2"]').click(); await g.p.waitForTimeout(500); for (let k = 0; k < 5; k++) await g.key('ArrowLeft'); g.ok((await g.ev('game.players.map((p) => p.bird).join()')) === '0,7', 'Ace and Mr. Squeaks'); await g.key('KeyE', 200); await g.course(); await g.green(); await g.until("game.session.race.phase === 'race'", 'GO', 20000);
+    await g.p.locator('[data-k=race]').click(); await g.p.waitForTimeout(300); await g.p.locator('[data-k="2"]').click(); await g.p.waitForTimeout(500); for (let k = 0; k < 9; k++) await g.key('ArrowLeft'); g.ok((await g.ev('game.players.map((p) => p.bird).join()')) === '0,7', 'Ace and Mr. Squeaks'); await g.key('KeyE', 200); await g.course(); await g.green(); await g.until("game.session.race.phase === 'race'", 'GO', 20000);
     await corn(0, 10); await corn(1, 10); await shot('two'); await g.key('KeyM', 100); g.ok((await man(0, 'stat.moves')) === 0 && (await man(1, 'stat.moves')) === 1 && (await man(1, 'bouncy')), 'M is player 2 only'); await g.key('KeyR', 100); g.ok((await man(0, 'stat.moves')) === 1 && (await man(1, 'stat.moves')) === 1, 'R is player 1 only');
     // Stilts needs somebody to jump over, and the label says so before you spend a press on it
     const has = (c, i = 0) => g.p.locator(`.${c}`).nth(i).getAttribute('class'), me = 's.race.racers.find((r) => r.human === 0)'; await g.ev("race('farm', { bird: 8, skip: 8 })");
@@ -148,10 +210,40 @@ const flows = {
     // Stilts has to be on the ground to jump, so give it a few steps
     await g.ev(`(() => { const r = ${me}, q = s.race.racers.find((o) => o !== r); for (let i = 0; i < 90; i++) { const S = r.path.wrap(r.s + 4), p = r.path.pos(S, r.d); Object.assign(q, { path: r.path, s: S, d: r.d, x: p.x, y: r.y, z: p.z, dir: r.dir, v: r.v, state: 'run', safe: 0, golden: 0, moveT: 0 }); run(1); if (!document.querySelector('.corn').classList.contains('alone')) break; } })()`); g.ok(!/alone/.test(await has('corn')), 'and lights up when there is');
     const come = (n) => g.ev(`(() => { const r = ${me}, R = s.race; window.sort ??= R.rank.bind(R); R.rank = () => { sort(); const l = [...R.racers].sort((a, b) => a.rank - b.rank).filter((q) => q !== r); l.splice(${n - 1}, 0, r); l.forEach((q, i) => (q.rank = i)); }; run(2); })()`);
-    await come(8); g.ok(!/last/.test(await has('place')), '8th is not last any more'); await come(12); g.ok(/last/.test(await has('place')) && /12\s*th/.test(await g.p.locator('.place').innerText()), '12th is'); g.ok((await g.p.locator('.order .me').count()) === 1, 'one row in the race list is yours'); await shot('alone'); await g.done();
+    await come(12); g.ok(!/last/.test(await has('place')), '12th is not last any more'); await come(16); g.ok(/last/.test(await has('place')) && /16\s*th/.test(await g.p.locator('.place').innerText()), '16th is'); g.ok((await g.p.locator('.order .me').count()) === 1, 'one row in the race list is yours'); await shot('alone'); await g.done();
+  },
+  async transitions(n) {
+    const g = new Player(n, await page({ reducedMotion: 'no-preference' }));
+    await g.open('?test&skip');
+    const settled = (name) => g.until("game.state === '" + name + "' && !game.busy && game.fresh <= 0 && !game.wipe.classList.contains('in')", name + ' ready for input');
+    await settled('title');
+    await g.p.locator('[data-k=race]').click();
+    await settled('players');
+    // Inspect the first frame synchronously so a busy machine cannot miss a short sweep.
+    const change = () => g.ev("(() => { game.fire('1'); game.fire('2'); const a = game.wipe.getAnimations()[0]; return { keys: a?.effect.getKeyframes()[0], state: game.state, busy: game.busy }; })()");
+    const forward = await change();
+    g.ok(forward.busy && forward.state === 'players' && parseFloat(forward.keys?.translate) > 0, 'the flag covers the old scene before the camera changes');
+    await g.p.keyboard.press('Escape');
+    await settled('roster');
+    g.ok(await g.ev('game.players.length === 1'), 'a second press during the sweep cannot pick a different player count');
+    const reverse = await g.ev("game.leaveRoster(); game.wipe.getAnimations()[0].effect.getKeyframes()[0]");
+    g.ok(parseFloat(reverse.translate) < 0, 'back travels in the opposite direction');
+    await settled('players');
+    await g.p.emulateMedia({ reducedMotion: 'reduce' });
+    const calm = await change();
+    g.ok(calm.keys?.opacity === '0' && !calm.keys.translate, 'reduced motion uses a fade');
+    await settled('roster');
+    await g.key('Escape');
+    await settled('players');
+    await g.key('Escape');
+    await settled('title');
+    await g.p.locator('[data-k=help]').click();
+    await g.p.locator('.guide [data-k=back]').click();
+    await g.until("!document.querySelector('.departing') && !!document.querySelector('.title')", 'quick return removes the previous panel');
+    await g.done();
   },
   async menus(n) {
-    const g = new Player(n, await page()); await g.open('?test&skip'); await g.until("game.state === 'title'", 'title'); g.ok(await g.ev('game.film.arena.race.racers.length === 12 && game.film.arena.race.racers.every((r) => r.y > -50)'), 'the whole flock runs behind the title'); await g.p.locator('[data-k=settings]').click(); await g.p.waitForTimeout(300); const m = await g.ev('game.settings.music'); await g.key('ArrowRight'); g.ok((await g.ev('game.settings.music')) === m + 1, 'music goes up'); await g.p.locator('[data-k=quality]').click(); g.ok((await g.ev('game.settings.quality')) === 'high', 'picture setting changes'); await g.p.locator('[data-k=camera]').click(); g.ok((await g.ev('game.settings.camera')) === 'wild', 'race camera changes'); await g.key('Escape', 400); g.ok((await g.p.locator('.title').count()) === 1, 'Escape goes back');
+    const g = new Player(n, await page()); await g.open('?test&skip'); await g.until("game.state === 'title'", 'title'); g.ok(await g.ev('game.film.arena.race.racers.length === 16 && game.film.arena.race.racers.every((r) => r.y > -50)'), 'the whole flock runs behind the title'); await g.p.locator('[data-k=settings]').click(); await g.p.waitForTimeout(300); const m = await g.ev('game.settings.music'); await g.key('ArrowRight'); g.ok((await g.ev('game.settings.music')) === m + 1, 'music goes up'); await g.p.locator('[data-k=quality]').click(); g.ok((await g.ev('game.settings.quality')) === 'high', 'picture setting changes'); await g.p.locator('[data-k=camera]').click(); g.ok((await g.ev('game.settings.camera')) === 'wild', 'race camera changes'); await g.key('Escape', 400); g.ok((await g.p.locator('.title').count()) === 1, 'Escape goes back');
     await g.p.reload(); await g.p.waitForFunction('window.ready', null, { timeout: 45000 }); g.ok((await g.ev('game.settings.music')) === m + 1, 'settings survive a reload');
     g.ok(await g.ev("(() => { game.setAuto({ q: 'low', at: Date.now(), wait: 4 }); game.pipe.setQuality('low'); game.settings.quality = 'auto'; game.options(); for (let i = 0; i < 4; i++) game.actions.quality(); const kept = JSON.parse(localStorage.getItem('gochicken.autoq')); game.toTitle(); return game.settings.quality === 'auto' && kept.q === 'high' && game.pipe.quality === 'high'; })()"), 'choosing Automatic again starts from high'); await g.until('game.fresh <= 0', 'title again');
     await g.p.locator('[data-k=help]').click(); await g.p.waitForTimeout(300); g.ok((await g.p.locator('.help').count()) === 1, 'help opens'); await g.key('Enter', 400); await g.key('ArrowDown'); await g.key('ArrowUp'); await g.p.locator('[data-k=race]').click(); await g.p.waitForTimeout(400); await g.key('Escape', 400); g.ok((await g.state()) === 'title', 'and back again'); const farm = async (m) => { await g.ev(`game.mode = '${m}'; game.toTracks()`); return g.p.locator('.poster .row').first().innerText(); }; await g.ev('game.records.best = { farm: 31.22 }; game.records.trial = {}'); g.ok(/No time yet/.test(await farm('trial')), 'a best lap is not passed off as a time trial'); g.ok(/Best lap 0:31\.22/.test(await farm('race')), 'and says it is a lap, to the hundredth');
@@ -247,7 +339,7 @@ const flows = {
     await g.ev("game.toPlayers('race')"); await frames(); g.ok((await hint()) === 'Esc Enter', 'menus name the keys'); await g.ev("game.input.used = 'pad'"); await frames(); g.ok((await hint()) === 'B A', 'and the buttons on a gamepad'); await g.ev("game.input.used = 'keys'"); await frames(); g.ok((await hint()) === 'Esc Enter', 'and the keys again');
     await g.ev("race('forest', { skip: 3 })"); g.ok((await beds()) === 'night' && (await tune()) === 'forest', 'crickets and music in the forest');
     const sig = () => g.ev("game.huds[0].e.sig.textContent"); await g.ev('game.session.view.humans[0].kernels = 9; run(2)'); const a = await sig(); await g.ev("game.input.used = 'pad'; run(2)"); const b = await sig(); g.ok(a.startsWith('R') && b.startsWith('Left bumper') , `the move label follows the gamepad (${a}, ${b})`); await g.ev("game.input.used = 'keys'");
-    await g.ev('(() => { const s = game.session; let k = 0; while (!s.view.humans[0].done && k++ < 48000) s.race.step(1 / 120, []); game.results(); game.actions.pick(); })()'); await g.until("game.state === 'tracks' && !game.busy", 'other course'); g.ok((await beds()) === '' && (await tune()) === 'title', 'the forest goes quiet and the menu music is back');
+    await g.ev('(() => { const s = game.session; let k = 0; while (!s.view.humans[0].done && k++ < 48000) s.race.step(1 / 120, []); game.results(); game.actions.pick(); })()'); await g.until("game.state === 'tracks' && !game.busy && game.audio.now?.name === 'course'", 'other course'); g.ok((await beds()) === '', 'the forest goes quiet and the course picker music is back');
     await g.ev("race('museum', { skip: 3 })"); g.ok((await beds()) === 'crowd night', 'the museum has its visitors'); await g.ev('game.pause(); game.actions.quit()'); await g.until("game.state === 'title' && !game.busy", 'leave for the title'); g.ok((await beds()) === '', 'and nothing follows you out'); await g.done();
   },
   async mishaps(n) {
@@ -267,12 +359,185 @@ const flows = {
     // a laptop with a touch screen
     await g.ev('plugged = []; game.input.touch.on = true; game.players = [{ dev: "solo", bird: 0 }]'); await frames(); g.ok(await g.ev("game.ui.classList.contains('touching') && game.input.drive('solo').go === 1 && game.input.drive('solo').push === 0"), 'touch runs by itself'); await g.key('KeyA', 200); g.ok(await g.ev("!game.ui.classList.contains('touching') && game.input.drive('solo').go === 0"), 'until a racing key is pressed'); await g.done();
   },
+  async music(n) {
+    const g = new Player(n, await page());
+    await g.open('?test&skip'); await g.p.mouse.click(5, 5);
+    const playing = async (name) => {
+      await g.until(`game.audio.now?.name === '${name}' && game.audio.now.s.loop && game.audio.now.g.gain.value === 1`, `${name} loop plays`);
+      if (process.env.SHOTS) await g.p.screenshot({ path: `${process.env.SHOTS}/music-${name}.png` });
+    };
+    const show = async (action, name) => { await g.ev(action); await playing(name); };
+    await playing('title');
+    const origin = await g.ev('game.audio.now.t0');
+    // Hold the first decode until after Back. The title must keep playing throughout.
+    const held = await g.ev(async () => {
+      const a = game.audio, title = a.now, get = a.get;
+      let release;
+      const gate = new Promise((resolve) => { release = resolve; });
+      a.get = async (name) => { await gate; return get.call(a, name); };
+      const pending = a.menuMusic('help');
+      a.get = get;
+      await new Promise((r) => setTimeout(r, 650));
+      await a.menuMusic('title'); release(); await pending;
+      return a.now === title && a.now.g.gain.value === 1;
+    });
+    g.ok(held, 'a late download neither silences nor replaces the current tune');
+    await g.ev('window.titleGain = game.audio.now.g.gain; game.actions.help()');
+    await g.until("game.audio.now.name === 'help' && titleGain.value > 0 && titleGain.value < 1 && game.audio.now.g.gain.value > 0", 'the old and new tunes crossfade');
+    await playing('help');
+    g.ok(await g.ev('titleGain.value === 0'), 'the title fades all the way out');
+    await show('game.onCancel(); game.actions.settings()', 'settings');
+    await show('game.actions.controls()', 'controls');
+    await show('game.onCancel()', 'settings');
+    await show('game.onCancel(); game.actions.race()', 'players');
+    await show('game.actions[1]()', 'roster');
+    await show('game.toTracks()', 'course');
+    g.ok(await g.ev(async () => {
+      const s = game.audio.now.s;
+      game.actions.silver();
+      await game.audio.get('course');
+      return s === game.audio.now.s;
+    }), 'cup tabs do not restart the music');
+    await show("game.mode = 'trial'; game.toTracks()", 'trial');
+    await show("game.mode = 'cup'; game.toTracks()", 'cup');
+    g.ok(await g.ev('game.audio.now.t0') === origin, 'the menus stay on the title beat');
+    await show("race('farm', {mode:'cup'})", 'farm');
+    await g.ev(`window.original = game.audio.now; window.regular = original.s;
+      game.raceEvent('lap', {r: game.session.view.humans[0], lap: 3, last: true})`);
+    await g.until("original.final === 'farm-final' && original.level.gain.value === 1", 'the final lap has its own arrangement');
+    await show('window.finale = original.s; game.pause()', 'pause');
+    await show('game.actions.settings()', 'settings');
+    await show('game.onCancel()', 'pause');
+    g.ok(await g.ev('original.g.gain.value === 0'), 'the race is silent while paused');
+    await show('game.actions.go()', 'farm');
+    g.ok(await g.ev('game.audio.now === original && original.s === finale && finale !== regular && finale.playbackRate.value === 1'), 'resume keeps the final arrangement at its recorded pitch');
+    await g.finish();
+    await show('game.results(); window.hold = false', 'results');
+    await show('game.actions.next()', 'standings');
+    await show('game.podium()', 'podium');
+    await g.done();
+  },
+  async musicRecovery(n) {
+    const g = new Player(n, await page());
+    await g.open('?test&skip'); await g.p.mouse.click(5, 5);
+    await g.ev('window.hold = true; game.audio.music("forest", { restart: true })');
+    await g.ev('game.audio.finalLap("forest")');
+    // A 200 response can contain broken data, or a valid but much shorter MP3.
+    const unreadable = route => route.fulfill({ contentType: 'audio/mpeg', body: Buffer.from('invalid') });
+    await g.p.route('**/audio/stadium.mp3', unreadable, { times: 1 });
+    await g.p.route('**/audio/stadium-final.mp3', async route => {
+      const bytes = await (await route.fetch()).body();
+      await route.fulfill({ contentType: 'audio/mpeg', body: bytes.subarray(0, 65536) });
+    }, { times: 1 });
+    await g.ev('game.audio.music("stadium", { restart: true })');
+    g.ok(await g.ev('game.audio.now?.s.buffer === game.audio.buf.stadium?.ready && game.audio.now?.name === "stadium"'),
+      'a bad decode recovers and replaces the previous finale');
+    await g.ev('game.audio.finalLap("stadium")');
+    await g.until("game.audio.now?.final === 'stadium-final' && game.audio.now.s.loopEnd <= game.audio.now.s.buffer.duration && game.audio.ctx.currentTime > game.audio.now.finalAt + .13",
+      'a truncated finale is fetched again before the switch');
+    await g.p.route('**/audio/reef.mp3', unreadable);
+    await g.ev('game.audio.music("reef", { restart: true })');
+    g.ok(await g.ev('!game.audio.now && !game.audio.buf.reef'), 'an unavailable opener releases the previous score');
+    await g.ev('game.audio.finalLap("reef")');
+    g.ok(await g.ev(async () => {
+      const a = game.audio, track = a.now;
+      if (track?.final !== 'reef-final' || track.s.buffer !== a.buf['reef-final']?.ready) return false;
+      await a.menuMusic('pause', true);
+      await a.music('reef', { final: true });
+      return a.now === track && !a.buf.reef && track.s.playbackRate.value === 1;
+    }), 'the finale can start and resume without its opener');
+    g.ok(await g.ev(async () => {
+      const a = game.audio, get = a.get;
+      let release;
+      const gate = new Promise(resolve => { release = resolve; });
+      a.get = async name => { const b = await get.call(a, name); await gate; return b; };
+      const opening = a.music('stadium', { restart: true });
+      a.get = get;
+      await a.finalLap('stadium');
+      const track = a.now;
+      release(); await opening;
+      if (a.now !== track || track?.final !== 'stadium-final') return false;
+      await a.music('stadium', { restart: true });
+      return !a.now.final && a.now.s.buffer === a.buf.stadium.ready;
+    }), 'a late opener cannot undo the finale and a restart returns to lap one');
+    await g.done();
+  },
   async sound(n) {
-    const g = new Player(n, await page()); await g.open(); await g.key('Enter', 600); g.ok(await g.ev('game.audio.running'), 'a key press starts the sound');
-    await g.ev('{ const A = game.audio, a = A.ctx.createAnalyser(); a.fftSize = 8192; A.master.connect(a); window.level = async (ms = 700) => { let sum = 0, k = 0, peak = 0; const b = new Float32Array(8192), t = performance.now(); while (performance.now() - t < ms) { a.getFloatTimeDomainData(b); for (const x of b) { sum += x * x; k++; peak = Math.max(peak, Math.abs(x)); } await new Promise((r) => setTimeout(r, 60)); } return [Math.sqrt(sum / k), peak]; } }');
+    const g = new Player(n, await page());
+    g.p.on('console', m => { if (m.text().startsWith('Music unavailable')) console.log(m.text()); });
+    await g.open(); await g.key('Enter', 600); g.ok(await g.ev('game.audio.running'), 'a key press starts the sound');
+    await g.ev(() => {
+      const A = game.audio, mix = A.ctx.createAnalyser(), music = A.ctx.createAnalyser();
+      mix.fftSize = music.fftSize = 8192;
+      A.master.connect(mix); A.mus.connect(music);
+      window.level = async (ms = 700) => {
+        let sum = 0, score = 0, k = 0, peak = 0;
+        const b = new Float32Array(mix.fftSize), t = performance.now();
+        while (performance.now() - t < ms) {
+          mix.getFloatTimeDomainData(b);
+          for (const x of b) { sum += x * x; k++; peak = Math.max(peak, Math.abs(x)); }
+          music.getFloatTimeDomainData(b);
+          for (const x of b) score += x * x;
+          await new Promise((r) => setTimeout(r, 60));
+        }
+        return [Math.sqrt(sum / k), peak, Math.sqrt(score / k)];
+      };
+    });
+    const playing = async (key, label) => {
+      const ok = await g.until(`(() => {
+        const a = game.audio, t = a.now;
+        return a.running && t?.name === game.track.music && (t.final ?? t.name) === '${key}'
+          && t.s.buffer === a.buf['${key}']?.ready && t.g.gain.value === 1 && t.level.gain.value === 1
+          && (!t.final || a.ctx.currentTime >= t.finalAt + .32);
+      })()`, label);
+      if (!ok) console.log(await g.ev(() => {
+        const a = game.audio;
+        return { requested: a.request?.name, playing: a.now?.final ?? a.now?.name, context: a.ctx.state,
+          paused: game.paused, finalLap: game.finalLap, decoded: Object.keys(a.buf).filter(k => a.buf[k].ready) };
+      }));
+      return ok;
+    };
     await g.p.waitForTimeout(3500); const [d, l] = [await g.ev('game.film.t - game.audio.clock'), await g.ev('level()')]; g.ok(Math.abs(d) < 0.09, `film in step with the music (${(d * 1000).toFixed(0)} ms)`); g.ok(l[0] > 0.005, `opening is audible (rms ${l[0].toFixed(3)})`);
     await g.key('Enter', 2500); const m = await g.ev('level()'); g.ok(m[0] > 0.01, `title music (rms ${m[0].toFixed(3)})`);
-    for (const t of ['farm', 'kitchen', 'forest', 'stadium']) { await g.ev(`race('${t}', { skip: 8 }).then(() => { window.hold = false; })`); await g.p.waitForTimeout(1300); const [r, pk] = await g.ev('level(1200)'); g.ok(r > 0.02 && pk < 0.5, `${t}: music and feet (rms ${r.toFixed(3)}, peak ${pk.toFixed(2)})`); }
+    const courses = await g.ev('TRACKS.map(t => t.id)');
+    for (const id of courses) {
+      await g.ev(`race('${id}', { skip: 8, players: ${id === 'golf' ? 2 : 1} }).then(() => { window.hold = false; })`);
+      const started = await playing(id, `${id} has its own score`);
+      const { loop, cached } = await g.ev(() => {
+        const a = game.audio, src = a.now?.s;
+        return {
+          loop: src?.loop && src.loopStart === a.index.pad && src.loopEnd === a.index.pad + a.index.loops[a.now.name] && src.loopEnd <= src.buffer.duration,
+          cached: TRACKS.filter(t => a.buf[t.music] || a.buf[t.music + '-final']).length,
+        };
+      });
+      g.ok(loop && cached === 1, `${id} loops inside its buffer and previous race audio is released`);
+      const [r, pk, score] = await g.ev('level(900)');
+      g.ok(started && score > .005 && r > 0.02 && pk < 0.5, `${id}: music rms ${score.toFixed(3)}, mix peak ${pk.toFixed(2)}`);
+      // Cross the actual lap/sector threshold without waiting for two full laps.
+      await g.ev(() => {
+        window.hold = true;
+        const { race, view } = game.session;
+        window.cross = r => {
+          r.lap = race.laps - 1;
+          r.total = (race.sectors?.[race.laps - 2] ?? (race.laps - 1) * race.track.len) + .1;
+          race.lapCheck(r);
+        };
+        window.regular = game.audio.now?.s;
+        cross(view.humans.at(-1));
+      });
+      if (!await playing(id + '-final', `${id} final lap`)) continue;
+      g.ok(await g.ev(async () => {
+        const a = game.audio, track = a.now, s = track.s, len = a.index.loops[track.final];
+        const beats = (track.finalAt - track.t0) / (a.index.loops[track.name] / 160);
+        if (game.players.length > 1) cross(game.session.view.humans[0]);
+        await Promise.resolve();
+        return s !== regular && s === track.s && s.buffer === a.buf[track.final]?.ready && s.playbackRate.value === 1
+          && s.loop && s.loopEnd === s.loopStart + len && s.loopEnd <= s.buffer.duration
+          && Math.abs(beats - Math.round(beats)) < .001;
+      }), `${id} changes arrangement once on beat at natural pitch`);
+      const [rms, peak, finale] = await g.ev('level(900)');
+      g.ok(finale > .005 && rms > .02 && peak < .5, `${id}: finale rms ${finale.toFixed(3)}, mix peak ${peak.toFixed(2)}`);
+    }
     await g.done();
   },
   async crowd(n) {

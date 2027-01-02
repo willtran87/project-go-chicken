@@ -12,8 +12,9 @@ const out = join(root, 'public', 'models');
 mkdirSync(out, { recursive: true });
 await Promise.all([MeshoptEncoder.ready, MeshoptDecoder.ready]);
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder, 'meshopt.decoder': MeshoptDecoder });
+const names = process.argv.slice(2);
 let a = 0, b = 0;
-await Promise.all(readdirSync(src).filter((f) => f.endsWith('.glb')).map(async (f) => {
+await Promise.all(readdirSync(src).filter((f) => f.endsWith('.glb') && (!names.length || names.includes(f.slice(0, -4)))).map(async (f) => {
   const doc = await io.read(join(src, f));
   await doc.transform(dedup(), resample(), prune({ keepAttributes: true, keepLeaves: true }), meshopt({ encoder: MeshoptEncoder, level: 'medium', quantizePosition: 14, quantizeNormal: 8, quantizeColor: 8 }));
   await io.write(join(out, f), doc);

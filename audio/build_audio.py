@@ -4,47 +4,14 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from scipy.io import wavfile
 from synth import *
+from song import Song, chord, pick
+from menus import BPM as MENU_BPM, MENUS
+from courses import COURSES
+from rhythm import finish, kit, phrase, roll as drum_roll
+import final_laps
 
 OUT = Path(__file__).resolve().parent.parent / 'public' / 'audio'; OUT.mkdir(parents=True, exist_ok=True)
 PAD = .25
-CH = {'': (0, 4, 7), 'm': (0, 3, 7), '7': (0, 4, 7, 10), 'm7': (0, 3, 7, 10), '6': (0, 4, 7, 9), 'dim': (0, 3, 6, 9)}
-
-
-def chord(c, base=48):
-    r = 2 if len(c) > 1 and c[1] in '#b' else 1; root = midi(c[:r] + '0') % 12; b = base + (root - base) % 12; return b, [b + i for i in CH[c[r:]]]
-
-
-class Song:
-    def __init__(s, bpm, chords, swing=0., tail=0.):
-        s.b = 60 / bpm; s.ch = [c.split('/') for c in chords.replace('|', ' ').split()]; s.bars = len(s.ch); s.sw = swing; s.m = Mix(s.bars * 4 * s.b + tail); s.r = np.random.default_rng(3)
-    def at(s, bar, beat):
-        f = beat % 1
-        if s.sw and .4 < f < .6: beat += s.sw
-        elif s.sw and (.2 < f < .3 or .7 < f < .8): beat += s.sw * .5
-        return (bar * 4 + beat) * s.b
-    def c(s, bar, beat=0): l = s.ch[bar % s.bars]; return l[min(len(l) - 1, int(beat / 4 * len(l)))]
-    def hit(s, bars, beats, fn, g=.5, pan=0., send=.08, hum=.004):
-        for b in bars:
-            for x in beats: x, v = x if isinstance(x, tuple) else (x, 1); s.m.add(max(0, s.at(b, x) + s.r.normal(0, hum)), fn(), g * v * s.r.uniform(.88, 1.06), pan, send)
-    def line(s, bar, txt, ins, g=.5, pan=0., send=.2, up=0, leg=.94, harm=None):
-        t = 0
-        for ns, d in seq(txt):
-            if ns:
-                a, z = s.at(bar, t), s.at(bar, t + d)
-                for n in ns:
-                    s.m.add(a + s.r.uniform(0, .006), ins(n + up, round((z - a) * leg, 4)), g, pan, send)
-                    if harm:
-                        _, tones = chord(s.c(bar + int(t // 4), t % 4)); pc = [q % 12 for q in tones]; h = n + up - 3
-                        while h % 12 not in pc: h -= 1
-                        s.m.add(a + .01, ins(h, round((z - a) * leg, 4)), g * harm, -pan or .25, send)
-            t += d
-    def bass(s, bars, pat, ins, g=.6, base=36, send=.03):
-        for b in bars:
-            for x, deg, d in pat: r, ts = chord(s.c(b, x), base); n = r + {'r': 0, '5': 7 if ts[2] - r != 6 else 6, '3': ts[1] - r, '8': 12, 'l': -5, 'a': None}.get(deg, 0) if deg != 'a' else chord(s.c(b + 1), base)[0] - 1; s.m.add(s.at(b, x), ins(n, round(d * s.b, 4)), g * s.r.uniform(.92, 1.05), 0, send)
-    def comp(s, bars, beats, ins, g=.3, d=.4, base=55, pan=0., send=.12, strum=.012):
-        for b in bars:
-            for x in beats: x, v = x if isinstance(x, tuple) else (x, 1); [s.m.add(s.at(b, x) + i * strum, ins(n, round(d * s.b, 4)), g * v * s.r.uniform(.85, 1.05), pan, send) for i, n in enumerate(chord(s.c(b, x), base)[1])]
-
 
 R = range
 GALLOP = [(0, 1), (.75, .75), (1, .9), (1.75, .75), (2, 1), (2.75, .75), (3, .9), (3.5, .8)]
@@ -52,7 +19,8 @@ GALLOP = [(0, 1), (.75, .75), (1, .9), (1.75, .75), (2, 1), (2.75, .75), (3, .9)
 
 def drive(s, chug=(), chop=GALLOP, wide=52, fills=(7, 15, 23, 31), bass=.52, g=1.):
     """What makes a tune a racing tune: four on the floor, a hard backbeat, a bass that never stops running, and a fill into every new section."""
-    n = s.bars; last = [b for b in fills if b < n]
+    n = s.bars - 8  # leave the turnaround to each course
+    last = [b for b in fills if b < n]
     s.hit(R(n), [0, 1, 2, 3], punch, .84 * g, 0, .01, .0008); s.hit(R(1, n, 2), [(3.5, .6)], punch, .84 * g, 0, .01, .0008)
     s.hit(R(n), [1, 3], crack, .52 * g, 0, .13, .001); s.hit(R(n), [1, 3], lambda: clap(), .22 * g, .1, .2)
     s.hit(R(n), [(i / 4, (.55, .3, 0, .4)[i % 4]) for i in range(16) if i % 4 != 2], lambda: hat(.022), .19 * g, .3, .02); s.hit(R(n), [.5, 1.5, 2.5, 3.5], openhat, .2 * g, -.25, .04)
@@ -63,14 +31,17 @@ def drive(s, chug=(), chop=GALLOP, wide=52, fills=(7, 15, 23, 31), bass=.52, g=1
             for side in (-.62, .62): s.m.add(max(0, s.at(b, x) + s.r.normal(0, .003)), crunch(r + (0 if side < 0 else .04), round((.42 if x % 1 == 0 else .2) * s.b, 4)), .27 * g * v, side, .05)
     for b in last:  # a snare run and a rush of air into the next section
         for i in range(8): s.m.add(s.at(b, 2 + i / 4), crack(), (.13 + .045 * i) * g, .1, .1)
-        s.m.add(s.at(b, 0), riser(round(4 * s.b, 4)), .26 * g, 0, .15); s.hit([(b + 1) % n], [0], lambda: crash(), .34 * g, .15, .2)
+        s.m.add(s.at(b, 0), riser(round(4 * s.b, 4)), .26 * g, 0, .15); s.hit([(b + 1) % s.bars], [0], lambda: crash(), .34 * g, .15, .2)
 
 
-def farm():
-    A, A2, B = 'G G C G G Em D D ', 'G G C G G D G G ', 'C C G G A7 A7 D D '; s = Song(168, A + A2 + B + A2)
+def farm(final=False):
+    A, A2, B = 'G G C G G Em D D ', 'G G C G G D G G ', 'C C G G A7 A7 D D '
+    bpm = 168
     mA = 'D5 E5 G5/2 G5 E5 D5/2 | B4/2 D5 B4 A4 G4/3 | C5 D5 E5/2 E5 D5 C5/2 | D5/2 B4 G4 D5/4 | D5 E5 G5/2 G5 A5 B5/2 | B5/2 A5 G5 E5/4 | A5 G5 F#5/2 E5 F#5 A5/2 | D5/6 -/2'
     mA2 = 'D5 E5 G5/2 G5 E5 D5/2 | B4/2 D5 B4 A4 G4/3 | C5 D5 E5/2 E5 D5 C5/2 | D5/2 B4 G4 D5/4 | D5 E5 G5/2 B5 A5 G5/2 | F#5/2 A5 F#5 E5 D5/3 | G5/3 D5 B4/2 D5/2 | G4/6 -/2'
     mB = 'E5/2 G5 E5 C5/2 E5/2 | G5/3 A5 G5/4 | D5/2 G5 D5 B4/2 D5/2 | G5/3 A5 B5/4 | C#6/2 B5 A5 E5/2 A5/2 | C#6/3 B5 A5/4 | A5 B5 A5 F#5 D5/2 F#5/2 | A5 A5 A5/2 -/4'
+    if final: return final_laps.farm(bpm, A, mA, B, mB)
+    s = Song(bpm, A + A2 + B + A2 + 'Em C G D Em C A7 D7')
     s.line(0, mA, whistle, .34, .15, .35, up=0); s.line(8, mA2, fiddle, .5, -.15, .22); s.line(16, mB, fiddle, .5, -.2, .22, harm=.5); s.line(16, mB, whistle, .16, .3, .35, up=12); s.line(24, mA2, fiddle, .52, -.2, .22, harm=.55); s.line(24, mA2, whistle, .2, .3, .35, up=12)
     for b in R(32):  # three-finger roll with the high drone string
         _, ts = chord(s.c(b), 55); t = ts + [ts[0] + 12]; roll = [t[0], t[2], 67, t[1], t[2], 67, t[3], t[2], t[0], t[1], 67, t[3], t[2], 67, t[1], t[2]]
@@ -82,13 +53,27 @@ def farm():
         for i, (x, g) in enumerate([(2, .9), (2.5, .9), (3, 1.)]): s.m.add(s.at(b, x), cluck(k * (1 + i * .05), i), g * .34, .1, .25)
         s.m.add(s.at(b, 3.25), bawk(k, 5), .32, .1, .3)
     drive(s, [*R(16, 24), *R(28, 32)], wide=55, g=.92)
-    return s.m.done(.8, .36, drive=1.55), s.m.n / SR
+    # Barn dance. The fiddle answers a banjo break over stomps and claps.
+    break_ = phrase('E4 G4 B4 E5 G5 E5 B4 G4 | C5 E5 G5 E5 C5 G4 E4 G4 | B4 D5 G5 B5 A5 G5 D5 B4 | A4 D5 F#5 A5 F#5 D5 A4 F#4 | '
+                    'G4/2 E5/3 D5 B4 G4 | E4 G4 C5/2 E5/3 G5 | A5 G5 E5 C#5 A4 C#5 E5 G5 | F#5/2 A5/2 D5/2 -/2')
+    s.line(32, break_, banjo, .76, -.19)
+    s.line(32, break_, fiddle, .37, .2, leg=.7)
+    s.bass(R(32, 40), [(0, 'r', .9), (1.5, '8', .4), (2, '5', .84), (3, 'a', .72)], upright, 1.03)
+    s.comp(R(32, 40), [.5, 1.5, 2.5, 3.5], guitar, .28, .45, 54, .39)
+    s.hit(R(32, 40), [0, 2], punch, .87)
+    s.hit(R(32, 40), [1, (1.5, .5), 3], clap, .54, -.16, .32)
+    s.hit(R(36, 40), [1, 3], crack, .44)
+    drum_roll(s, (39,))
+    return finish(s, .8, 1.55)
 
 
-def kitchen():
-    A, B = 'F D7 Gm C7 F D7 Gm/C7 F ', 'Bb Bbm F D7 G7 G7 C7 C7 '; s = Song(158, A + A + B + A, swing=.07)
+def kitchen(final=False):
+    A, B = 'F D7 Gm C7 F D7 Gm/C7 F ', 'Bb Bbm F D7 G7 G7 C7 C7 '
+    bpm = 158
     mA = 'C5 D5 C5/2 A4/2 C5/2 | F#5/2 E5 D5 C5/2 A4/2 | Bb4 C5 Bb4/2 G4/2 Bb4/2 | E5/2 D5 C5 Bb4/2 G4/2 | C5 D5 C5/2 F5/2 A5/2 | C6/2 A5 F#5 D5/2 C5/2 | Bb4/2 D5 G5 F5 E5 D5 C5 | F5/2 F5/2 F5/2 -/2'
     mB = 'D5/3 F5 Bb5/4 | Db5/3 F5 Bb5/4 | C5/3 F5 A5/4 | C5/3 F#5 A5/4 | B4 D5 F5 G5 A5 G5 F5 D5 | B5/2 G5/2 F5/2 D5/2 | C5 E5 G5 Bb5 C6/4 | C6 Bb5 G5 E5 C5/2 -/2'
+    if final: return final_laps.kitchen(bpm, A, mA, B, mB)
+    s = Song(bpm, A + A + B + A + 'Dm G7 C7 F Bb G7 Gm C7', swing=.07)
     xy = lambda n, d: mallet(n, d, 'xylo'); vb = lambda n, d: mallet(n, d, 'vibes')
     s.line(0, mA, clarinet, .5, -.12, .2); s.line(8, mA, clarinet, .46, -.12, .2, harm=.45); s.line(8, mA, xy, .3, .3, .15, up=12); s.line(16, mB, reed, .5, .1, .22, harm=.5); s.line(16, mB, xy, .2, .35, .2, up=12); s.line(24, mA, clarinet, .5, -.15, .2, harm=.5); s.line(24, mA, xy, .34, .3, .15, up=12)
     for b in R(32): s.bass([b], [(0, 'r', .9), (1, '3', .9), (2, '5', .9), (3, 'a' if b % 2 else '3', .9)], upright, .85)
@@ -96,13 +81,27 @@ def kitchen():
     s.hit(R(32), [0, 1, 1.5, 2, 3, 3.5], lambda: brush(), .22, .15); drive(s, R(16, 32), [(.5, 1), (1.5, 1), (2.5, 1), (3.5, 1)], 55, g=.88)
     s.hit(R(4, 32), [(1.5, 1), (3, .7)], lambda: clink(2900), .16, -.45, .3); s.hit(R(8, 32), [(.5, .8), (2.5, 1)], lambda: clink(3700), .1, .5, .3); s.hit(R(8, 32, 2), [2, 2.5, 3], lambda: pot(410), .22, .3, .2); s.hit(R(9, 32, 2), [2, 2.5, 3], lambda: pot(560), .2, -.3, .2)
     s.hit([7, 15, 23, 31], [3], lambda: pot(300), .5, 0, .4); s.hit([15, 31], [2.5], lambda: cluck(1.2, 3), .34, 0, .25); s.hit([15, 31], [3], lambda: cluck(1.35, 4), .4, 0, .25)
-    return s.m.done(.55, .3, drive=1.55), s.m.n / SR
+    # A pan and cutlery solo. The left and right pans trade the backbeat.
+    pots = phrase('A4 D5 F5/2 - F5 E5 D5 | B4/2 G4/2 -/2 G4 B4 | C5 E5 G5/2 Bb5 G5 E5 C5 | A4/3 C5 F5/2 -/2 | '
+                  'D5 F5 Bb5/2 - F5 D5 Bb4 | B4 D5 F5/2 G5/2 D5/2 | Bb4 G4 D5 Bb4 G5/2 F5/2 | E5/2 - C5 G4 Bb4 C5 E5')
+    s.line(32, pots, wood, .56, -.14)
+    s.line(32, pots, brass, .47, .24, leg=.66, harm=.5)
+    s.bass(R(32, 40), [(0, 'r', .72), (1, '5', .68), (2, '8', .73), (3, 'a', .8)], upright, .98)
+    s.comp(R(32, 40), [.5, 1.5, 2.5, 3.5], pizz, .26, .3, 53, -.3)
+    kit(s, R(32, 40), [0, 1.5, 2, 3.5], gain=.85, cymbal=brush)
+    s.hit(R(32, 40), [0, 1.5, 3], lambda: pot(365), .43, -.45)
+    s.hit(R(32, 40), [.5, 2, 2.5, 3.5], lambda: pot(574), .37, .45)
+    s.hit([35, 39], [2, 2.5, 3, 3.5], clink, .25, .23, .32)
+    return finish(s, .55, 1.55)
 
 
-def forest():
-    A, B = 'Dm Dm A7 A7 Gm Dm A7 Dm ', 'Gm Gm Dm Dm E7 E7 A7 A7 '; s = Song(154, A + A + B + A)
+def forest(final=False):
+    A, B = 'Dm Dm A7 A7 Gm Dm A7 Dm ', 'Gm Gm Dm Dm E7 E7 A7 A7 '
+    bpm = 154
     mA = 'D5/3 E5 F5/2 E5 D5 | A4/6 -/2 | C#5/3 D5 E5/2 D5 C#5 | A4/6 -/2 | Bb4/3 C5 D5/2 C5 Bb4 | A4/2 D5/2 F5/4 | E5 F5 E5 D5 C#5/2 E5/2 | D5/6 -/2'
     mB = 'G5/3 A5 Bb5/2 A5 G5 | D5/6 -/2 | F5/3 G5 A5/2 G5 F5 | D5/6 -/2 | E5 F5 E5 D#5 E5/2 G#5/2 | B5/4 G#5/4 | A5 Bb5 A5 G5 F5 E5 D5 C#5 | A4/4 A4 C#5 E5/2'
+    if final: return final_laps.forest(bpm, A, mA, B, mB)
+    s = Song(bpm, A + A + B + A + 'Bb F Gm Dm Bb Gm A7 A7')
     ce = lambda n, d: mallet(n, d, 'celesta'); th = lambda t, up=0: theremin([(n[0] + up if n else None, d) for n, d in seq(t)], s.b)
     s.line(0, mA, clarinet, .5, -.1, .3, up=-12); s.line(0, mA, lambda n, d: pizz(n, d), .16, .3, .3); s.m.add(s.at(8, 0), th(mA), .3, .1, .5); s.line(8, mA, clarinet, .34, -.3, .3, up=-12); s.m.add(s.at(16, 0), th(mB), .32, .1, .5); s.line(16, mB, fiddle, .26, -.3, .3, up=-12)
     s.m.add(s.at(24, 0), th(mA), .3, .15, .5); s.line(24, mA, fiddle, .4, -.2, .28, harm=.5); s.line(24, mA, clarinet, .3, -.35, .3, up=-12)
@@ -115,7 +114,18 @@ def forest():
     for b in (3, 19): s.line(b, '-/5 E4/1 E4/2', lambda n, d: whistle(n, d), .22, .55, .8)
     s.hit([7, 15, 31], [3, 3.5], lambda: cluck(.8, 2), .28, -.2, .5)
     drive(s, [*R(8, 16), *R(24, 32)], wide=50, g=.92)
-    return s.m.done(1.3, .42, drive=1.55), s.m.n / SR
+    # Chase the hut through an echo of bells and scurrying strings.
+    chase = phrase('F5/2 D5 Bb4 - D5 F5 Bb5 | A5/3 F5 C5/2 -/2 | G4 Bb4 D5 G5 Bb5 A5 G5 D5 | F5/2 E5 D5 A4/2 -/2 | '
+                   'Bb4 F5/2 D5 Bb4 D5 F5 D5 | G4 D5/2 Bb4 G4 Bb4 D5 Bb4 | A4 C#5 E5 G5 Bb5 G5 E5 C#5 | A4/2 E5/2 C#5/2 -/2')
+    s.line(32, chase, clarinet, .43, .14, .33, up=-12)
+    s.line(32, chase, fiddle, .42, -.2, .37, leg=.74)
+    s.line(32, '-/1.5 ' + chase, chime, .21, .44, .51)
+    s.bass(R(32, 40), [(0, 'r', .81), (1.5, '5', .42), (2, 'r', .58), (3, '8', .62)], tuba, .81)
+    pick(s, R(32, 40), '02130231', pizz, .45, -.38, 51)
+    kit(s, R(32, 40), [0, .75, 1.5, 2.5, 3.5], gain=.9)
+    s.hit(R(32, 40), [0, 1.5, 3], lambda: tom(94), .54, .14, .33)
+    drum_roll(s, (35, 39), (168, 142, 186, 120, 97, 85))
+    return finish(s, 1.3, 1.55)
 
 
 def shout(p=1.):  # a packed grandstand, all at once
@@ -129,48 +139,75 @@ def stadium_parts(s, a, mel=True):
     return mA
 
 
-def stadium():
-    A, B = 'Em C G D Em C D B7 ', 'C D Em G C D B7 B7 '; s = Song(172, A + A + B + A); mA = stadium_parts(s, 0)
+def stadium(final=False):
+    A, B = 'Em C G D Em C D B7 ', 'C D Em G C D B7 B7 '
+    bpm = 172
+    mA = stadium_parts(None, 0)
     mB = 'G5/3 E5 C5/2 E5/2 | F#5/3 D5 A4/2 D5/2 | E5/3 F#5 G5/2 B5/2 | B5/2 A5 G5 D5/4 | E5/2 G5/2 C6/2 B5/2 | A5/2 F#5/2 D6/2 A5/2 | B5/2 B5 B5 A5/2 F#5/2 | B5/6 -/2'
+    if final: return final_laps.stadium(bpm, A, mA, B, mB, shout)
+    s = Song(bpm, A + A + B + A + 'Am C G D Am C B7 B7')
     s.line(0, mA, brass, .5, -.1, .22); s.line(8, mA, brass, .5, -.15, .22, harm=.6); s.line(8, mA, lambda n, d: mallet(n, d, 'glock'), .14, .3, .3, up=12); s.line(16, mB, brass, .5, .1, .22, harm=.6); s.line(16, mB, organ, .16, -.3, .2); s.line(24, mA, brass, .54, -.15, .22, harm=.65); s.line(24, mA, brass, .2, .35, .3, up=12)
     s.bass(R(32), [(i / 2, 'r' if i % 4 != 3 else '8', .42) for i in range(8)], ebass, .62, 36); s.bass(R(32), [(0, 'r', .5), (1.5, 'r', .4), (3, '5', .5)], tuba, .34, 36, .1)
     s.comp(R(32), [(.5, .8), (1.5, 1), (2.5, .8), (3.5, 1)], organ, .13, .28, 60, .35, .15, 0); s.comp(R(16, 32), [(0, 1), (1.5, .8), (3, .8)], brass, .11, .3, 55, -.4, .25, 0)
     s.hit(R(8, 32), [0, 1, 2, 3], lambda: cowbell(), .13, -.35, .15); drive(s, [*R(8, 16), *R(24, 32)])
     for b in (7, 15, 23, 31): s.hit([b], [2, 2.25, 2.5, 2.75], lambda: tom(150), .34, -.2, .15); s.hit([b], [3, 3.25], lambda: tom(105), .4, .2, .15); s.hit([b], [3.5], lambda: tom(80), .5, .3, .15)
     s.hit([3, 11, 27], [2, 3], lambda: shout(), .55, 0, .4); s.hit([7, 15, 23, 31], [3], lambda: shout(1.15), .65, 0, .4)
-    return s.m.done(1.1, .36, drive=1.6), s.m.n / SR
-
-
-def neon():
-    """The Platinum Cup: all electricity. Arpeggios, a lead made of saws, and no brakes."""
-    A, B, C = 'Am F C G Am F G G ', 'Dm F Am G Dm F E7 E7 ', 'F G Am Am F G C E7 '; s = Song(170, A + A + B + C)
-    mA = 'A5/3 E5 A5 B5 C6/2 | A5/3 F5 A5/4 | G5/3 E5 G5 A5 C6/2 | B5/4 D5/2 G5/2 | A5/3 E5 A5 C6 E6/2 | D6/2 C6 A5 F5/4 | G5 A5 B5/2 D6/2 B5/2 | G5/6 -/2'
-    mB = 'F5/2 A5/2 D6/3 C6 | A5/2 C6/2 F6/4 | E6/3 D6 C6 B5 A5/2 | B5/2 G5/2 D5/4 | F5/2 A5/2 D6/3 E6 | F6/2 E6 D6 C6/2 A5/2 | G#5/2 B5/2 E6/4 | D6 B5 G#5 E5 G#5 B5 E6/2'
-    mC = 'C6/3 A5 F5/2 A5/2 | D6/3 B5 G5/2 B5/2 | E6/3 C6 A5/2 E5/2 | A5/2 C6/2 E6/4 | F6/3 E6 C6/2 A5/2 | G6/3 D6 B5/2 G5/2 | E6 D6 C6 G5 E5/2 G5/2 | G#5/2 B5/2 D6/2 E6/2'
-    s.line(0, mA, lead, .52, -.08, .2); s.line(8, mA, lead, .52, -.08, .2, harm=.5); s.line(16, mB, lead, .5, .08, .22); s.line(16, mB, whistle, .16, .3, .35); s.line(24, mC, lead, .54, 0, .22, harm=.55); s.line(24, mC, lambda n, d: mallet(n, d, 'glock'), .12, .35, .3, up=12)
-    for b in R(32):
-        _, ts = chord(s.c(b), 69); t = ts + [ts[0] + 12]
-        for i in range(16): s.m.add(s.at(b, i / 4), mallet(t[(0, 1, 2, 3, 2, 1, 2, 3)[i % 8] % len(t)], .2, 'music'), (.2 if i % 4 == 0 else .13) * (1 if b >= 8 else .8), .5 if i % 2 else -.5, .25)
-    s.comp(R(32), [(0, 1), (1.5, .8), (3, .8)], lambda n, d: reed(n, d, .3), .11, .5, 57, .2, .2, 0)
-    drive(s, [*R(8, 16), *R(24, 32)], wide=52)
-    s.hit([15, 31], [3], lambda: bawk(1.2, 6), .3, .1, .3); s.hit([7, 23], [3, 3.5], lambda: cluck(1.3, 2), .3, -.2, .3)
-    return s.m.done(1., .36, drive=1.6), s.m.n / SR
+    # Call and response between the arena organ and the cheering stands.
+    chant = phrase('E5/2 A5/2 G5 E5 C5/2 | G5/2 E5/2 -/4 | B4/2 D5/2 G5 A5 B5/2 | A5/2 F#5/2 -/4 | '
+                   'A5/3 G5 E5/2 C5/2 | G5/3 E5 C5/2 G4/2 | F#4 B4 D#5 F#5 A5/2 F#5/2 | B5/2 B5/2 -/4')
+    s.line(32, chant, organ, .46, -.17)
+    s.line(32, chant, brass, .52, .19, harm=.54)
+    s.bass(R(32, 40), [(0, 'r', .73), (.75, '8', .24), (1.5, '5', .48), (2, 'r', .83), (3, '8', .69)], synbass, .55, 33)
+    s.hit([33, 35, 39], [2, 3], shout, .72, .16, .54)
+    s.hit(R(32, 40), [0, .5, 2, 2.5], lambda: tom(98), .53, -.09, .33)
+    s.hit(R(32, 40), [1, 3], clap, .42, .26, .35)
+    kit(s, R(32, 40), [0, .5, 2, 2.5])
+    drum_roll(s, (37, 39), (211, 194, 166, 142, 118, 96, 88, 84))
+    return finish(s, 1.1, 1.6)
 
 
 def title():
-    A, B = 'Em Em G D Em C B7 Em ', 'C G D Em C G B7 B7 '; s = Song(108, A + A + B + A)
-    mA = 'E5/2 B5/4 A5 G5 | F#5 G5 E5/6 | G5/2 D6/4 B5 A5 | F#5/6 -/2 | E5/2 B5/4 A5 G5 | A5 B5 C6/4 E5/2 | D#5/2 F#5/2 B5/4 | E5/6 -/2'
-    mB = 'C6/3 B5 G5/2 E5/2 | D5/2 G5/2 B5/4 | A5/3 G5 F#5/2 D5/2 | E5/6 -/2 | C6/3 B5 G5/2 E5/2 | D5/2 G5/2 D6/4 | B5 C6 B5 A5 F#5/2 D#5/2 | B4/6 -/2'
-    s.line(0, mA, whistle, .4, .05, .5); s.line(8, mA, whistle, .4, .05, .5); s.line(8, mA, guitar, .28, -.3, .3, up=-12, harm=.6); s.line(16, mB, brass, .34, -.1, .35, up=-12, harm=.6); s.line(16, mB, whistle, .22, .2, .5); s.line(24, mA, whistle, .42, .05, .5); s.line(24, mA, brass, .24, -.2, .35, up=-12, harm=.7)
-    for b in R(32):
-        _, ts = chord(s.c(b), 52)
-        for x, k in [(0, 0), (.5, 2), (.75, 1), (1, 2), (1.5, 0), (2, 1), (2.5, 2), (2.75, 1), (3, 2), (3.5, 1)]: s.m.add(s.at(b, x), guitar(ts[k], .5), .24, .32, .15)
-    s.bass(R(32), [(0, 'r', .7), (2, '5', .7), (3.5, 'l', .3)], tuba, .44, 40, .08); s.bass(R(32), [(0, 'r', .8), (2, '5', .8)], upright, .6, 40)
-    s.hit(R(32), [0, 2.5], lambda: kick(), .55, 0, .04); s.hit(R(8, 32), [1, 3], lambda: snare(180, .1), .28, 0, .25); s.hit(R(32), [(.5, .6), (1, 1), (1.5, .6), (2.5, .6), (3, 1), (3.5, .6), (3.75, .5)], lambda: shaker(), .22, -.3)
-    s.hit(R(32), [(0, 1), (.5, .7), (.75, .7)], lambda: block(620), .1, .5, .3); s.hit(R(16, 32), [1, 3], lambda: clap(), .2, .1, .3)
-    for b in R(1, 32, 2): s.hit([b], [2.5], lambda: cluck(.95, 1), .22, -.35, .3); s.hit([b], [3], lambda: cluck(1.1, 2), .25, -.35, .3)
-    for b in (7, 15, 23, 31): s.m.add(s.at(b, 3), bawk(1.0, 8), .3, -.2, .4)
-    return s.m.done(1.5, .5), s.m.n / SR
+    """Stadium brass and fiddle at 162 bpm. Three title beats span two menu beats."""
+    A = 'G D Em C G A7 D7 G/D7 '
+    B = 'C G D G C G A7 D7 '
+    C = 'Em C G D Em C A7 D7 '
+    s = Song(MENU_BPM * 1.5, A + B + A + C + B + A)
+    hook = ('G4 B4 D5/2 - B4 D5 G5 | F#5/2 D5 A4 - A4 D5/2 | B4 E5 G5/3 F#5 E5 B4 | C5/3 E5 G5/2 -/2 | '
+            'D5/2 B4 G4 B4 D5 E5 G5 | A5/3 G5 E5/2 C#5/2 | D5 F#5 A5/2 - C5 B4 A4 | G4/3 B4 A4/2 -/2')
+    answer = ('E5/3 C5 G4 A4 C5 E5 | D5/2 G5/2 B4/3 - | A4 D5 F#5/2 - E5 D5 A4 | B4/2 G4/2 D5/3 - | '
+              'C5 E5 G5/2 E5 D5 C5 A4 | B4 D5 G5/2 D5 B4 G4/2 | A4/3 C#5 E5/2 A5/2 | F#5/2 D5/2 -/4')
+    break_ = ('- B4 E5/2 G5/2 E5 D5 | C5/2 G4/2 A4 C5 E5/2 | - G4 B4/2 D5/2 G5 D5 | A4/3 F#4 D4/2 -/2 | '
+              'E4 G4 B4/2 E5 G5 B5/2 | G5/3 E5 C5 G4 A4 C5 | C#5 E5 A5/2 G5 E5 C#5 A4 | D5/2 D5/2 F#5/2 A5/2')
+    for b in (0, 16, 40):
+        s.line(b, hook, brass, .52, -.12, .27, leg=.82, harm=.48)
+        s.line(b, hook, fiddle if b == 16 else whistle, .18 if b == 0 else .25, .2, .27, leg=.82)
+    for b in (8, 32):
+        s.line(b, answer, fiddle, .45, .13, .23, harm=.4)
+        s.line(b, answer, banjo, .35, -.26, up=-12)
+    s.line(24, break_, organ, .34, -.12, leg=.76)
+    s.line(24, break_, guitar, .34, .24)
+    s.line(40, hook, fiddle, .28, .29, up=-12)
+    band = [*R(24), *R(28, 48)]
+    s.bass(R(48), [(0, 'r', .72), (1, '5', .44), (1.5, '8', .4), (2, 'r', .73), (3, '3', .46), (3.5, 'a', .4)], ebass, .57, 33)
+    s.comp(band, [.5, (1.5, .62), 2.5, (3.5, .72)], guitar, .23, .32, 51, -.43, strum=.008)
+    s.comp([*R(8, 16), *R(32, 40)], [1, (2.5, .7), 3], brass, .2, .37, 50, -.28)
+    for b in band:
+        root, notes = chord(s.c(b), 55)
+        for i, n in enumerate([notes[0], notes[2], notes[1], root + 12, notes[2], notes[1], notes[0], notes[2]]):
+            s.m.add(s.at(b, i / 2), banjo(n, .23), .28 if i % 2 else .35, .41, .13)
+    s.hit(band, [0, 1.5, 2, (3.5, .7)], punch, .51)
+    s.hit(band, [1, 3], lambda: snare(202, .1), .37, -.08, .18)
+    s.hit(R(48), [1, 3], clap, .22, .16, .26)
+    s.hit(R(48), [(i / 2, .55 if i % 2 == 0 else 1) for i in range(8)], lambda: hat(.036), .17, .31)
+    s.hit((0, 16, 32, 40), [0], crash, .21, -.28, .19)
+    for b in (7, 15, 23, 31, 39, 47):
+        for i, freq in enumerate((190, 145, 123, 95)):
+            s.m.add(s.at(b, 2.5 + i * .375), tom(freq), .36, .4 - .24 * i, .17)
+    for b in (15, 39):
+        s.m.add(s.at(b, 2), cluck(1.1, 3), .25, -.22, .22)
+        s.m.add(s.at(b, 2.5), cluck(1.22, 4), .25, .22, .22)
+        s.m.add(s.at(b, 3), bawk(1.04, 5), .29, 0, .2)
+    return s.m.done(.94, .39, drive=1.15, level=.87), s.m.n / SR
 
 
 def opening():
@@ -312,7 +349,8 @@ def save(name, x, rate='112k'):
     f = tempfile.mktemp('.wav'); wavfile.write(f, SR, (np.clip(x, -1, 1) * 32767).astype(np.int16)); subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-i', f, '-codec:a', 'libmp3lame', '-b:a', rate, str(OUT / f'{name}.mp3')], check=True); os.unlink(f)
 
 
-JOBS = dict(farm=farm, kitchen=kitchen, forest=forest, stadium=stadium, neon=neon, title=title, opening=opening, win=win, lose=lose, crowd=crowd, birds=birds, night=lambda: birds(True), wind=wind)
+RACES = dict(farm=farm, kitchen=kitchen, forest=forest, stadium=stadium, **COURSES)
+JOBS = dict(**RACES, title=title, opening=opening, win=win, lose=lose, crowd=crowd, birds=birds, night=lambda: birds(True), wind=wind, **MENUS)
 
 
 def run(name):
@@ -320,13 +358,21 @@ def run(name):
         S = sfx(); idx = {}; parts = []; t = .1
         for k, x in S.items(): x = x / max(np.abs(x).max(), 1e-6) * .8; idx[k] = [round(t, 4), round(len(x) / SR, 4)]; parts.append((t, x, 1.)); t += len(x) / SR + .12
         save('sfx', cat(*parts, (t, np.zeros(2000), 0)), '96k'); return name, idx
-    x, loop = JOBS[name]()
+    if name.endswith('-final'):
+        x, loop = RACES[name.removesuffix('-final')](final=True)
+    else:
+        x, loop = JOBS[name]()
     if loop: k = int(PAD * SR); x = np.concatenate([x[-k:], x, x[:k]])
     save(name, x, '72k' if name in ('crowd', 'birds', 'night', 'wind') else '112k'); return name, loop
 
 
 if __name__ == '__main__':
-    want = sys.argv[1:] or [*JOBS, 'sfx']; f = OUT / 'index.json'; idx = json.loads(f.read_text()) if f.exists() else {'pad': PAD, 'loops': {}, 'sfx': {}}
+    # A course and its finale share themes and tempo. Rebuild the pair together.
+    want = {}
+    for name in sys.argv[1:] or [*JOBS, 'sfx']:
+        want[name] = None
+        if name in RACES: want[name + '-final'] = None
+    f = OUT / 'index.json'; idx = json.loads(f.read_text()) if f.exists() else {'pad': PAD, 'loops': {}, 'sfx': {}}
     with ProcessPoolExecutor(min(8, len(want))) as ex:
         for name, r in ex.map(run, want):
             if name == 'sfx': idx['sfx'] = r

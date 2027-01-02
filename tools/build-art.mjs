@@ -14,7 +14,7 @@ const argv = process.argv.slice(2);
 const pi = argv.indexOf('--preview');
 const preview = pi >= 0 ? argv.splice(pi).slice(1) : null;
 const [what = 'all', ...names] = argv;
-const chickens = ['ace', 'marigold', 'scorch', 'pip', 'disco', 'bertha', 'cotton', 'squeaks', 'stilts', 'clomp', 'duchess', 'vane'];
+const chickens = ['ace', 'marigold', 'scorch', 'pip', 'disco', 'bertha', 'cotton', 'squeaks', 'stilts', 'clomp', 'duchess', 'vane', 'lucky', 'tock', 'dottie', 'houdini'];
 const props = ['farm', 'kitchen', 'forest', 'stadium', 'items', 'title'];
 const jobs = [];
 const add = (script, list) => list.filter((n) => !names.length || names.includes(n)).forEach((n) => jobs.push([script, n]));

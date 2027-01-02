@@ -1,6 +1,6 @@
 // Does every bird have a fair chance on the Platinum courses?
 //   node tools/test-fair.mjs [races per course and class] [first race]
-// Twelve computer birds race from shuffled starting places, one course per thread.
+// Sixteen computer birds race from shuffled starting places, one course per thread.
 // Average time says more than wins in a small sample, so that is what the check uses.
 import assert from 'node:assert/strict';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';

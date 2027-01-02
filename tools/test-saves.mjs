@@ -34,6 +34,12 @@ for (const tour of CUPS) for (const n of [0, 1, 2]) {
 }
 const good = packCup({ tour: CUPS[0], n: 0, pts }, 'hen', [{ bird: 0 }]);
 assert.ok(openCup(good));
+const legacy = Object.fromEntries(Object.entries(pts).slice(0, 12));
+const resumed = openCup({ ...good, pts: legacy });
+assert.equal(resumed.pts.vane.pts, legacy.vane.pts + 4);
+assert.deepEqual(resumed.pts.dottie, { id: 'dottie', human: null, pts: 0, wins: 0 });
+assert.equal(Object.keys(resumed.pts).length, 16);
+assert.deepEqual(openCup({ ...good, birds: ['lucky', 'tock', 'dottie', 'houdini'] }).birds, [12, 13, 14, 15]);
 for (const [what, bad] of Object.entries({
   nothing: null, text: 'cup', 'no such cup': { ...good, tour: 'tin' }, 'no such class': { ...good, cls: 'goose' }, 'a fifth race': { ...good, n: 4 }, 'race zero': { ...good, n: 0 }, 'half a race': { ...good, n: 1.5 },
   'no birds': { ...good, birds: [] }, 'birds as text': { ...good, birds: 'ace' }, 'an unknown bird': { ...good, birds: ['dodo'] }, 'one bird twice': { ...good, birds: ['ace', 'ace'] }, 'no points': { ...good, pts: undefined }, 'a bird without points': { ...good, pts: { ace: pts.ace } },

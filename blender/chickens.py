@@ -273,6 +273,7 @@ def model(c, lod=0):
         m.add(bV, bF, bN, cc, w, FEATHER)
 
     # ---- face
+    m.body_end = m.n  # Bind-pose ranges for fitting costumes.
     eyes(m, c, eyeL)
     beak(m, c)
     comb(m, c, R)
@@ -284,7 +285,9 @@ def model(c, lod=0):
             m.add(V, F, N, col['comb'] * (.85 + .3 * smooth(0, 1, N[:, 1]))[:, None], dict(wattle=1), SKIN)
 
     wings(m, c, R)
+    m.tail_start = m.n
     tail(m, c, R)
+    m.legs_start = m.n
     legs(m, c, R, lod)
     neckwear(m, c, R, body_sdf)
     if c['headband']:
@@ -1328,6 +1331,9 @@ def materials(c):
 
 
 def make(name):
+    if name in ('lucky', 'tock', 'dottie', 'houdini'):
+        import featured
+        return featured.make(name)
     c = config(name)
     m, B = model(c)
     arm = rig(name, B)

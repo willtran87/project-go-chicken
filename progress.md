@@ -225,3 +225,59 @@ Original prompt: can you do both cups, and make sure to make them interesting an
 - The back row on each side has two bales side by side, so nobody's feet hang over an edge, and the trophy stands fully on the top bale beside the winner (`w.prize`).
 - The soft shadow under each bird is stronger at the podium, because the usual one hardly shows on bright hay. No flowers grow through the bales or in front of the birds.
 - The cup tests in `tools/test-play.mjs` measure the gap under every bird (`HAY`). On the old podium they fail for all twelve.
+
+
+## Music across the menus
+
+- Wrote 12 new 16-bar arrangements in `audio/menus.py` using the game's synth. The title and all menu loops share a 108 bpm beat. Each screen enters at the current musical position. The three course selection modes each get their own score.
+- Rendered all 12 MP3s, checked the phrasing and listened to excerpts. The selection tunes measure between -13.4 and -12.2 LUFS beside the title at -12.6 LUFS. Pause and Help sit at -14.7 LUFS.
+- Menu music loads on demand. The current piece continues until the next buffer is ready. Pause keeps the race source silent so resuming restores its position and last-lap speed.
+- Added `npm run test:play -- music` to check the new loops, navigation during a delayed download, the shared clock, switching cup tabs and resuming a race through Settings.
+- Fed the tail of each loop through the synth's high-pass filter before the downbeat. Rebuilt the menu tracks and checked their exact sample counts, peaks and loop boundaries. Existing film, title and race files are unchanged.
+- Passed `npm test`, `npm run build` and Chromium flows for music, sound, menus, labels and a full Golden Egg Cup. Captured and reviewed the title, player count, bird and course transitions in `test-results/menu-music/Go-Chicken-Menu-Preview.wav`. Future menu pieces should use the shared tempo and whole bars to stay in sync.
+
+## Title theme and stadium race
+
+- Replaced the title loop with 48 bars of brass, fiddle, whistle and syncopated bass at 162 bpm. Three beats fit two menu beats, preserving the loop length and shared clock. Rebuilt `public/audio/title.mp3` with `npm run audio -- title`.
+- Added `src/cinematic/title-race.js` for the title and closing shot of the opening film. Eight birds take different lines, sprint around the pack and cut back in after passing. Playable opponents and race balance are unchanged.
+- Adjusted the logo and camera framing to give the pack room on desktop and phone screens. Aligned jump takeoff with the visible ramp lip. Checked the leader's position over 90 seconds at four aspect ratios.
+- Extended `tools/test-camera.mjs` to check all eight birds take the lead, leave passing space and stay on the track. The build, camera tests and Chromium music, sound and menu flows passed.
+- Reviewed the title and transitions in `test-results/title/Go-Chicken-Title.mp4` and `test-results/title/Menu-Transitions.mp3`.
+
+## Racecourse music
+
+- Kept the existing Python synth and added strings, glass bells, bubble sweeps, pulse waves and steel pans. Shared the picking pattern and electric piano with the menus.
+- The course IDs will select the music. Four Golden Egg scores already fit their courses. Each gets an extra section. The other twelve receive individual arrangements in place of the five shared loops.
+- Wrote Silver Egg as four forty-bar scores. Golf uses swing, Wash uses a rotating funk rhythm, Snow has a downhill breakbeat, and Park has a carousel over a dance beat.
+
+- Wired the Silver Egg and Golden Feather courses to their own IDs. Golden Feather gets a dinosaur chase, a deck jig, a sci-fi duet and a galloping railway tune.
+- Extended Chromium's sound flow to visit the full course list, check playback and loop bounds and confirm the cache drops the previous race. The web game client reached Spin Cycle with the correct loop active.
+- Finished Platinum with three orbiting bell patterns, an airborne string and whistle theme, underwater steel pans and stereo pinball flippers. Retired the shared neon loop. Added eight-bar turnarounds to the four original Golden Egg scores.
+- Rebuilt all 16 course files and checked decoded loop alignment, loudness and peaks. The songs run 52.7 to 72.7 seconds and measure -12.3 to -11.5 LUFS. The extra 18 samples in the Spin Cycle MP3 occur in the end padding, beyond the loop.
+- Checked Spin Cycle and Clucklantis with the web game client. Production build and Chromium music and sound tests passed through all sixteen courses, including pause and final-lap speed. Also verified that all 12 menus and the title still render with their original lengths.
+- A chaptered sampler and full listening copies with cover art are under `test-results/courses`. Keep quarter-second loop padding in the game assets only.
+- Passed `npm test`, including the race simulations for all classes, and a Platinum Cup playthrough in the production build. Verified 16 distinct files against the build and listened across all loop boundaries. For future courses, use the course ID as the music key and include it in the audio build.
+
+## Sixteen racers
+
+- The active race-items checkout contained eight of the twelve existing birds. Integrated the twelve-racer game from origin/main (a651dab), keeping the working title race and menu audio. The original twelve keep their slots. Lucky, Tock, Dottie and The Great Houdini use 13–16.
+- Moved the fitted models into blender/featured.py with a second, reduced mesh for distance. Rebuild only this group with node tools/build-art.mjs chickens lucky tock dottie houdini and node tools/pack-art.mjs lucky tock dottie houdini. With the dev server running, node tools/bake-icons.mjs lucky tock dottie houdini refreshes their portraits.
+- Connected all four to regular races and Platinum, including AI, corn moves, gear, HUD, time trials, split-screen selection, cup scoring and the podium. The road grid stays inside a 39 m run-up. A saved twelve-bird cup keeps the relative standings by adding four points per completed race and introducing the four newcomers at zero.
+- The browser checks in tools/test-play.mjs include newcomers and fullflock. With SHOTS=test-results/roster-play they save the selection, road, Platinum, three- and four-player screens. A four-character group portrait from the in-game perch is at test-results/roster-play/newcomers.png.
+- Verified npm test and npm run build, plus the Chromium flows newcomers, fullflock, moves, cup and silver. The Silver Egg test reopened the cup before race three. All 16 finished each of the 48 course and class combinations. The 72-race Platinum check passed.
+
+## Final lap scores
+
+- Replaced the 1.09 playback rate with original 32-bar arrangements at the course tempo. Each finale opens with a new eight-bar refrain before bringing back two themes from the main score. Racing percussion and mix helpers now live in audio/rhythm.py.
+- The first human entering the last lap or sector cues the change for all screens. The new downbeat lands on the course beat under the lap call. Preload just the current finale. Fade both sources inside the race mix so the pause menu can interrupt either.
+- Verified a real lap-three crossing on Sunrise Acres with the web game client. The browser music flow passed, including resume through Settings at normal pitch.
+- Rendered and reviewed all 16 finales. The 40-bar regular tracks still rebuild at their published lengths. To update both scores, run `npm run audio -- farm`. To rebuild just the finale, use `npm run audio -- farm-final`.
+- The first concurrent browser run missed the stadium and reef music checks. They passed in a separate production build with audio logging, along with the other fourteen courses. No cause was confirmed. For a repeat, check the requested tune, the current tune and the audio response together.
+- Checked pause during the cue, restarting the same course, a delayed download after changing courses, missing finale audio and a quick finish. Reviewed the chaptered transition preview and 16 listening tracks under `test-results/final-laps`.
+
+## Screen transitions
+
+- Added a reversible checkered flag wipe across camera changes in the roster, course picker, race introduction, Platinum handoffs and podium. The flag holds the last completed frame during motion. The countdown starts after the grid is clear.
+- Menus fade between panels, the title sign lifts, and course cards enter from the direction of the tab change. A departing screen ignores input. Reduced motion uses short fades. Skipping the opening clears its white flash.
+- Added the transitions flow to tools/test-play.mjs. Initial concurrent tests sent input too early and advanced the simulation during a reveal. The tests now use the actual readiness of the opening, grid and handoff. Golden Egg, Platinum, trial, menus, transitions and two-player runs passed. Opening replay, portrait navigation, camera and palette checks, the web game client and the production build passed too.
+- Reviewed a frame-stepped preview in test-results/transitions/Go-Chicken-Transitions.mp4. It shows Dottie, The Great Houdini and the starting grid, with the course loading hold shortened for playback.

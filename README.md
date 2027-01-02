@@ -1,6 +1,6 @@
 # Go Chicken!
 
-Twelve birds, sixteen courses, four cups. A 3D arcade racer for one to four players on one screen. It runs in any browser with WebGL 2 and needs no server.
+Sixteen birds, sixteen courses, four cups. A 3D arcade racer for one to four players on one screen. It runs in any browser with WebGL 2 and needs no server.
 
 **[Play it in your browser](https://willtran87.github.io/project-go-chicken/)**
 
@@ -12,7 +12,7 @@ Twelve birds, sixteen courses, four cups. A 3D arcade racer for one to four play
 |---|---|
 | ![Birds running past a rolling hay bale in the barn](docs/screenshots/sunrise-acres.webp) | ![A pack of birds on a checked tablecloth in a giant kitchen](docs/screenshots/breakfast-rush.webp) |
 | **Sunrise Acres.** Mind the windmill. | **Breakfast Rush.** You are not on the menu. |
-| ![Birds sliding round a bend in a glowing mushroom forest at night](docs/screenshots/foxwood-hollow.webp) | ![Twelve birds on the starting grid of a packed stadium at sunset](docs/screenshots/cluckosseum.webp) |
+| ![Birds sliding round a bend in a glowing mushroom forest at night](docs/screenshots/foxwood-hollow.webp) | ![Chickens on the starting grid of a packed stadium at sunset](docs/screenshots/cluckosseum.webp) |
 | **Foxwood Hollow.** The house has legs. | **The Cluckosseum.** Ten thousand fans, no handrails. |
 
 ## Silver Egg Cup
@@ -126,6 +126,10 @@ Every bird has a move of its own, paid for in corn. The corn counter glows when 
 | Clomp | Donkey Kick | Boots birds close behind, sends eggs and chicks back to their owner, and gets a push when it lands | 3 |
 | Duchess | Royal Tax | Takes the next item from the bird just ahead, even one held as a shield. With both pockets full, it is a swap | 3 |
 | Vane | Tailwind | Lays a fast lane down the road for 6 seconds, for anyone who runs in it | 3 |
+| Lucky | Close Shave | A short burst to catch up. Pass close to a rival within 3 seconds for a bigger boost | 3 |
+| Tock | Wind Up | Winds for a second, then takes off. Getting knocked over interrupts the wind-up | 4 |
+| Dottie | Chicken Crossing | Slows traffic just ahead and protects Dottie for 1.2 seconds | 4 |
+| The Great Houdini | Sleight of Wing | Copies the item in your first pocket, including its remaining uses. Needs an empty second pocket | 5 |
 
 Leapfrog and Royal Tax need a bird within reach, and cost nothing if there is none.
 
@@ -164,6 +168,12 @@ Finished models, textures and sound are in `public/`, so Blender and Python are 
 npm run art        # rebuild every model (Blender 5.1, set BLENDER if it is somewhere unusual)
 npm run audio      # rebuild all sound (needs uv and ffmpeg)
 ```
+
+Each menu has its own arrangement in `audio/menus.py`. Three beats of the 162 bpm title fit two beats of the 108 bpm menus. They all follow the same clock through crossfades. To rebuild individual pieces, pass their names to the audio script, for example `npm run audio -- title roster trial`.
+
+Each racecourse plays a 40-bar loop named after the course ID. The Golden Egg scores are in `audio/build_audio.py` and the other three cups are in `audio/courses.py`. When the first human racer enters the last lap or sector, the music switches on beat to a 32-bar arrangement from `audio/final_laps.py`. Both recordings use the same tempo and play at natural pitch.
+
+`npm run audio -- reef multibawk` renders both versions of Clucklantis and Multibawk! and updates their loop points in `public/audio/index.json`. Use `npm run audio -- reef-final` for just one finale. With the dev server running, `npm run test:play -- music sound` checks the transitions and plays both arrangements on all 16 courses.
 
 ### Tuning the race
 

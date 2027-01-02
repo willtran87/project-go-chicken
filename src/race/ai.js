@@ -137,6 +137,7 @@ export class AI {
 
     this.items(dt, o);
     this.move(dt, o);
+    if (o.move && r.spec.id === 'houdini') o.item = o.hold = false;
     return o;
   }
 
@@ -205,6 +206,10 @@ export class AI {
       case 'bertha': return birds(-1.5, 5, 2.2) >= 1 || race.threat(r);
       case 'cotton': return r.grounded && !p.id && !p.metaAt(r.s + 30).gap && (r.g.off || (straight && (r.kernels > 5 || trouble() || birds(1, 9, 2) >= 1)));
       case 'squeaks': return trouble();
+      case 'lucky': return birds(0, 9, 3) > 0 && (straight || r.boostT > 0 || r.drafting);
+      case 'tock': return r.boostT < 0.9 && !p.metaAt(r.s + 32).gap;
+      case 'dottie': return trouble() || birds(0, 13, 6) >= (r.kernels > 5 ? 1 : 2);
+      case 'houdini': return true; // canMove checks both pockets
       case 'stilts': return !p.metaAt(r.s + 25).gap;
       case 'clomp': return kickable(race, r);
       case 'duchess': return !full(r);

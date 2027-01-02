@@ -28,6 +28,14 @@ export function openCup(s) {
   const tour = CUPS.find((c) => c.id === s?.tour); if (!tour) return null;
   const birds = Array.isArray(s.birds) ? s.birds.map((id) => CAST.findIndex((c) => c.id === id)) : [];
   if (!(s.n > 0) || !tour.tracks[s.n] || !CLASSES[s.cls] || !birds.length || birds.length > 4 || birds.includes(-1) || new Set(birds).size < birds.length) return null;
-  if (!CAST.every((c) => s.pts?.[c.id]?.id === c.id && s.pts[c.id].pts >= 0)) return null;
-  return { tour, n: s.n, cls: s.cls, birds, pts: s.pts };
+  const pts = { ...s.pts };
+  // The original 12 places now pay four more points per race. Keep their
+  // relative margins and let the four newcomers join the next grid on zero.
+  const old = CAST.slice(0, 12);
+  if (Object.keys(pts).length === old.length && old.every(({ id }) => pts[id]?.id === id && Number.isFinite(pts[id].pts) && pts[id].pts >= 0)) {
+    for (const { id } of old) pts[id] = { ...pts[id], pts: pts[id].pts + 4 * s.n };
+    for (const { id } of CAST.slice(old.length)) pts[id] = { id, human: null, pts: 0, wins: 0 };
+  }
+  if (Object.keys(pts).length !== CAST.length || !CAST.every((c) => pts[c.id]?.id === c.id && Number.isFinite(pts[c.id].pts) && pts[c.id].pts >= 0)) return null;
+  return { tour, n: s.n, cls: s.cls, birds, pts };
 }

@@ -19,7 +19,7 @@ const STREAKS = 22, PALE = ['snow', 'wash'], streak = new THREE.Object3D(); // t
 const THING = { fried: 1.25, bowling: 1.45, chick: 1.5, scarecrow: 1.15 }, CARRIED = { fried: 0.66, bowling: 0.75, chick: 0.8, scarecrow: 0.46 }; // how big they are on the road, and held behind a bird without hiding it
 const TAU = Math.PI * 2, rand = (a, b) => a + Math.random() * (b - a), pick = (a) => a[Math.floor(Math.random() * a.length)];
 const TIER = [[1, 1, 1], [0.35, 1.5, 2.4], [2.6, 1.3, 0.2], [2.6, 0.35, 2.2]];
-export const FEATHERS = { ace: [1, 0.98, 0.94], marigold: [0.95, 0.55, 0.16], scorch: [0.12, 0.62, 0.3], pip: [1, 0.84, 0.3], disco: [0.5, 0.3, 0.9], bertha: [0.4, 0.45, 0.55], cotton: [0.95, 0.9, 1], squeaks: [1, 0.82, 0.12], stilts: [0.78, 0.82, 0.88], clomp: [0.66, 0.38, 0.22], duchess: [0.25, 0.4, 0.95], vane: [0.34, 0.37, 0.43] };
+export const FEATHERS = { ace: [1, 0.98, 0.94], marigold: [0.95, 0.55, 0.16], scorch: [0.12, 0.62, 0.3], pip: [1, 0.84, 0.3], disco: [0.5, 0.3, 0.9], bertha: [0.4, 0.45, 0.55], cotton: [0.95, 0.9, 1], squeaks: [1, 0.82, 0.12], stilts: [0.78, 0.82, 0.88], clomp: [0.66, 0.38, 0.22], duchess: [0.25, 0.4, 0.95], vane: [0.34, 0.37, 0.43], lucky: [0.13, 0.2, 0.29], tock: [1, 0.62, 0.16], dottie: [0.72, 0.76, 0.8], houdini: [0.44, 0.2, 0.74] };
 
 /** Everything you see during a race. Reads the race; never changes it. */
 export class RaceView {
@@ -297,6 +297,10 @@ export class RaceView {
       case 'stilts': b.impulse(8); this.sound('boing', r, { v: 0.7, rate: 0.85 }); this.voice(r, 'cluck'); break;
       case 'clomp': b.buck = 1; this.sound('stomp', r, { v: 0.7, rate: 1.4 }); this.voice(r, 'bawk', 1); fx.burst(16, () => ({ x: r.x - Math.sin(r.dir), y: r.y + 0.5, z: r.z - Math.cos(r.dir), vx: Math.sin(r.dir) * (r.v - rand(12, 22)) + rand(-3, 3), vy: rand(0.5, 3), vz: Math.cos(r.dir) * (r.v - rand(12, 22)) + rand(-3, 3), size: 0.7, grow: 2.4, life: 0.5, color: this.dustColor(r), alpha: 0.7, drag: 1.5 })); if (this.camFor(r)) this.jolt(r, 0.25); break;
       case 'duchess': b.impulse(3); this.sound('golden', r, { v: 0.45, rate: 1.3 }); this.voice(r, 'cluck'); break;
+      case 'lucky': b.impulse(4); this.plume(r, 12); this.voice(r, 'cluck'); break;
+      case 'tock': b.impulse(-4); this.sound('tick', r, { rate: 1.45 }); all(12, () => ({ cell: 'spark', size: 0.3, life: 0.7, color: [1.6, 1, 0.22], spin: 7 }), 3, [0, 3]); break;
+      case 'dottie': b.gawp = 0.6; this.voice(r, 'cheep', 1); all(30, (i) => ({ cell: 'spark', size: 0.62, life: 0.55, color: i % 2 ? [1.7, 1.6, 0.22] : [1.8, 0.1, 0.08] }), 24, [0, 1]); break;
+      case 'houdini': b.impulse(4); this.sound('pop', r); all(22, () => ({ cell: 'star', size: 0.45, life: 0.8, color: pick([[1, 0.4, 1.8], [1.7, 1.2, 0.4]]), spin: 5 }), 5, [1, 6]); break;
       case 'vane': b.impulse(4); this.sound('whoosh', r, { rate: 1.15 }); this.voice(r, 'cluck'); break;
     }
   }
@@ -403,7 +407,7 @@ export class RaceView {
     p.slope = lerp(p.slope ?? 0, slope, 1 - Math.exp(-dt * 14)); p.bank = lerp(p.bank ?? 0, bank, 1 - Math.exp(-dt * 14));
     if (c.gawp > 0) c.gawp -= dt;
     this.carried(c, r, p, dt);
-    c.update(dt, { speed: r.v, grounded: r.grounded, drift: r.drift, steer: r.steer, flap: r.flap, state: r.state, stateT: r.stateT, stateLen: r.stateLen, spin: Math.sign(r.hitSpin) * Math.max(1, Math.abs(r.hitSpin) - 1), boost: r.boostT > 0, trick: r.trick, trickT: r.trickT, squash: r.squash, golden: r.golden, roast: r.roast, shell: r.shell, safe: r.safe, accel: p.acc, vy: r.grounded ? 0 : r.vy, yawRate: p.rate, slope: p.slope, bank: p.bank, ready: race.phase === 'count' && race.countT < 3.3, gawp: clamp(c.gawp ?? 0, 0, 1) });
+    c.update(dt, { speed: r.v, moveT: r.moveT, grounded: r.grounded, drift: r.drift, steer: r.steer, flap: r.flap, state: r.state, stateT: r.stateT, stateLen: r.stateLen, spin: Math.sign(r.hitSpin) * Math.max(1, Math.abs(r.hitSpin) - 1), boost: r.boostT > 0, trick: r.trick, trickT: r.trickT, squash: r.squash, golden: r.golden, roast: r.roast, shell: r.shell, safe: r.safe, accel: p.acc, vy: r.grounded ? 0 : r.vy, yawRate: p.rate, slope: p.slope, bank: p.bank, ready: race.phase === 'count' && race.countT < 3.3, gawp: clamp(c.gawp ?? 0, 0, 1) });
     // blob shadow keeps everyone glued to the ground, even in mid-air
     const gy = r.g.y > -1e6 ? r.g.y : -999; c.shadow.visible = gy > -900 && r.state !== 'respawn'; c.shadow.position.set(p.x, gy + 0.07 + (r.path.id ? 0.04 : 0), p.z); c.shadow.rotation.set(p.slope, yaw, p.bank, 'YXZ'); const h = clamp((p.y - gy) / 7, 0, 1); c.shadow.scale.setScalar(r.spec.scale * c.size * lerp(1.05, 0.7, h)); c.shadow.material.opacity = lerp(0.5, 0.22, h);
 

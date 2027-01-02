@@ -15,6 +15,10 @@ const fits = {
   clomp: [0.38, 0.2, '#ff9423', 'bars', 3],
   duchess: [0.31, 0.215, '#ffc53a', 'star', 2],
   vane: [0.31, 0.2, '#d8a24a', 'wings', 2, 0.5],
+  lucky: [0.32, 0.219, '#ffbf38', 'flame', 2],
+  tock: [0.345, 0.229, '#ffc043', 'ring', 2],
+  dottie: [0.427, 0.23, '#fa3939', 'bars', 3],
+  houdini: [0.305, 0.208, '#ffdb72', 'star', 2],
 };
 
 export function glass(parent, x, y, z, radius, color) {
@@ -42,6 +46,7 @@ export function glass(parent, x, y, z, radius, color) {
 export function outfit(bird, id) {
   const { id: name, color } = bird.spec,
     [w, head, trim, mark, cans, thin = 1] = fits[name];
+  const dressed = ['lucky', 'tock', 'dottie', 'houdini'].includes(name);
   const { batch, ball, box, tire, ring, pole, tube, cone } = kit();
   const white = '#f3f7ff',
     sea = id === 'reef',
@@ -87,7 +92,7 @@ export function outfit(bird, id) {
   if (id === 'multibawk') {
     // Keep every sphere the same size. Only the tyres roll around the runner.
     bird.root.scale.setScalar(1);
-    bird.tilt.scale.setScalar(Math.min(1, bird.spec.scale));
+    bird.tilt.scale.setScalar(name === 'houdini' ? 0.88 : Math.min(1, bird.spec.scale));
     bird.tuck = { duchess: 0.58, vane: 0.8 }[name]; // long tails stay inside the glass
     const shell = group(bird.root, 0, 1, 0);
     glass(shell, 0, 0, 0, 1.13, '#adf5ff');
@@ -106,6 +111,7 @@ export function outfit(bird, id) {
       batch(shoe, 'running shoe');
     }
     batch(rim, 'roller tracks');
+    if (dressed) return { shell, rim }; // Keep the helmet, goggles, spectacles and hat in the roller.
     ball(face, color, 0, head * 1.24, 0, head * 1.29, head * 0.73, head * 1.39);
     box(face, trim, 0, head * 1.82, 0, 0.09, 0.084, head * 2);
     for (const k of sides) ball(face, trim, k * head, head * 0.62, 0, head * 0.39);
@@ -114,19 +120,6 @@ export function outfit(bird, id) {
     batch(body, 'racing patch');
     return { shell, rim };
   }
-  const suit = eva ? white : sea ? '#203055' : color;
-  const depth = w * 1.6;
-  const belly = new T.Mesh(new T.SphereGeometry(1, 28, 19), new T.MeshStandardMaterial({ color: suit, roughness: 0.53 }));
-  belly.scale.set(w * 1.24, w * 1.14, depth);
-  belly.position.set(0, 0.051, 0.057);
-  if (eva || sky) {
-    const plate = group(body, 0, 0.071, depth + 0.047);
-    box(plate, ink, 0, 0, 0, w * 1.03, 0.235, 0.088);
-    box(plate, color, 0, 0, 0.044, w * 0.95, 0.193, 0.036);
-    badge(plate, 0, 0.074, 0.086);
-  }
-  tube(body, color, 0, -0.087, 0.061, w * 1.24, 0.088, depth);
-  tube(body, ink, 0, -0.127, 0.061, w * 1.23, 0.026, depth - 0.004);
   for (const side of sides) {
     const foot = mountFoot(side);
     ball(foot, sea ? trim : color, 0, 0.025, 0.084, 0.146, 0.092, 0.204);
@@ -137,10 +130,17 @@ export function outfit(bird, id) {
       for (const k of sides) box(foot, color, k * 0.111, 0, 0.285, 0.055, 0.082, 0.56, -0.12, k * 0.15);
       ball(foot, trim, 0, 0.032, 0.555, 0.177, 0.04, 0.093);
     }
+    if (dressed && !sea) {
+      tube(foot, trim, 0, 0.056, -0.15, 0.081, 0.18);
+      ball(foot, eva ? '+#48e8ff' : color, 0, -0.035, -0.15, 0.07, 0.04, 0.07);
+    }
     batch(foot, sea ? 'fin' : 'boot');
-    pole(body, color, [side * w * 0.89, 0, 0.28], [side * w * 0.56, 0.38, -0.32], 0.055);
+    if (!dressed) pole(body, color, [side * w * 0.89, 0, 0.28], [side * w * 0.56, 0.38, -0.32], 0.055);
   }
-  if (eva) {
+  if (dressed) {
+    // Clear visors leave the existing eyewear visible. The magician's brim seals his visor.
+    if (eva || sea) glass(face, 0, 0.02, 0.04, head * 1.69, sea ? '#87e6ff' : '#b3fcff');
+  } else if (eva) {
     const lens = group(face);
     ball(lens, white, 0, 0.09, -head * 0.85, head * 1.54, head * 1.69, head);
     tube(lens, color, 0, -0.093, 0, head * 1.85, 0.099);
@@ -175,27 +175,43 @@ export function outfit(bird, id) {
     }
     batch(mask, 'goggles');
   }
-  const back = -w * 1.42;
-  box(body, sky ? color : ink, 0, 0.16, back, w * 1.61, 0.54, 0.32);
-  if (sky) {
-    ball(body, color, 0, 0.19, back - 0.05, w, 0.37, 0.265);
-    for (const k of sides) box(body, trim, k * w * 0.57, 0.18, back - 0.25, 0.075, 0.49, 0.065);
-    badge(body, 0.19, back - 0.324, 0.162);
-  } else {
-    for (let i = 0; i < cans; i++) {
-      const x = (i - (cans - 1) * 0.5) * w * 0.89,
-        radius = w * (cans === 1 ? 0.56 : 0.4);
-      tube(body, sea ? trim : white, x, 0.16, back - 0.11, radius, 0.53);
-      ball(body, sea ? trim : white, x, 0.426, back - 0.11, radius);
-      for (const y of [-0.048, 0.33]) tube(body, color, x, y, back - 0.11, radius * 1.05, 0.065);
-      tube(body, ink, x, -0.129, back - 0.11, radius * 0.93, 0.09);
-      if (eva) ball(body, '+#48e8ff', x, -0.181, back - 0.11, radius * 0.76, 0.046, radius * 0.76);
+  // Keep the capes, sash and winding key clear by moving the jets onto the boots.
+  if (!dressed) {
+    const suit = eva ? white : sea ? '#203055' : color;
+    const depth = w * 1.6;
+    const belly = new T.Mesh(new T.SphereGeometry(1, 28, 19), new T.MeshStandardMaterial({ color: suit, roughness: 0.53 }));
+    belly.scale.set(w * 1.24, w * 1.14, depth);
+    belly.position.set(0, 0.051, 0.057);
+    if (eva || sky) {
+      const plate = group(body, 0, 0.071, depth + 0.047);
+      box(plate, ink, 0, 0, 0, w * 1.03, 0.235, 0.088);
+      box(plate, color, 0, 0, 0.044, w * 0.95, 0.193, 0.036);
+      badge(plate, 0, 0.074, 0.086);
     }
-    box(body, ink, 0, 0.155, back - 0.11 - w * 0.45, 0.224, 0.208, 0.091);
-    badge(body, 0.16, back - 0.159 - w * 0.45, 0.098);
+    tube(body, color, 0, -0.087, 0.061, w * 1.24, 0.088, depth);
+    tube(body, ink, 0, -0.127, 0.061, w * 1.23, 0.026, depth - 0.004);
+    const back = -w * 1.42;
+    box(body, sky ? color : ink, 0, 0.16, back, w * 1.61, 0.54, 0.32);
+    if (sky) {
+      ball(body, color, 0, 0.19, back - 0.05, w, 0.37, 0.265);
+      for (const k of sides) box(body, trim, k * w * 0.57, 0.18, back - 0.25, 0.075, 0.49, 0.065);
+      badge(body, 0.19, back - 0.324, 0.162);
+    } else {
+      for (let i = 0; i < cans; i++) {
+        const x = (i - (cans - 1) * 0.5) * w * 0.89,
+          radius = w * (cans === 1 ? 0.56 : 0.4);
+        tube(body, sea ? trim : white, x, 0.16, back - 0.11, radius, 0.53);
+        ball(body, sea ? trim : white, x, 0.426, back - 0.11, radius);
+        for (const y of [-0.048, 0.33]) tube(body, color, x, y, back - 0.11, radius * 1.05, 0.065);
+        tube(body, ink, x, -0.129, back - 0.11, radius * 0.93, 0.09);
+        if (eva) ball(body, '+#48e8ff', x, -0.181, back - 0.11, radius * 0.76, 0.046, radius * 0.76);
+      }
+      box(body, ink, 0, 0.155, back - 0.11 - w * 0.45, 0.224, 0.208, 0.091);
+      badge(body, 0.16, back - 0.159 - w * 0.45, 0.098);
+    }
+    batch(body, 'flight suit');
+    body.add(belly);
   }
-  batch(body, 'flight suit');
-  body.add(belly);
   if (!sky) return {};
   const tall = name === 'stilts' ? 0.5 : 0; // fly from the body, not the knees
   const canopy = group(bird.root, 0, 1.1 + tall, 0);

@@ -28,15 +28,19 @@ const pull = (x, target, rate, dt) => lerp(x, target, 1 - Math.exp(-rate * dt));
 const items = ['shell', 'pepper', 'crow', 'pepper3', 'golden'];
 // Some moves need somebody in the right place. The rest are always worth it.
 const ripe = {
+  lucky: (R, r) => R.racers.some((q) => q.total > r.total && q.total - r.total < 12 && Math.abs(q.d - r.d) < 4),
+  tock: (R, r) => r.boostT < 1,
+  dottie: (R, r) => R.racers.some((q) => q.total > r.total && q.total - r.total < 24),
+  houdini: (R, r) => r.item && !full(r),
   stilts: vaultable,
   clomp: kickable,
   duchess: (R, r) => !full(r) && taxable(R, r),
 };
 // Top speeds for races here. On the road slower birds win time back in corners
 // and slides, but these courses have none, so the speeds sit closer together.
-// Cotton is slowest because her long glide is worth the most, and Duchess is next
-// because she seldom has to spend her corn. Time trials keep every bird's own speed. Check changes with tools/test-fair.mjs.
-const RACE_TOP = { ace: 3.6, marigold: 3.3, scorch: 3.8, pip: 2.6, disco: 3.6, bertha: 3.4, cotton: 1.8, squeaks: 3.3, stilts: 3, clomp: 2.8, duchess: 2.2, vane: 3.8 };
+// Allow for the time gained by protective moves and boosts in a full field.
+// Time trials keep every bird's own speed. Check changes with tools/test-fair.mjs.
+const RACE_TOP = { ace: 3.6, marigold: 3.3, scorch: 3.8, pip: 2.1, disco: 3.8, bertha: 3.4, cotton: 1.8, squeaks: 3.3, stilts: 3, clomp: 2.8, duchess: 2.2, vane: 3.5, lucky: 3.3, tock: 2.9, dottie: 3.2, houdini: 3.1 };
 // Decide once per approach, independent of frame rate and item RNG. Less
 // experienced rivals take the safe line more often and still race for rings.
 // How hard a bend on the moons throws a bird to the outside, in metres a second.
@@ -191,6 +195,7 @@ export class Platinum {
       move: t > 3.3 + r.i * 0.12 && R.useMoves && r.kernels >= MOVES[r.spec.id].corn && r.moveT <= 0 &&
         (!ripe[r.spec.id] || !!ripe[r.spec.id](R, r)),
     };
+    if (c.move && r.spec.id === 'houdini') c.item = false; // copy before using the last charge
     if (this.pin) {
       const i = BUMPERS.findIndex(([, s0]) => s0 > s + 3);
       const target = BUMPERS[i];
@@ -273,7 +278,8 @@ export class Platinum {
   }
 
   wearOff(r, dt) {
-    for (const key of ['moveT', 'golden', 'shell', 'safe', 'scare', 'roast', 'squash', 'skillT']) r[key] = Math.max(0, r[key] - dt);
+    r.tickMove(dt);
+    for (const key of ['golden', 'shell', 'safe', 'scare', 'roast', 'squash', 'skillT']) r[key] = Math.max(0, r[key] - dt);
     r.tickBoost(dt);
     if (r.busy && (r.stateT += dt) >= r.stateLen) {
       r.state = 'run';
